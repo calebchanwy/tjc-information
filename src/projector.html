@@ -1,0 +1,41 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Projector</title>
+    <!-- Use compiled Tailwind CSS (build with `npm run build:css`) -->
+    <link rel="stylesheet" href="styles/output.css">
+  </head>
+  <body>
+    <div class="min-h-screen flex flex-col items-center relative px-20 py-16 bg-white text-gray-900">
+      <div class="text-center mb-4">
+        <div id="title-en" class="text-3xl font-semibold">English</div>
+        <div id="title-zh" class="text-3xl font-semibold text-[#2b3b76]">Chinese</div>
+        <hr class="border-t-4 border-[#2b3b76] w-11/12 mx-auto my-4">
+        <div class="text-[#2b3b76] text-base">BIBLE VERSE 經文</div>
+      </div>
+
+      <div class="grid grid-cols-2 items-center gap-8 w-full max-w-[1600px] min-h-[60vh]">
+        <div class="flex flex-col justify-center items-start pl-8 min-w-0">
+          <div id="english" class="font-bold text-black" style="font-size:clamp(24px,6vw,80px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">English Book</div>
+          <div id="chinese" class="font-bold text-[#2b3b76]" style="font-size:clamp(32px,8vw,80px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:0.9">Chinese Book</div>
+        </div>
+        <div class="flex justify-center items-center">
+          <div class="flex items-center justify-center gap-12 text-8xl text-black font-semibold">
+            <div id="chapter">Chapter</div>
+            :
+            <div id="verse">Verse</div>
+          </div>
+        </div>
+      </div>
+
+      <div id="service" class="absolute right-12 top-12 text-sm text-gray-700">Service Type</div>
+
+      <div class="absolute right-8 bottom-8 footer-pill text-2xl">Please Turn Off/Silence Your Devices 請靜音或關閉所有電子設備</div>
+      <img class="absolute left-8 bottom-8 opacity-95 h-20" src="../assets/logo_tjc_eng_cn.png" alt="logo"/>
+    </div>
+
+    <script src="projector.js"></script>
+  </body>
+</html>

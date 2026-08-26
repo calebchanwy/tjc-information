@@ -4,10 +4,10 @@
   "description": "A desktop application providing information for worship attendees of the True Jesus Church",
   "main": "src/main.js",
   "scripts": {
-    "start": "electron-forge start",
+    "start": "electron .",
     "test": "echo \"Error: no test specified\" && exit 1",
-    "package": "electron-forge package",
-    "make": "electron-forge make"
+    "build:css": "tailwindcss -i src/styles/tailwind.css -o src/styles/output.css --minify",
+    "watch:css": "tailwindcss -i src/styles/tailwind.css -o src/styles/output.css --watch"
   },
   "repository": {
     "type": "git",
@@ -20,15 +20,10 @@
   },
   "homepage": "https://github.com/calebchanwy/tjc-service#readme",
   "devDependencies": {
-    "@electron-forge/cli": "^7.6.0",
-    "@electron-forge/maker-deb": "^7.6.0",
-    "@electron-forge/maker-rpm": "^7.6.0",
-    "@electron-forge/maker-squirrel": "^7.6.0",
-    "@electron-forge/maker-zip": "^7.6.0",
-    "@electron-forge/plugin-auto-unpack-natives": "^7.6.0",
-    "@electron-forge/plugin-fuses": "^7.6.0",
-    "@electron/fuses": "^1.8.0",
-    "electron": "^33.2.0"
+    "autoprefixer": "^10.4.23",
+    "electron": "^40.0.0",
+    "postcss": "^8.5.6",
+    "tailwindcss": "^3.4.19"
   },
   "dependencies": {
     "electron-squirrel-startup": "^1.0.1"
