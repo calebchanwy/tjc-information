@@ -36,13 +36,15 @@
     "directories": { "output": "dist" },
     "mac": {
       "target": ["dmg", "zip"],
-      "category": "public.app-category.productivity"
+      "category": "public.app-category.productivity",
+      "icon": "assets/tjcbird.icns"
     },
-    "win": { "target": ["nsis"] },
+    "win": { "target": ["nsis"], "icon": "assets/tjcbird.ico" },
     "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true },
     "linux": {
       "target": ["AppImage", "deb"],
       "category": "Utility",
+      "icon": "assets/tjcbird.png",
       "maintainer": "Caleb Chan <calebchanwy@users.noreply.github.com>"
     }
   },
