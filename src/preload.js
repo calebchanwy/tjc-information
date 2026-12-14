@@ -1,6 +1,20 @@
 const { contextBridge, ipcRenderer } = require('electron')
 
 contextBridge.exposeInMainWorld('electronAPI', {
-  sendVerse: (data) => ipcRenderer.send('verse:update', data),
-  onVerse: (cb) => ipcRenderer.on('verse:update', (event, data) => cb(data))
+  getProjectorMonitors: () => ipcRenderer.invoke('projector:monitors'),
+  selectProjectorMonitor: (id) => ipcRenderer.invoke('projector:select-monitor', id),
+  onProjectorMonitors: (cb) => ipcRenderer.on('projector:monitors', (event, state) => cb(state)),
+  getProjectorSize: () => ipcRenderer.invoke('projector:size'),
+  onProjectorSize: (cb) => ipcRenderer.on('projector:size', (event, size) => cb(size)),
+  sendVerse: (data) => ipcRenderer.invoke('verse:update', data),
+  onVerse: (cb) => {
+    let receivedUpdate = false
+    ipcRenderer.on('verse:update', (event, data) => {
+      receivedUpdate = true
+      cb(data)
+    })
+    ipcRenderer.invoke('verse:current').then(data => {
+      if (!receivedUpdate) cb(data)
+    }).catch(error => console.error('Unable to restore live projector slide', error))
+  }
 })

@@ -1,245 +1,191 @@
 window.adminTabModules = window.adminTabModules || {}
-
-window.adminTabModules.Service = {
-  file: 'tabs/service.html'
-}
+window.adminTabModules.Service = { file: 'tabs/service.html' }
 
 window.initHymnPanel = function () {
-  const hymnLibrary = window.hymnLibrary || {}
-  const hymnEntries = Object.entries(hymnLibrary).sort(([a], [b]) => {
-    const numA = parseInt(String(a).replace(/[^0-9]/g, ''), 10) || 0
-    const numB = parseInt(String(b).replace(/[^0-9]/g, ''), 10) || 0
-    return numA - numB || String(a).localeCompare(String(b))
+  const search = document.getElementById('hymn-search')
+  const suggestions = document.getElementById('hymn-suggestions')
+  const list = document.getElementById('selected-hymns')
+  const empty = document.getElementById('hymn-empty-state')
+  const entries = Object.entries(window.hymnLibrary || {}).sort(([a], [b]) => {
+    const number = value => parseInt(value.replace(/[^0-9]/g, ''), 10) || 0
+    return number(a) - number(b) || a.localeCompare(b)
   })
-
-  const hymnSearch = document.getElementById('hymn-search')
-  const hymnSuggestions = document.getElementById('hymn-suggestions')
-  const selectedHymnsList = document.getElementById('selected-hymns')
-  const hymnEmptyState = document.getElementById('hymn-empty-state')
-
-  if (!hymnSearch || !hymnSuggestions || !selectedHymnsList || !hymnEmptyState) return
-
-  let selectedHymns = []
+  let selected = []
+  const current = document.getElementById('selectedHymn')
   let draggedIndex = null
-
-  function renderSelectedHymns() {
-    selectedHymnsList.innerHTML = ''
-
-    if (!selectedHymns.length) {
-      hymnEmptyState.style.display = 'block'
-      return
+  function icon(paths) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+    svg.setAttribute('viewBox', '0 0 24 24')
+    svg.setAttribute('fill', 'none')
+    svg.setAttribute('stroke', 'currentColor')
+    svg.setAttribute('stroke-width', '2')
+    svg.setAttribute('stroke-linecap', 'round')
+    svg.setAttribute('stroke-linejoin', 'round')
+    svg.setAttribute('aria-hidden', 'true')
+    for (const d of paths) {
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+      path.setAttribute('d', d)
+      svg.appendChild(path)
     }
-
-    hymnEmptyState.style.display = 'none'
-
-    selectedHymns.forEach(([number, title], index) => {
+    return svg
+  }
+  function renderPlan() {
+    list.replaceChildren()
+    empty.hidden = Boolean(selected.length)
+    selected.forEach(([number, title], index) => {
       const item = document.createElement('div')
-      item.className = 'relative flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm'
+      item.className = 'hymn-plan-item rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm'
       item.draggable = true
-      item.dataset.index = String(index)
-
-      const insertionIndicator = document.createElement('div')
-      insertionIndicator.className = 'pointer-events-none absolute inset-x-0 top-0 h-0.5 rounded-full bg-[#2b3b76] opacity-0 transition-opacity'
-      item.appendChild(insertionIndicator)
-
-      const dragHandle = document.createElement('span')
-      dragHandle.textContent = '⋮⋮'
-      dragHandle.className = 'cursor-grab select-none text-slate-400 text-lg leading-none'
-
-      const content = document.createElement('div')
-      content.className = 'flex flex-1 items-center justify-between gap-3'
-
-      const label = document.createElement('div')
-      label.className = 'flex items-center gap-2 min-w-0'
-
-      const numberBadge = document.createElement('span')
-      numberBadge.className = 'font-semibold text-slate-800'
-      numberBadge.textContent = number
-
-      const titleText = document.createElement('span')
-      titleText.className = 'text-slate-600 truncate'
-      titleText.textContent = title
-
-      label.appendChild(numberBadge)
-      label.appendChild(titleText)
-
-      const removeButton = document.createElement('button')
-      removeButton.type = 'button'
-      removeButton.className = 'flex h-8 w-8 items-center justify-center rounded-md text-red-600 bg-red-50 hover:bg-red-100 transition text-lg leading-none'
-      removeButton.setAttribute('aria-label', `Remove hymn ${number}`)
-      removeButton.innerHTML = '✕'
-      removeButton.addEventListener('click', () => {
-        selectedHymns.splice(index, 1)
-        renderSelectedHymns()
+      const label = document.createElement('button')
+      label.type = 'button'
+      label.className = 'hymn-plan-choice'
+      const caption = document.createElement('span')
+      caption.textContent = `${number} — ${title}`
+      const selection = icon(current.value === number
+        ? ['M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20', 'M7 12l3 3 7-7']
+        : ['M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20'])
+      selection.setAttribute('class', 'hymn-highlight-state')
+      label.append(caption, selection)
+      label.title = current.value === number ? 'Remove hymn highlight' : 'Highlight this hymn'
+      label.setAttribute('aria-label', `Highlight hymn ${number}: ${title}`)
+      label.setAttribute('aria-pressed', String(current.value === number))
+      label.addEventListener('click', () => {
+        current.value = current.value === number ? '' : number
+        commitPlan()
+        list.children[index].querySelector('.hymn-plan-choice').focus()
       })
-
-      content.appendChild(label)
-      content.appendChild(removeButton)
-      item.appendChild(dragHandle)
-      item.appendChild(content)
-
-      item.addEventListener('dragstart', (event) => {
+      item.appendChild(label)
+      const remove = document.createElement('button')
+      remove.type = 'button'
+      remove.className = 'text-red-600 px-2 py-1'
+      remove.textContent = '✕'
+      remove.setAttribute('aria-label', `Remove hymn ${number}`)
+      remove.addEventListener('click', () => {
+        selected.splice(index, 1)
+        if (current.value === number) current.value = selected[Math.min(index, selected.length - 1)]?.[0] || ''
+        commitPlan()
+      })
+      label.addEventListener('keydown', event => {
+        if (event.key === 'Delete' || event.key === 'Backspace') {
+          event.preventDefault()
+          remove.click()
+          const next = list.children[Math.min(index, list.children.length - 1)]
+          if (next) next.querySelector('.hymn-plan-choice').focus()
+          else search.focus()
+        }
+      })
+      const actions = document.createElement('div')
+      actions.className = 'hymn-reorder-actions'
+      actions.setAttribute('role', 'group')
+      actions.setAttribute('aria-label', `Reorder hymn ${number}`)
+      for (const [direction, labelText] of [[-1, 'earlier'], [1, 'later']]) {
+        const move = document.createElement('button')
+        move.type = 'button'
+        move.appendChild(icon([
+          'M3 6h8M3 12h8M3 18h8',
+          direction === -1 ? 'M18 20V4m-4 4 4-4 4 4' : 'M18 4v16m-4-4 4 4 4-4'
+        ]))
+        move.title = `Move hymn ${labelText} in plan`
+        move.className = 'hymn-reorder-button'
+        move.dataset.direction = String(direction)
+        move.setAttribute('aria-label', `Move hymn ${number} ${labelText}`)
+        move.disabled = index + direction < 0 || index + direction >= selected.length
+        move.addEventListener('click', () => {
+          const [entry] = selected.splice(index, 1)
+          selected.splice(index + direction, 0, entry)
+          commitPlan()
+          list.children[index + direction].querySelector(`[data-direction="${direction}"]`).focus()
+        })
+        actions.appendChild(move)
+      }
+      item.append(actions, remove)
+      item.addEventListener('dragstart', event => {
         draggedIndex = index
+        document.body.classList.add('hymn-dragging')
         item.classList.add('opacity-60')
         if (event.dataTransfer) {
           event.dataTransfer.effectAllowed = 'move'
+          event.dataTransfer.setData('text/plain', String(index))
         }
       })
-
       item.addEventListener('dragend', () => {
+        document.body.classList.remove('hymn-dragging')
         draggedIndex = null
-        item.classList.remove('opacity-60')
+        renderPlan()
       })
-
-      item.addEventListener('dragover', (event) => {
+      item.addEventListener('dragover', event => {
+        if (draggedIndex === null) return
         event.preventDefault()
+        if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
         item.classList.add('border-[#2b3b76]', 'bg-[#eef2ff]')
-        insertionIndicator.classList.remove('opacity-0')
-        insertionIndicator.classList.add('opacity-100')
-        if (event.dataTransfer) {
-          event.dataTransfer.dropEffect = 'move'
-        }
       })
-
-      item.addEventListener('dragleave', () => {
-        item.classList.remove('border-[#2b3b76]', 'bg-[#eef2ff]')
-        insertionIndicator.classList.remove('opacity-100')
-        insertionIndicator.classList.add('opacity-0')
-      })
-
-      item.addEventListener('drop', (event) => {
+      item.addEventListener('dragleave', () => item.classList.remove('border-[#2b3b76]', 'bg-[#eef2ff]'))
+      item.addEventListener('drop', event => {
         event.preventDefault()
-        item.classList.remove('border-[#2b3b76]', 'bg-[#eef2ff]')
-        insertionIndicator.classList.remove('opacity-100')
-        insertionIndicator.classList.add('opacity-0')
+        document.body.classList.remove('hymn-dragging')
         if (draggedIndex === null || draggedIndex === index) return
-
-        const [moved] = selectedHymns.splice(draggedIndex, 1)
-        selectedHymns.splice(index, 0, moved)
+        const [moved] = selected.splice(draggedIndex, 1)
+        selected.splice(index, 0, moved)
         draggedIndex = null
-        renderSelectedHymns()
+        commitPlan()
       })
-
-      selectedHymnsList.appendChild(item)
+      list.appendChild(item)
     })
   }
-
-  function renderSuggestions(rawValue) {
-    const value = (rawValue || '').trim().toLowerCase()
-    hymnSuggestions.innerHTML = ''
-
-    if (!value) {
-      hymnSuggestions.classList.add('hidden')
-      return
-    }
-
-    const matches = hymnEntries.filter(([number, title]) => {
-      const labels = [
-        `${number} - ${title}`,
-        `${number}`,
-        title
-      ]
-
-      return labels.some((label) => label.toLowerCase().includes(value))
-    }).slice(0, 80)
-
-    if (!matches.length) {
-      hymnSuggestions.classList.add('hidden')
-      return
-    }
-
-    matches.forEach(([number, title]) => {
-      const suggestion = document.createElement('button')
-      suggestion.type = 'button'
-      suggestion.className = 'block w-full border-b border-slate-100 px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-100 focus:bg-slate-100 focus:outline-none'
-      suggestion.textContent = `${number} - ${title}`
-      suggestion.addEventListener('click', () => {
-        const key = String(number)
-        const alreadyExists = selectedHymns.some(([existingNumber]) => existingNumber === key)
-        if (!alreadyExists) {
-          selectedHymns.push([key, title])
-          renderSelectedHymns()
-        }
-        hymnSearch.value = ''
-        hymnSuggestions.classList.add('hidden')
-      })
-      hymnSuggestions.appendChild(suggestion)
+  function commitPlan() {
+    if (current.value && !selected.some(([number]) => number === current.value)) current.value = selected[0]?.[0] || ''
+    document.getElementById('hymnNumbers').value = selected.map(([number]) => number).join(', ')
+    renderPlan()
+    window.serviceController.update()
+  }
+  function add(entry) {
+    if (!selected.length) current.value = entry[0]
+    if (!selected.some(([number]) => number === entry[0])) selected.push(entry)
+    search.value = ''
+    suggestions.classList.add('hidden')
+    commitPlan()
+  }
+  function renderSuggestions() {
+    const value = search.value.trim().toLowerCase()
+    suggestions.replaceChildren()
+    const matches = value ? entries.filter(([number, title]) => `${number} - ${title}`.toLowerCase().includes(value)).slice(0, 80) : []
+    suggestions.classList.toggle('hidden', !matches.length)
+    matches.forEach(entry => {
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.className = 'block w-full border-b border-slate-100 px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-100'
+      button.textContent = `${entry[0]} - ${entry[1]}`
+      button.addEventListener('click', () => add(entry))
+      suggestions.appendChild(button)
     })
-
-    hymnSuggestions.classList.remove('hidden')
   }
-
-  function matchHymn(rawValue) {
-    const value = (rawValue || '').trim()
-    if (!value) return null
-
-    const normalized = value.toLowerCase()
-
-    const exactMatch = hymnEntries.find(([number, title]) => {
-      const labels = [
-        `${number} - ${title}`,
-        `${number}`,
-        title
-      ]
-
-      return labels.some((label) => label.toLowerCase() === normalized)
-    })
-
-    if (exactMatch) {
-      return exactMatch
+  search.addEventListener('input', renderSuggestions)
+  search.addEventListener('focus', renderSuggestions)
+  search.addEventListener('keydown', event => {
+    if (event.key !== 'Enter') return
+    event.preventDefault()
+    const value = search.value.trim().toLowerCase()
+    const match = entries.find(([number, title]) => [number, title, `${number} - ${title}`].some(label => label.toLowerCase() === value))
+    if (match) add(match)
+    else {
+      document.getElementById('slide-status').textContent = 'No exact hymn match. Choose a search result or enter a known hymn number.'
+      document.getElementById('slide-status').classList.add('error')
     }
-
-    const explicitNumberMatch = hymnEntries.find(([number]) => number === value)
-    if (explicitNumberMatch) {
-      return explicitNumberMatch
+  })
+  document.addEventListener('click', event => {
+    if (!search.contains(event.target) && !suggestions.contains(event.target)) suggestions.classList.add('hidden')
+  })
+  window.hymnPlanController = {
+    setPlan(numbers, label, selectedHymn) {
+      selected = window.Presentation.hymnNumbers(numbers)
+        .map(number => [number, window.hymnLibrary[number] || 'Custom hymn number'])
+      current.value = selectedHymn === '' || selected.some(([number]) => number === selectedHymn) ? selectedHymn : selected[0]?.[0] || ''
+      draggedIndex = null
+      search.value = ''
+      suggestions.classList.add('hidden')
+      document.getElementById('hymn-plan-title').textContent = `${label} · hymn plan`
+      renderPlan()
     }
-
-    const exactTitleMatch = hymnEntries.find(([, title]) => title.toLowerCase() === normalized)
-    if (exactTitleMatch) {
-      return exactTitleMatch
-    }
-
-    return null
   }
-
-  function addSelectedHymn() {
-    const match = matchHymn(hymnSearch.value)
-    if (!match) return false
-
-    const key = match[0]
-    const alreadyExists = selectedHymns.some(([number]) => number === key)
-    if (!alreadyExists) {
-      selectedHymns.push(match)
-      renderSelectedHymns()
-    }
-
-    hymnSearch.value = ''
-    return true
-  }
-
-  hymnSearch.addEventListener('input', (event) => {
-    renderSuggestions(event.target.value)
-  })
-
-  hymnSearch.addEventListener('focus', () => {
-    renderSuggestions(hymnSearch.value)
-  })
-
-  hymnSearch.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') {
-      event.preventDefault()
-      const added = addSelectedHymn()
-      if (added) {
-        hymnSuggestions.classList.add('hidden')
-      }
-    }
-  })
-
-  document.addEventListener('click', (event) => {
-    if (!event.target || !hymnSearch.contains(event.target) && !hymnSuggestions.contains(event.target)) {
-      hymnSuggestions.classList.add('hidden')
-    }
-  })
-
-  renderSelectedHymns()
+  renderPlan()
 }

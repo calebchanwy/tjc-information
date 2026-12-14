@@ -2,11 +2,22 @@
   <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
     <h2 class="text-xl font-semibold text-slate-900">Personalisation</h2>
     <p class="mt-2 text-sm text-slate-600">Configure the look and feel for your ministry display.</p>
+    <section class="mt-6">
+      <h3 id="draft-style-title" class="text-lg font-semibold">Slide appearance</h3>
+      <p class="control-help">Choose a slide to personalise its saved draft. Changes appear on the projector only when the slide is shown or published. Website embeds use their own appearance.</p>
+      <label class="control-field mt-4" for="style-slide">Slide to personalise
+        <select id="style-slide"></select>
+      </label>
+      <div id="draft-formatting" class="control-fields"></div>
+      <div id="text-formatting"></div>
+      <div id="communion-formatting" hidden></div>
+      <p id="style-status" class="control-status" role="status" aria-live="polite"></p>
+    </section>
 
     <div class="mt-6 grid gap-4 md:grid-cols-2">
       <label class="block rounded-xl border border-slate-200 p-4">
         <span class="mb-2 block text-sm font-medium text-slate-700">Accent colour</span>
-        <input type="color" value="#2b3b76" class="h-11 w-full rounded-md border border-slate-200 bg-white p-1" />
+        <input type="color" value="#23356f" class="h-11 w-full rounded-md border border-slate-200 bg-white p-1" />
       </label>
 
       <label class="block rounded-xl border border-slate-200 p-4">

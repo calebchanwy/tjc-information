@@ -1,19 +1,17 @@
-function setVerse(d){
-  document.getElementById('title-en') && (document.getElementById('title-en').textContent = d.englishTitle || 'English')
-  document.getElementById('title-zh') && (document.getElementById('title-zh').textContent = d.chineseTitle || 'Chinese')
-  document.getElementById('english').textContent = d.english || 'English Book'
-  document.getElementById('chinese').textContent = d.chinese || 'Chinese Book'
-  document.getElementById('chapter').textContent = d.chapter || 'Chapter'
-  document.getElementById('verse').textContent = d.verse || 'Verse'
-  document.getElementById('service').textContent = d.service || ''
+const projectorSlide = document.getElementById('projector-slide')
+let liveSlide = window.Presentation.defaults('welcome')
+
+function showSlide(data) {
+  liveSlide = window.Presentation.normalize(data)
+  window.Presentation.render(projectorSlide, liveSlide)
+  window.Presentation.fit(projectorSlide)
 }
 
-// Wire to exposed API
-if (window.electronAPI && window.electronAPI.onVerse) {
-  window.electronAPI.onVerse((data) => {
-    setVerse(data)
-  })
-}
-
-// initial
-setVerse({})
+window.electronAPI?.onVerse(showSlide)
+window.addEventListener('resize', () => window.Presentation.fit(projectorSlide))
+setInterval(() => {
+  if (liveSlide.type === 'welcome') showSlide(liveSlide)
+}, 1000)
+document.fonts.ready.then(() => window.Presentation.fit(projectorSlide))
+document.fonts.addEventListener('loadingdone', () => window.Presentation.fit(projectorSlide))
+showSlide(liveSlide)

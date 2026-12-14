@@ -4,16 +4,18 @@
     <meta charset="utf-8" />
     <meta http-equiv="X-UA-Compatible" content="IE=edge" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Verse Admin</title>
+    <title>Service Presentation Admin</title>
     <!-- Use compiled Tailwind CSS (build with `npm run build:css`) -->
     <link rel="stylesheet" href="styles/output.css">
+    <link rel="stylesheet" href="styles/identity.css">
+    <link rel="stylesheet" href="styles/presentation.css">
   </head>
-  <body class="bg-slate-100 text-slate-800">
+  <body class="admin-page bg-slate-100 text-slate-800">
     <div class="min-h-screen flex">
       <aside id="sidebar" class="w-64 bg-[#2b3b76] text-white p-6 flex flex-col shadow-lg transition-all duration-200 ease-in-out">
         <div class="mb-4 flex items-center justify-between gap-2">
           <div id="sidebar-logo" class="flex items-center justify-center overflow-hidden">
-            <img class="h-10 w-auto max-w-full object-contain" src="../assets/powerpoint_en_white.png" alt="logo" />
+            <img class="h-10 w-auto max-w-full object-contain" src="../assets/service_eng_white.png" alt="logo" />
           </div>
           <button id="sidebar-toggle" type="button" class="inline-flex h-8 w-8 items-center justify-center rounded-md border border-white/10 bg-white/5 text-white/80 hover:bg-white/10" aria-label="Collapse sidebar">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-4 w-4" aria-hidden="true">
@@ -55,8 +57,8 @@
         </nav>
       </aside>
 
-      <main class="flex-1 p-6 lg:p-8">
-        <div class="max-w-5xl mx-auto">
+      <main class="flex-1 min-w-0 p-6 lg:p-8">
+        <div class="w-full">
           <header class="mb-6">
             <p class="text-sm font-medium uppercase tracking-[0.2em] text-slate-500">Control Center</p>
             <h1 id="admin-panel-title" class="mt-2 text-3xl font-bold text-slate-900">Service</h1>
@@ -67,7 +69,10 @@
       </main>
     </div>
 
+    <script src="presentation.js"></script>
+    <script src="service-types.js"></script>
     <script src="tabs/service.js"></script>
+    <script src="tabs/service-controls.js"></script>
     <script src="tabs/personalisation.js"></script>
     <script src="tabs/settings.js"></script>
     <script src="admin.js"></script>

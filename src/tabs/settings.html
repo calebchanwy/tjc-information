@@ -2,16 +2,62 @@
   <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
     <h2 class="text-xl font-semibold text-slate-900">Settings</h2>
     <p class="mt-2 text-sm text-slate-600">Adjust the default behaviour for your admin tools.</p>
+    <section class="mt-6 rounded-xl border border-slate-200 p-4" aria-labelledby="monitor-settings-title">
+      <h3 id="monitor-settings-title" class="text-lg font-semibold">Projector monitor</h3>
+      <p class="control-help">Choose the display for the projector. Applying moves the live projector and saves the monitor on this device for the next launch.</p>
+      <label class="control-field" for="projector-monitor">Connected monitors
+        <select id="projector-monitor" disabled></select>
+      </label>
+      <p id="projector-monitor-warning" class="control-status warning" role="status"></p>
+      <div class="control-actions">
+        <button id="apply-projector-monitor" type="button" class="primary" disabled>Apply &amp; save monitor</button>
+      </div>
+      <p id="projector-monitor-status" class="control-status" role="status" aria-live="polite"></p>
+    </section>
+
+    <section class="mt-6 rounded-xl border border-slate-200 p-4" aria-labelledby="preview-settings-title">
+      <h3 id="preview-settings-title" class="text-lg font-semibold">Preview screen options</h3>
+      <label class="control-field" for="preview-shape">Preview screen shape
+        <select id="preview-shape">
+          <option value="auto">Connected projector (automatic)</option>
+          <option value="16/9">16:9 widescreen</option>
+          <option value="4/3">4:3 standard</option>
+          <option value="16/10">16:10</option>
+          <option value="21/9">21:9 ultrawide</option>
+        </select>
+      </label>
+      <p class="control-help">Preview proportions do not change the live screen. Long text shrinks to fit; shorten drafts that exceed the safe area.</p>
+    </section>
 
     <div class="mt-6 space-y-4">
+      <section aria-labelledby="hymn-limits-title">
+        <h3 id="hymn-limits-title" class="text-lg font-semibold">Maximum hymns shown at a time</h3>
+        <div class="control-fields">
+          <label class="control-field" for="max-hymns">Service hymns
+            <input id="max-hymns" type="number" min="1" step="1" value="2" />
+          </label>
+          <label class="control-field" for="max-hymnal">Hymnal
+            <input id="max-hymnal" type="number" min="1" step="1" value="3" />
+          </label>
+          <label class="control-field" for="max-communion">Holy Communion
+            <input id="max-communion" type="number" min="1" step="1" value="3" />
+          </label>
+        </div>
+        <p class="control-help">Saved separately. Applies when next shown or published; the complete hymn plan is retained.</p>
+      </section>
       <label class="flex items-center justify-between rounded-xl border border-slate-200 p-4">
-        <span class="text-sm font-medium text-slate-700">Auto-fill Chinese book titles</span>
-        <input type="checkbox" checked class="h-4 w-4 rounded border-slate-300 text-[#2b3b76]" />
+        <span class="text-sm font-medium text-slate-700">Show device-reminder footer on slides</span>
+        <input id="showReminder" type="checkbox" checked class="h-4 w-4 rounded border-slate-300 text-[#2b3b76]" />
+      </label>
+      <p class="control-help">Applies to all slide drafts when next shown or published. Reminder wording is fixed. The Silence devices slide always shows its main reminder banner.</p>
+      <label class="flex items-center justify-between rounded-xl border border-slate-200 p-4">
+        <span class="text-sm font-medium text-slate-700">Auto-fill the other language when typing an exact Bible book name</span>
+        <input id="autofill-books" type="checkbox" checked class="h-4 w-4 rounded border-slate-300 text-[#2b3b76]" />
       </label>
 
       <label class="flex items-center justify-between rounded-xl border border-slate-200 p-4">
         <span class="text-sm font-medium text-slate-700">Send to projector on Enter</span>
-        <input type="checkbox" class="h-4 w-4 rounded border-slate-300 text-[#2b3b76]" />
+        <input id="send-on-enter" type="checkbox" class="h-4 w-4 rounded border-slate-300 text-[#2b3b76]" />
       </label>
     </div>
   </div>

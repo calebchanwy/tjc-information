@@ -1,95 +1,66 @@
 <section data-tab-panel="Service" class="tab-panel">
-  <div class="space-y-6">
-    <div class="grid grid-cols-1 xl:grid-cols-[1.35fr_1.15fr] gap-6">
-      <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
-        <div class="grid grid-cols-1 gap-4">
-          <div>
-            <label for="englishTitle" class="block text-sm font-semibold">English Title</label>
-            <input id="englishTitle" placeholder="e.g. English" class="mt-2 w-full px-3 py-2 border border-slate-300 rounded-md focus:border-[#2b3b76] focus:outline-none" />
-          </div>
-
-          <div>
-            <label for="chineseTitle" class="block text-sm font-semibold">Chinese Title</label>
-            <input id="chineseTitle" placeholder="e.g. Chinese" class="mt-2 w-full px-3 py-2 border border-slate-300 rounded-md focus:border-[#2b3b76] focus:outline-none" />
-          </div>
-
-          <div>
-            <label for="englishBook" class="block text-sm font-semibold">English Book</label>
-            <div class="relative">
-              <input id="englishBook" placeholder="e.g. John" autocomplete="off" class="mt-2 w-full rounded-md border border-slate-300 bg-white px-3 py-2 focus:border-[#2b3b76] focus:outline-none" />
-              <div id="english-book-suggestions" class="absolute left-0 right-0 top-full z-20 mt-2 hidden max-h-56 overflow-y-auto rounded-md border border-slate-200 bg-white shadow-lg"></div>
-            </div>
-          </div>
-
-          <div>
-            <label for="chineseBook" class="block text-sm font-semibold">Chinese Book</label>
-            <div class="relative">
-              <input id="chineseBook" placeholder="e.g. 約翰福音" autocomplete="off" class="mt-2 w-full rounded-md border border-slate-300 bg-white px-3 py-2 focus:border-[#2b3b76] focus:outline-none" />
-              <div id="chinese-book-suggestions" class="absolute left-0 right-0 top-full z-20 mt-2 hidden max-h-56 overflow-y-auto rounded-md border border-slate-200 bg-white shadow-lg"></div>
-            </div>
-          </div>
-
-          <div class="grid grid-cols-3 gap-4">
-            <div>
-              <label for="chapter" class="block text-sm font-semibold">Chapter</label>
-              <input id="chapter" placeholder="e.g. 3" class="mt-2 w-full px-3 py-2 border border-slate-300 rounded-md focus:border-[#2b3b76] focus:outline-none" />
-            </div>
-            <div>
-              <label for="verse" class="block text-sm font-semibold">Verse</label>
-              <input id="verse" placeholder="e.g. 16" class="mt-2 w-full px-3 py-2 border border-slate-300 rounded-md focus:border-[#2b3b76] focus:outline-none" />
-            </div>
-            <div>
-              <label for="serviceType" class="block text-sm font-semibold">Service Type</label>
-              <input id="serviceType" placeholder="e.g. Sabbath Service" class="mt-2 w-full px-3 py-2 border border-slate-300 rounded-md focus:border-[#2b3b76] focus:outline-none" />
-            </div>
-          </div>
-
-          <div>
-            <label for="notes" class="block text-sm font-semibold">Notes / Additional text (small)</label>
-            <textarea id="notes" rows="3" placeholder="Optional small text" class="mt-2 w-full px-3 py-2 border border-slate-300 rounded-md focus:border-[#2b3b76] focus:outline-none"></textarea>
-          </div>
-
-          <div class="flex gap-3 mt-2">
-            <button id="send" class="px-4 py-2 bg-[#2b3b76] text-white rounded-md shadow-sm hover:bg-[#243768] transition">Send to Projector</button>
-            <button id="clear" class="px-4 py-2 border border-slate-300 bg-white rounded-md hover:bg-slate-50 transition">Clear Projector</button>
-          </div>
-        </div>
-      </section>
-
-      <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
-        <div class="mb-4">
-          <h2 class="text-lg font-semibold text-slate-900">Hymns</h2>
-        </div>
-
-        <div class="mb-4">
-          <label for="hymn-search" class="block text-sm font-semibold">Search hymn by number or title</label>
-          <div class="relative">
-            <input id="hymn-search" placeholder="e.g. 184 or Great is Thy Faithfulness" class="mt-2 w-full px-3 py-2 border border-slate-300 rounded-md focus:border-[#2b3b76] focus:outline-none" />
-            <div id="hymn-suggestions" class="absolute left-0 right-0 top-full z-20 mt-2 hidden max-h-64 overflow-y-auto rounded-md border border-slate-200 bg-white shadow-lg"></div>
-          </div>
-        </div>
-
-        <div id="selected-hymns" class="space-y-2"></div>
-        <div id="hymn-empty-state" class="mt-4 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-600">
-          Choose a hymn from the list and press Enter to add it to the service plan.
-        </div>
-      </section>
-    </div>
-
-    <section class="bg-slate-50 border border-slate-200 rounded-2xl p-5 shadow-sm">
-      <div id="preview" class="relative h-full min-h-[420px] rounded-xl border border-slate-200 bg-white p-6">
-        <div class="text-center mb-4">
-          <div id="preview-title-en" class="text-xl font-semibold text-gray-900">English</div>
-          <div id="preview-title-zh" class="text-2xl font-semibold text-[#2b3b76]">Chinese</div>
-          <hr class="border-t-4 border-[#2b3b76] w-4/5 mx-auto my-3" />
-        </div>
-
-        <div id="preview-chinese" class="text-3xl text-[#2b3b76]">Chinese Book</div>
-        <div id="preview-english" class="text-2xl text-gray-900">English Book</div>
-        <div class="text-3xl font-bold mt-2"><span id="preview-chapter">Chapter</span> <span id="preview-colon">:</span> <span id="preview-verse">Verse</span></div>
-
-        <div class="absolute right-3 bottom-3 pill text-sm">Please Turn Off/Silence Your Devices</div>
+  <div class="service-controls">
+    <section class="control-card projector-controls" aria-labelledby="projector-controls-title">
+      <h2 id="projector-controls-title">Projector output</h2>
+      <p id="live-summary" class="live-summary" role="status" aria-live="polite">Projector state not yet available.</p>
+      <p id="output-help" class="control-help">Click to show a saved draft. The editor stays unchanged.</p>
+      <div id="output-slides" class="slide-picker-grid" role="group" aria-label="Slides to show on projector" aria-describedby="output-help"></div>
+      <div class="control-actions">
+        <button id="clear" type="button">Blank Projector</button>
       </div>
+      <p id="output-status" class="control-status" role="status" aria-live="polite"></p>
     </section>
+
+    <div class="editor-workspace">
+      <div id="shared-fields" class="control-fields shared-slide-fields" role="group" aria-label="Shared titles and service type"></div>
+      <section class="control-card editor-controls" aria-labelledby="editor-title">
+        <h2 id="editor-title">Edit content</h2>
+        <fieldset class="slide-picker">
+          <legend>Choose a slide to edit</legend>
+          <p id="slide-picker-help" class="control-help">Draft only. Tab focuses the choices; arrow keys switch slides.</p>
+          <div id="slideType" class="slide-picker-grid"></div>
+        </fieldset>
+
+        <div class="editor-content">
+          <div>
+            <section id="website-controls" class="website-controls" aria-label="Website embedding" hidden>
+              <label class="control-field" for="embedWebsite">
+                <input id="embedWebsite" type="checkbox" /> Embed website instead of this slide
+              </label>
+              <label class="control-field" for="websiteUrl">Website embed URL
+                <input id="websiteUrl" type="url" placeholder="https://…" />
+              </label>
+              <p class="control-help">Use an HTTPS embed link. Published Google Slides links are converted automatically; or use File → Share → Publish to web → Embed and paste the iframe URL, not the HTML. Some sites block embedding; a blank or refused frame cannot always be detected. Internet access is required.</p>
+            </section>
+            <div id="slide-fields" class="control-fields"></div>
+            <section id="hymn-plan-editor" class="hymn-plan" aria-labelledby="hymn-plan-title" hidden>
+              <h3 id="hymn-plan-title">Hymn plan</h3>
+              <input id="selectedHymn" type="hidden" />
+              <div class="control-field">
+                <input id="hymn-search" aria-label="Search hymn by number or title" placeholder="e.g. 184 or Great is Thy Faithfulness" autocomplete="off" />
+              </div>
+              <div class="relative">
+                <div id="hymn-suggestions" class="absolute left-0 right-0 top-full z-20 mt-2 hidden max-h-64 overflow-y-auto rounded-md border border-slate-200 bg-white shadow-lg"></div>
+              </div>
+              <div id="selected-hymns" class="space-y-2 mt-4"></div>
+              <div id="hymn-empty-state" class="control-help">Choose a hymn and press Enter to add it. Drag or use the move buttons to reorder.</div>
+            </section>
+          </div>
+          <section class="draft-preview" aria-labelledby="draft-preview-title">
+            <h3 id="draft-preview-title">Draft preview · not live</h3>
+            <div class="slide-frame"><div id="preview-slide"></div></div>
+            <p id="layout-warning" class="control-status warning" role="status"></p>
+          </section>
+        </div>
+
+        <div class="editor-publish">
+          <div class="control-actions">
+            <button id="send" type="button" class="primary">Publish this draft to projector</button>
+          </div>
+          <p id="slide-status" class="control-status" role="status" aria-live="polite"></p>
+        </div>
+      </section>
+
+    </div>
   </div>
 </section>

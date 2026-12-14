@@ -1,0 +1,472 @@
+(function (root) {
+  const reminderEn = 'Please Turn Off/Silence Your Devices'
+  const reminderZh = '請靜音或關閉所有電子設備'
+  const websiteSlides = ['requests', 'announcements', 'communion', 'prayer', 'devices', 'times']
+  function websiteURL(value) {
+    const url = new URL(value.trim())
+    if (url.protocol !== 'https:' || url.username || url.password) throw new Error('Use an HTTPS website URL without embedded credentials.')
+    if (url.hostname === 'docs.google.com' && /^\/presentation\/d\/e\/[^/]+\/pub\/?$/.test(url.pathname)) {
+      url.pathname = url.pathname.replace(/\/pub\/?$/, '/embed')
+    }
+    return url.href
+  }
+  const slides = [
+    { id: 'welcome', label: 'Welcome / clock', fields: ['welcomeEn', 'welcomeZh', 'date', 'useToday', 'clock24'] },
+    { id: 'service', label: 'Service title', fields: ['englishTitle', 'chineseTitle'] },
+    { id: 'hymns', label: 'Service hymns', fields: ['englishTitle', 'chineseTitle', 'hymnNumbers'] },
+    { id: 'bible', label: 'Bible reference', fields: ['englishTitle', 'chineseTitle', 'englishBook', 'chineseBook', 'chapter', 'verse'] },
+    { id: 'hymnal', label: 'Hymnal', fields: ['hymnNumbers'] },
+    { id: 'requests', label: 'Prayer requests', fields: ['bodyEn', 'bodyZh'] },
+    { id: 'announcements', label: 'Announcements', fields: ['bodyEn', 'bodyZh'] },
+    { id: 'communion', label: 'Holy Communion', fields: ['hymnNumbers', 'bread', 'cup'] },
+    { id: 'prayer', label: 'How do I pray?', fields: ['bodyEn', 'bodyZh'] },
+    { id: 'devices', label: 'Silence devices', fields: [] },
+    { id: 'times', label: 'Service times', fields: ['bodyEn', 'bodyZh'] }
+  ]
+  const headings = {
+    hymnal: ['HYMNAL', '詩頌'], requests: ['PRAYER REQUESTS', '代禱'],
+    announcements: ['ANNOUNCEMENTS', '佈告'], communion: ['HOLY COMMUNION', '聖餐典禮'],
+    prayer: ['How Do I Pray?', '該如何禱告?'], times: ['SERVICE TIMES', '時間表']
+  }
+  const textStyleFields = {
+    welcome: [
+      { key: 'WelcomeEn', label: 'Welcome (English)', color: '#000000' },
+      { key: 'WelcomeZh', label: 'Welcome (Chinese)', color: '#000000' },
+      { key: 'ReminderEn', label: 'Device reminder (English)', color: '#000000' },
+      { key: 'ReminderZh', label: 'Device reminder (Chinese)', color: '#000000' },
+      { key: 'Clock', label: 'Clock', color: '#ffffff' },
+      { key: 'Date', label: 'Date', color: '#ffffff' }
+    ],
+    service: [
+      { key: 'TitleEn', label: 'Title (English)', color: '#000000' },
+      { key: 'TitleZh', label: 'Title (Chinese)', color: '#23356f' },
+      { key: 'ServiceLabel', label: 'Service label', color: '#000000' },
+      { key: 'ReminderEn', label: 'Device reminder (English)', color: '#ffffff' },
+      { key: 'ReminderZh', label: 'Device reminder (Chinese)', color: '#ffffff' }
+    ],
+    hymns: [
+      { key: 'TitleEn', label: 'Title (English)', color: '#000000' },
+      { key: 'TitleZh', label: 'Title (Chinese)', color: '#23356f' },
+      { key: 'ServiceLabel', label: 'Service label', color: '#000000' },
+      { key: 'ReminderEn', label: 'Device reminder (English)', color: '#ffffff' },
+      { key: 'ReminderZh', label: 'Device reminder (Chinese)', color: '#ffffff' },
+      { key: 'HymnsLabelEn', label: 'Hymns label (English)', color: '#000000' },
+      { key: 'HymnsLabelZh', label: 'Hymns label (Chinese)', color: '#000000' },
+      { key: 'HymnNumbers', label: 'Hymn numbers', color: '#000000' }
+    ],
+    bible: [
+      { key: 'TitleEn', label: 'Title (English)', color: '#000000' },
+      { key: 'TitleZh', label: 'Title (Chinese)', color: '#23356f' },
+      { key: 'EnglishBook', label: 'Bible book (English)', color: '#000000' },
+      { key: 'ChineseBook', label: 'Bible book (Chinese)', color: '#23356f' },
+      { key: 'Chapter', label: 'Chapter', color: '#000000' },
+      { key: 'Verse', label: 'Verse', color: '#000000' },
+      { key: 'BibleLabelEn', label: 'Bible label (English)', color: '#23356f' },
+      { key: 'BibleLabelZh', label: 'Bible label (Chinese)', color: '#23356f' },
+      { key: 'ServiceLabel', label: 'Service label', color: '#000000' },
+      { key: 'ReminderEn', label: 'Device reminder (English)', color: '#ffffff' },
+      { key: 'ReminderZh', label: 'Device reminder (Chinese)', color: '#ffffff' }
+    ],
+    hymnal: [
+      { key: 'HeadingEn', label: 'Heading (English)', color: '#000000' },
+      { key: 'HeadingZh', label: 'Heading (Chinese)', color: '#000000' },
+      { key: 'ServiceLabel', label: 'Service label', color: '#000000' },
+      { key: 'ReminderEn', label: 'Device reminder (English)', color: '#ffffff' },
+      { key: 'ReminderZh', label: 'Device reminder (Chinese)', color: '#ffffff' },
+      { key: 'HymnNumbers', label: 'Hymn numbers', color: '#000000' }
+    ],
+    requests: [
+      { key: 'HeadingEn', label: 'Heading (English)', color: '#000000' },
+      { key: 'HeadingZh', label: 'Heading (Chinese)', color: '#000000' },
+      { key: 'BodyEn', label: 'Text (English)', color: '#000000' },
+      { key: 'BodyZh', label: 'Text (Chinese)', color: '#23356f' },
+      { key: 'ReminderEn', label: 'Device reminder (English)', color: '#ffffff' },
+      { key: 'ReminderZh', label: 'Device reminder (Chinese)', color: '#ffffff' }
+    ],
+    announcements: [
+      { key: 'HeadingEn', label: 'Heading (English)', color: '#000000' },
+      { key: 'HeadingZh', label: 'Heading (Chinese)', color: '#000000' },
+      { key: 'BodyEn', label: 'Text (English)', color: '#000000' },
+      { key: 'BodyZh', label: 'Text (Chinese)', color: '#23356f' },
+      { key: 'ReminderEn', label: 'Device reminder (English)', color: '#ffffff' },
+      { key: 'ReminderZh', label: 'Device reminder (Chinese)', color: '#ffffff' }
+    ],
+    communion: [
+      { key: 'HeadingEn', label: 'Heading (English)', color: '#000000' },
+      { key: 'HeadingZh', label: 'Heading (Chinese)', color: '#000000' },
+      { key: 'CommunionHymnsLabelEn', label: 'Hymns label (English)', color: '#23356f' },
+      { key: 'CommunionHymnsLabelZh', label: 'Hymns label (Chinese)', color: '#23356f' },
+      { key: 'BreadLabel', label: 'Bread label', color: '#23356f' },
+      { key: 'CupLabel', label: 'Cup label', color: '#23356f' },
+      { key: 'ReminderEn', label: 'Device reminder (English)', color: '#ffffff' },
+      { key: 'ReminderZh', label: 'Device reminder (Chinese)', color: '#ffffff' }
+    ],
+    prayer: [
+      { key: 'HeadingEn', label: 'Heading (English)', color: '#000000' },
+      { key: 'HeadingZh', label: 'Heading (Chinese)', color: '#000000' },
+      { key: 'BodyEn', label: 'Text (English)', color: '#000000' },
+      { key: 'BodyZh', label: 'Text (Chinese)', color: '#000000' },
+      { key: 'PrayerEmphasisEn', label: 'Prayer emphasis (English)', color: '#23356f' },
+      { key: 'PrayerEmphasisZh', label: 'Prayer emphasis (Chinese)', color: '#23356f' },
+      { key: 'ReminderEn', label: 'Device reminder (English)', color: '#ffffff' },
+      { key: 'ReminderZh', label: 'Device reminder (Chinese)', color: '#ffffff' }
+    ],
+    devices: [
+      { key: 'ReminderEn', label: 'Device reminder (English)', color: '#ffffff' },
+      { key: 'ReminderZh', label: 'Device reminder (Chinese)', color: '#ffffff' }
+    ],
+    times: [
+      { key: 'HeadingEn', label: 'Heading (English)', color: '#000000' },
+      { key: 'HeadingZh', label: 'Heading (Chinese)', color: '#000000' },
+      { key: 'BodyEn', label: 'Text (English)', color: '#000000' },
+      { key: 'BodyZh', label: 'Text (Chinese)', color: '#23356f' },
+      { key: 'ReminderEn', label: 'Device reminder (English)', color: '#ffffff' },
+      { key: 'ReminderZh', label: 'Device reminder (Chinese)', color: '#ffffff' }
+    ]
+  }
+  const communionParts = { communionHymns: 'Communion hymns', bread: 'Bread', cup: 'Cup' }
+  const fontFamilies = ['Source Sans Pro', 'Arial', 'Georgia', 'Times New Roman', 'Verdana', 'Microsoft JhengHei']
+  const communionStyles = Object.fromEntries(Object.keys(communionParts).flatMap(part => [
+    [`${part}Font`, 'Source Sans Pro'], [`${part}Size`, 100], [`${part}Color`, '#000000'],
+    [`${part}Bold`, false], [`${part}Italic`, false], [`${part}Underline`, false]
+  ]))
+
+  function defaults(type = 'bible') {
+    return {
+      ...communionStyles, type, embedWebsite: false, websiteUrl: '', englishTitle: '', chineseTitle: '', englishBook: '', chineseBook: '',
+      chapter: '', verse: '', service: '', hymnNumbers: '', selectedHymn: '', maxHymns: type === 'hymns' ? 2 : 3, bread: '', cup: '',
+      welcomeEn: 'Welcome To\nTrue Jesus Church', welcomeZh: '歡迎光臨真耶穌教會',
+      date: '', useToday: true, clock24: false, reminderEn, reminderZh,
+      showReminder: !['communion', 'prayer'].includes(type), textSize: 100,
+      bodyEn: type === 'prayer'
+        ? 'Kneel with humility.\nClose your eyes to concentrate.\nBegin by saying, “In the name of the Lord Jesus Christ I pray.”\nPraise the Lord by saying, “Hallelujah!”\nSpend time to speak with God from your heart and ask Him to fill you with the Holy Spirit.\nConclude your prayer with, “Amen.”'
+        : '',
+      bodyZh: type === 'prayer'
+        ? '帶著謙卑的心跪下。\n闔上雙眼，專心一意。\n先頌：「奉主耶穌聖名禱告」\n複頌讚詞：「哈利路亞，讚美主耶穌」\n用心靈與神對話，祈求祂賜聖靈充滿我們。\n最後以「阿們」結束禱告。'
+        : '',
+      ...Object.fromEntries((textStyleFields[type] || []).flatMap(field => [
+        [`style${field.key}Size`, 100], [`style${field.key}Color`, field.color]
+      ]))
+    }
+  }
+
+  function normalize(data = {}) {
+    const type = slides.some(slide => slide.id === data.type) || data.type === 'blank' ? data.type : 'bible'
+    const result = defaults(type)
+    for (const key of Object.keys(result)) {
+      if (typeof data[key] === typeof result[key]) result[key] = data[key]
+    }
+    for (const field of textStyleFields[type] || []) {
+      const sizeKey = `style${field.key}Size`
+      const colorKey = `style${field.key}Color`
+      result[sizeKey] = Number.isFinite(result[sizeKey])
+        ? Math.min(200, Math.max(50, result[sizeKey])) : 100
+      if (!/^#[0-9a-f]{6}$/i.test(result[colorKey])) result[colorKey] = field.color
+    }
+    result.reminderEn = reminderEn
+    result.reminderZh = reminderZh
+    if (!websiteSlides.includes(type)) result.embedWebsite = false
+    for (const part of Object.keys(communionParts)) {
+      if (!fontFamilies.includes(result[`${part}Font`])) result[`${part}Font`] = communionStyles[`${part}Font`]
+      if (!/^#[0-9a-f]{6}$/i.test(result[`${part}Color`])) result[`${part}Color`] = '#000000'
+      result[`${part}Size`] = Number.isFinite(result[`${part}Size`])
+        ? Math.min(200, Math.max(50, result[`${part}Size`])) : 100
+    }
+    // Accept the original Bible payload as well as the new slide payload.
+    if (typeof data.english === 'string') result.englishBook = data.english
+    if (typeof data.chinese === 'string') result.chineseBook = data.chinese
+    result.textSize = Math.min(120, Math.max(70, result.textSize || 100))
+    result.maxHymns = Number.isFinite(result.maxHymns) ? Math.max(1, Math.floor(result.maxHymns)) : defaults(type).maxHymns
+    const numbers = hymnNumbers(result.hymnNumbers)
+    if (data.selectedHymn !== '' && !numbers.includes(result.selectedHymn)) result.selectedHymn = numbers[0] || ''
+    return result
+  }
+
+  function hymnNumbers(value) {
+    return value.split(/[,\r\n]+/).map(number => number.trim()).filter(Boolean)
+  }
+
+  function visibleHymns(payload) {
+    const data = normalize(payload)
+    const numbers = hymnNumbers(data.hymnNumbers)
+    const index = numbers.indexOf(data.selectedHymn)
+    const start = Math.max(0, Math.min(index, numbers.length - data.maxHymns))
+    return numbers.slice(start, start + data.maxHymns).map(number => ({
+      number, selected: number === data.selectedHymn
+    }))
+  }
+
+  function clock(data, now = new Date()) {
+    const date = data.useToday || !data.date ? now : new Date(`${data.date}T12:00:00`)
+    return {
+      time: now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: !data.clock24 }),
+      date: date.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })
+    }
+  }
+
+  function render(host, payload, now = new Date()) {
+    const data = normalize(payload)
+    if (data.embedWebsite) {
+      const existing = host.querySelector?.('.slide-website')
+      if (existing && existing.dataset.url === data.websiteUrl && host.className === `slide-canvas slide-${data.type} slide-embedded`) return
+    }
+    host.replaceChildren()
+    host.className = `slide-canvas slide-${data.type}`
+    host.style.setProperty('--text-scale', data.textSize / 100)
+    if (data.type === 'blank') return
+
+    function element(tag, className, text, parent = host) {
+      const node = host.ownerDocument.createElement(tag)
+      node.className = className
+      if (text !== undefined) node.textContent = text
+      parent.appendChild(node)
+      return node
+    }
+    function textStyle(node, key, useHymnColor = false) {
+      node.className = `${node.className} renderer-text-field`
+      node.style.setProperty('--field-scale', data[`style${key}Size`] / 100)
+      if (useHymnColor) node.style.setProperty('--hymn-color', data[`style${key}Color`])
+      else node.style.color = data[`style${key}Color`]
+      return node
+    }
+    function bilingual(parent, en, zh, className = '', keys = ['TitleEn', 'TitleZh']) {
+      const block = element('div', `bilingual ${className}`, undefined, parent)
+      textStyle(element('div', 'english-line', en, block), keys[0])
+      textStyle(element('div', 'chinese-line', zh, block), keys[1])
+      return block
+    }
+    function fixedLabel(parent, className, english, chinese, keys) {
+      const label = element('div', className, undefined, parent)
+      textStyle(element('span', 'fixed-label-en', `${english} `, label), keys[0])
+      textStyle(element('span', 'fixed-label-zh', chinese, label), keys[1])
+      return label
+    }
+    if (data.embedWebsite) {
+      host.className += ' slide-embedded'
+      let url
+      try {
+        url = websiteURL(data.websiteUrl)
+      } catch (error) {
+        const message = element('div', 'website-error', `Unable to embed website: ${error.message}`)
+        message.setAttribute('role', 'alert')
+        return
+      }
+      const frame = element('iframe', 'slide-website')
+      frame.title = `${slides.find(slide => slide.id === data.type).label} website`
+      frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-presentation')
+      frame.setAttribute('referrerpolicy', 'no-referrer')
+      frame.setAttribute('allow', 'fullscreen')
+      frame.dataset.url = data.websiteUrl
+      frame.addEventListener('error', () => {
+        element('div', 'website-error', 'Website failed to load. Check the embed URL and internet connection.')
+      })
+      frame.src = url
+      return
+    }
+    function hymn(parent) {
+      const list = element('div', 'hymn-number', undefined, parent)
+      const lines = data.type === 'communion' ? element('div', 'communion-hymn-lines', undefined, list) : list
+      if (data.type === 'communion') {
+        stylePart(lines, 'communionHymns')
+        lines.style.setProperty('--hymn-color', data.communionHymnsColor)
+      } else {
+        textStyle(list, 'HymnNumbers', true)
+      }
+      for (const entry of visibleHymns(data)) {
+        const line = element('div', `hymn-line${entry.selected || !data.selectedHymn ? ' hymn-current' : ''}`, entry.number, lines)
+        if (data.type === 'communion' && data.communionHymnsBold) line.style.fontWeight = '700'
+      }
+    }
+    function stylePart(node, part) {
+      node.style.fontFamily = data[`${part}Font`]
+      node.style.fontSize = `${data[`${part}Size`] / 100}em`
+      node.style.color = data[`${part}Color`]
+      node.style.fontWeight = data[`${part}Bold`] ? '700' : '400'
+      node.style.fontStyle = data[`${part}Italic`] ? 'italic' : 'normal'
+      node.style.textDecoration = data[`${part}Underline`] ? 'underline' : 'none'
+    }
+
+    const logo = element('img', 'slide-logo')
+    logo.src = '../assets/logo_tjc_eng_cn.png'
+    logo.alt = 'True Jesus Church 真耶穌教會'
+    if (data.type === 'welcome') {
+      const sidebar = element('div', 'welcome-sidebar')
+      sidebar.appendChild(logo)
+      bilingual(sidebar, data.welcomeEn, data.welcomeZh, 'welcome-message', ['WelcomeEn', 'WelcomeZh'])
+      if (data.showReminder) {
+        const reminder = element('div', 'welcome-reminder', undefined, sidebar)
+        deviceIcons(reminder, element)
+        bilingual(reminder, data.reminderEn, data.reminderZh, '', ['ReminderEn', 'ReminderZh'])
+      }
+      const panel = element('div', 'welcome-clock')
+      const values = clock(data, now)
+      textStyle(element('div', 'clock-time', values.time, panel), 'Clock')
+      textStyle(element('div', 'clock-date', values.date, panel), 'Date')
+      return
+    }
+    if (data.type === 'devices') {
+      bilingual(element('div', 'device-banner'), data.reminderEn, data.reminderZh, '', ['ReminderEn', 'ReminderZh'])
+      deviceIcons(element('div', 'device-icons'), element)
+      return
+    }
+
+    if (data.service && !['requests', 'announcements', 'prayer', 'times', 'communion'].includes(data.type)) {
+      textStyle(element('div', 'slide-service-label', data.service), 'ServiceLabel')
+    }
+    if (data.showReminder) {
+      const reminder = element('div', 'slide-reminder')
+      textStyle(element('span', 'reminder-en', `${data.reminderEn} `, reminder), 'ReminderEn')
+      textStyle(element('span', 'reminder-zh', data.reminderZh, reminder), 'ReminderZh')
+    }
+    if (data.type === 'service') {
+      bilingual(host, data.englishTitle, data.chineseTitle, 'service-title')
+      return
+    }
+    if (['hymns', 'bible'].includes(data.type)) {
+      bilingual(host, data.englishTitle, data.chineseTitle, 'slide-title')
+    } else {
+      const heading = headings[data.type]
+      fixedLabel(host, 'slide-heading', heading[0], heading[1], ['HeadingEn', 'HeadingZh'])
+    }
+    element('div', 'slide-rule')
+    const content = element('div', 'slide-content')
+    if (data.type === 'bible') {
+      const reference = element('div', 'bible-reference', undefined, content)
+      const books = element('div', 'bible-books', undefined, reference)
+      fixedLabel(books, 'bible-label', 'BIBLE VERSE', '經文', ['BibleLabelEn', 'BibleLabelZh'])
+      bilingual(books, data.englishBook, data.chineseBook, '', ['EnglishBook', 'ChineseBook'])
+      const numbers = [data.chapter.trim(), data.verse.trim()]
+      const bibleNumbers = element('div', 'bible-numbers', undefined, reference)
+      if (numbers[0]) textStyle(element('span', 'bible-chapter', numbers[0], bibleNumbers), 'Chapter')
+      if (numbers[0] && numbers[1]) element('span', 'bible-number-separator', ':', bibleNumbers)
+      if (numbers[1]) textStyle(element('span', 'bible-verse', numbers[1], bibleNumbers), 'Verse')
+    } else if (['hymns', 'hymnal'].includes(data.type)) {
+      if (data.type === 'hymns') fixedLabel(content, 'content-heading', 'HYMNS', '詩', ['HymnsLabelEn', 'HymnsLabelZh'])
+      hymn(content)
+    } else if (data.type === 'communion') {
+      const left = element('div', 'communion-hymns', undefined, content)
+      fixedLabel(left, 'content-heading', 'HYMNS', '詩', ['CommunionHymnsLabelEn', 'CommunionHymnsLabelZh'])
+      hymn(left)
+      const right = element('div', 'communion-elements', undefined, content)
+      for (const [label, value] of [['BREAD', data.bread], ['CUP', data.cup]]) {
+        const part = element('div', 'communion-part', undefined, right)
+        textStyle(element('div', 'content-heading', label, part), label === 'BREAD' ? 'BreadLabel' : 'CupLabel')
+        stylePart(element('div', 'communion-text', value, part), label.toLowerCase())
+      }
+    } else {
+      content.classList.add('text-columns')
+      for (const [language, text] of [['en', data.bodyEn], ['zh', data.bodyZh]]) {
+        if (!text.trim()) continue
+        const column = element('div', `text-column text-${language}`, undefined, content)
+        textStyle(column, language === 'en' ? 'BodyEn' : 'BodyZh')
+        text.split('\n').forEach(line => {
+          const paragraph = element('p', '', undefined, column)
+          if (data.type === 'prayer') {
+            for (const part of line.split(/([“「].*?[”」])/g)) {
+              const emphasis = /^[“「]/.test(part)
+              const span = element('span', emphasis ? 'prayer-emphasis' : '', part, paragraph)
+              if (emphasis) textStyle(span, language === 'en' ? 'PrayerEmphasisEn' : 'PrayerEmphasisZh')
+            }
+          } else paragraph.textContent = line || '\u00a0'
+        })
+      }
+    }
+  }
+
+  function deviceIcons(parent, element) {
+    const icons = [
+      ['Muted phone', 'M8 3h8v18H8z M10 6h4 M10 18h4 M16 10l4-3v10l-4-3 M23 9l5 6 M28 9l-5 6'],
+      ['Silenced bell', 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18 M7 15h10l-2-3V9a3 3 0 0 0-6 0v3z M10 17h4 M5 19L19 5']
+    ]
+    const container = element('div', 'silence-icons', undefined, parent)
+    icons.forEach(([label, path]) => {
+      const doc = parent.ownerDocument
+      const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg')
+      svg.setAttribute('viewBox', '0 0 32 24')
+      svg.setAttribute('role', 'img')
+      svg.setAttribute('aria-label', label)
+      const shape = doc.createElementNS('http://www.w3.org/2000/svg', 'path')
+      shape.setAttribute('d', path)
+      shape.setAttribute('fill', 'none')
+      shape.setAttribute('stroke', 'currentColor')
+      shape.setAttribute('stroke-width', '1.4')
+      shape.setAttribute('stroke-linejoin', 'round')
+      svg.appendChild(shape)
+      container.appendChild(svg)
+    })
+  }
+
+  function fit(host) {
+    const frame = host.parentElement
+    if (!frame.clientWidth || !frame.clientHeight) return true
+    const height = 720 * frame.clientHeight / frame.clientWidth
+    host.style.height = `${height}px`
+    const scale = frame.clientWidth / 720
+    host.style.transform = `translate(-50%, -50%) scale(${scale})`
+    const time = host.querySelector('.clock-time')
+    if (time) {
+      time.style.fontSize = ''
+      let size = parseFloat(getComputedStyle(time).fontSize)
+      while (time.scrollWidth > time.clientWidth + 1 && size > 24) {
+        time.style.fontSize = `${--size}px`
+      }
+    }
+    const title = host.querySelector('.slide-title, .slide-heading, .service-title')
+    const rule = host.querySelector('.slide-rule')
+    if (title) {
+      title.style.fontSize = ''
+      let size = parseFloat(getComputedStyle(title).fontSize)
+      const canvas = !rule && title.classList.contains('service-title') ? host.getBoundingClientRect() : null
+      const titleOverflows = () => rule
+        ? title.getBoundingClientRect().bottom > rule.getBoundingClientRect().top - 3 * scale
+        : canvas && (() => {
+          const bounds = title.getBoundingClientRect()
+          return bounds.left < canvas.left || bounds.right > canvas.right
+            || bounds.top < canvas.top || bounds.bottom > canvas.bottom
+        })()
+      while (titleOverflows() && size > 14) {
+        title.style.fontSize = `${--size}px`
+      }
+    }
+    const content = host.querySelector('.slide-content')
+    if (content) {
+      content.style.fontSize = ''
+      let size = parseFloat(getComputedStyle(content).fontSize)
+      while ((content.scrollHeight > content.clientHeight + 1 || content.scrollWidth > content.clientWidth + 1) && size > 12) {
+        content.style.fontSize = `${--size}px`
+      }
+    }
+    for (const selector of ['.welcome-message', '.welcome-reminder', '.device-banner', '.slide-reminder', '.slide-service-label']) {
+      const node = host.querySelector(selector)
+      if (!node) continue
+      node.style.fontSize = ''
+      let size = parseFloat(getComputedStyle(node).fontSize)
+      const minimum = selector === '.device-banner' ? 14 : 8
+      while ((node.scrollWidth > node.clientWidth + 1 || node.scrollHeight > node.clientHeight + 1) && size > minimum) {
+        node.style.fontSize = `${--size}px`
+      }
+    }
+    for (const node of host.querySelectorAll('.renderer-text-field')) {
+      if (node === time || node.classList.contains('slide-service-label')) continue
+      node.style.fontSize = ''
+      let size = parseFloat(getComputedStyle(node).fontSize)
+      while ((node.scrollWidth > node.clientWidth + 1 || node.scrollHeight > node.clientHeight + 1) && size > 12) {
+        node.style.fontSize = `${--size}px`
+      }
+    }
+    const titleFits = !title || (rule
+      ? title.getBoundingClientRect().bottom <= rule.getBoundingClientRect().top
+      : !title.classList.contains('service-title') || (() => {
+        const titleBounds = title.getBoundingClientRect()
+        const canvasBounds = host.getBoundingClientRect()
+        return titleBounds.left >= canvasBounds.left && titleBounds.right <= canvasBounds.right
+          && titleBounds.top >= canvasBounds.top && titleBounds.bottom <= canvasBounds.bottom
+      })())
+    return titleFits && !Array.from(host.querySelectorAll('.slide-content, .bilingual, .bible-numbers, .slide-reminder, .clock-date, .slide-service-label, .clock-time'))
+      .some(node => node.scrollWidth > node.clientWidth + 1 || node.scrollHeight > node.clientHeight + 1)
+  }
+
+  const api = { slides, textStyleFields, defaults, normalize, hymnNumbers, visibleHymns, communionParts, communionStyles, fontFamilies, websiteSlides, websiteURL, clock, render, fit }
+  if (typeof module !== 'undefined' && module.exports) module.exports = api
+  else root.Presentation = api
+})(typeof window !== 'undefined' ? window : globalThis)

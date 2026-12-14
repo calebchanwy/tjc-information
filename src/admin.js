@@ -113,11 +113,6 @@ function setSidebarCollapsed(isCollapsed) {
     chevron.style.transform = isCollapsed ? 'rotate(180deg)' : 'rotate(0deg)'
   }
 
-  sidebarToggle.style.position = 'fixed'
-  sidebarToggle.style.zIndex = '50'
-  sidebarToggle.style.bottom = '16px'
-  sidebarToggle.style.left = `${sidebar.getBoundingClientRect().left + 16}px`
-  sidebarToggle.style.width = isCollapsed ? '3.25rem' : `${Math.max(180, sidebar.offsetWidth - 32)}px`
   sidebarToggle.style.justifyContent = 'center'
   sidebarToggle.style.gap = isCollapsed ? '0' : '0.5rem'
   sidebarToggle.classList.toggle('justify-center', isCollapsed)
@@ -155,14 +150,14 @@ function setActiveTab(tabName) {
 }
 
 function bindServiceInputHandlers() {
-  const ids = ['englishTitle','chineseTitle','englishBook','chineseBook','chapter','verse','serviceType','notes']
+  const ids = ['englishBook', 'chineseBook']
 
   ids.forEach(id => {
     const el = document.getElementById(id)
     if (!el) return
 
     el.oninput = () => {
-      if (id === 'englishBook') {
+      if (id === 'englishBook' && $('autofill-books')?.checked) {
         renderBookSuggestions('englishBook', 'english-book-suggestions', true)
         const english = getTranslatedEnglishBook(el.value)
         if (english && normalizeBookKey(el.value) === normalizeBookKey(english)) {
@@ -170,20 +165,11 @@ function bindServiceInputHandlers() {
         }
       }
 
-      if (id === 'chineseBook') {
+      if (id === 'chineseBook' && $('autofill-books')?.checked) {
         renderBookSuggestions('chineseBook', 'chinese-book-suggestions', false)
         const chinese = getTranslatedChineseBook(el.value)
         if (chinese && normalizeBookKey(el.value) === normalizeBookKey(chinese)) {
           autofillBookCounterpart('chineseBook', false)
-        }
-      }
-
-      if (id === 'englishTitle') {
-        const t = normalizeBookKey(el.value)
-        const chineseTitleField = document.getElementById('chineseTitle')
-        if (chineseTitleField && !chineseTitleField.value.trim()) {
-          if (titleMap[t]) chineseTitleField.value = titleMap[t]
-          else chineseTitleField.value = el.value
         }
       }
 
@@ -219,38 +205,28 @@ function bindServiceInputHandlers() {
   })
 }
 
-Promise.all([loadHymnLibrary(), loadBookData()]).then(() => {
-  renderTabModules().then(() => {
-    bindServiceInputHandlers()
+Promise.all([loadHymnLibrary(), loadBookData(), window.ServiceTypesReady]).then(() => {
+  return renderTabModules().then(() => {
     setSidebarCollapsed(false)
     setActiveTab('Service')
     if (typeof window.initHymnPanel === 'function') {
       window.initHymnPanel()
     }
+    window.initServiceControls()
+    bindServiceInputHandlers()
+    window.initMonitorSettings()
+  }).catch(error => {
+    console.error('Unable to initialize admin controls', error)
+    const message = document.createElement('p')
+    message.className = 'control-status error'
+    message.setAttribute('role', 'alert')
+    message.textContent = 'Unable to load admin controls. Please restart the application.'
+    document.getElementById('tab-content').replaceChildren(message)
   })
 })
 
-function gather() {
-  return {
-    englishTitle: document.getElementById('englishTitle')?.value || '',
-    chineseTitle: document.getElementById('chineseTitle')?.value || '',
-    english: $('englishBook').value || '',
-    chinese: $('chineseBook').value || '',
-    chapter: $('chapter').value || '',
-    verse: $('verse').value || '',
-    service: $('serviceType').value || '',
-    notes: $('notes').value || ''
-  }
-}
-
 function updatePreview() {
-  const d = gather()
-  $('preview-chinese').textContent = d.chinese || 'Chinese Book'
-  $('preview-english').textContent = d.english || 'English Book'
-  $('preview-chapter').textContent = d.chapter || 'Chapter'
-  $('preview-verse').textContent = d.verse || 'Verse'
-  document.getElementById('preview-title-en').textContent = d.englishTitle || 'English'
-  document.getElementById('preview-title-zh').textContent = d.chineseTitle || 'Chinese'
+  window.serviceController?.update()
 }
 
 let bookMap = window.bookMap || {}
@@ -401,13 +377,6 @@ function autofillBookCounterpart(inputId, isEnglish) {
   }
 }
 
-// small title map
-const titleMap = {
-  'english': '中文',
-  'chinese': '中文',
-  'bible verse': '經文'
-}
-
 document.addEventListener('click', (event) => {
   const englishInput = document.getElementById('englishBook')
   const englishSuggestions = document.getElementById('english-book-suggestions')
@@ -422,16 +391,3 @@ document.addEventListener('click', (event) => {
     chineseSuggestions.classList.add('hidden')
   }
 })
-
-
-
-$('send').addEventListener('click', () => {
-  const data = gather()
-  window.electronAPI.sendVerse(data)
-})
-
-$('clear').addEventListener('click', () => {
-  window.electronAPI.sendVerse({ english:'', chinese:'', chapter:'', service:'', notes:'' })
-})
-
-updatePreview()
