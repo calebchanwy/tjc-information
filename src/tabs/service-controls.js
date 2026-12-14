@@ -9,6 +9,8 @@ window.initServiceControls = function () {
     chapter: ['Chapter', 'text', 'e.g. 3'],
     verse: ['Verse / range', 'text', 'e.g. 16–18'],
     hymnNumbers: ['Hymn numbers', 'text', 'e.g. 184, 93'],
+    customTitle: ['Slide title', 'text'],
+    layout: ['Content layout', 'select'],
     bodyEn: ['English text', 'textarea', 'One item per line'],
     bodyZh: ['Chinese text', 'textarea', 'One corresponding item per line'],
     bread: ['Bread · reading / instructions', 'textarea', 'e.g. 1 Corinthians 11:23–24'],
@@ -59,6 +61,16 @@ window.initServiceControls = function () {
   }
   const storageKey = 'tjc-presentation-drafts-v1'
   const drafts = {}
+  const slides = [...presentation.slides]
+  const hiddenSlides = new Set()
+  function customSlide(id) {
+    return { id, label: `Custom slide ${id.slice(7)}`, fields: ['customTitle', 'layout', 'bodyEn', 'bodyZh'] }
+  }
+  function labelFor(id) {
+    if (id === 'blank') return 'Blank screen'
+    const slide = slides.find(item => item.id === id)
+    return (presentation.isCustomSlide(id) && drafts[id]?.customTitle?.trim()) || slide?.label
+  }
   let shared = Object.fromEntries(sharedKeys.map(key => [key, presentation.defaults()[key]]))
   let currentType = 'bible'
   let storageError = ''
@@ -80,9 +92,18 @@ window.initServiceControls = function () {
   function markLive(data) {
     liveSlide = presentation.normalize(data)
     outputStatus('')
-    const label = presentation.slides.find(slide => slide.id === liveSlide.type)?.label
+    paintLive()
+  }
+  function paintSummaries() {
+    const visible = slides.filter(slide => !hiddenSlides.has(slide.id))
+    const live = liveSlide && liveSlide.type !== 'blank' ? ` · live: ${labelFor(liveSlide.type) || 'Custom slide'}` : ''
+    get('slide-type-summary').textContent = `Slides (${visible.filter(slide => slide.id !== 'service').length}) · editing ${labelFor(currentType)}`
+    get('output-slides-summary').textContent = `Slides (${visible.length + 1})${live}`
+  }
+  function paintLive() {
+    paintSummaries()
+    const label = labelFor(liveSlide.type) || liveSlide.customTitle?.trim() || 'Custom slide'
     get('live-summary').textContent = liveSlide.type === 'blank' ? 'Projector is blank' : `Live: ${label}`
-    get('clear').setAttribute('aria-pressed', String(liveSlide.type === 'blank'))
     get('output-slides').querySelectorAll('button').forEach(button => {
       const active = button.dataset.slide === liveSlide.type
       button.setAttribute('aria-pressed', String(active))
@@ -93,13 +114,17 @@ window.initServiceControls = function () {
     const saved = JSON.parse(localStorage.getItem(storageKey) || 'null')
     if (saved) {
       if (!saved.drafts || typeof saved.drafts !== 'object' || Array.isArray(saved.drafts)) throw new Error('Invalid saved slide drafts')
-      for (const slide of presentation.slides) {
+      slides.push(...Object.keys(saved.drafts).filter(presentation.isCustomSlide).map(customSlide))
+      for (const slide of slides) {
         if (saved.drafts[slide.id]) drafts[slide.id] = presentation.normalize({ ...saved.drafts[slide.id], type: slide.id })
+      }
+      if (Array.isArray(saved.hiddenSlides)) {
+        for (const id of presentation.optionalSlides) if (saved.hiddenSlides.includes(id)) hiddenSlides.add(id)
       }
       for (const key of Object.keys(shared)) {
         if (typeof saved.shared?.[key] === typeof shared[key]) shared[key] = saved.shared[key]
       }
-      if (presentation.slides.some(slide => slide.id === saved.currentType)) currentType = saved.currentType
+      if (slides.some(slide => slide.id === saved.currentType)) currentType = saved.currentType
       for (const key of ['englishTitle', 'chineseTitle', 'service', 'showReminder']) {
         if (typeof saved.shared?.[key] !== typeof shared[key]) {
           const existing = saved.drafts[currentType] || saved.drafts.service || saved.drafts.bible
@@ -116,7 +141,7 @@ window.initServiceControls = function () {
     console.error('Unable to restore presentation drafts', error)
     storageError = 'Saved drafts could not be restored. Current edits remain available for this session.'
   }
-  if (currentType === 'service') currentType = 'bible'
+  if (currentType === 'service' || hiddenSlides.has(currentType)) currentType = 'bible'
   const slideIcons = {
     welcome: ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18', 'M12 7v5l3 2'],
     service: ['M3 5h18v13H3z', 'M8 9h8M8 13h5M12 18v3M8 21h8'],
@@ -128,13 +153,15 @@ window.initServiceControls = function () {
     communion: ['M9 3h6v5h5v6h-5v7H9v-7H4V8h5z'],
     prayer: ['M8 20l4-4 4 4M12 16V4', 'M8 15V7a2 2 0 0 1 4 0M16 15V7a2 2 0 0 0-4 0M4 21l4-6M20 21l-4-6'],
     devices: ['M6 3h12v18H6z', 'M10 6h4M10 18h4M2 2l20 20'],
-    times: ['M3 5h18v16H3z', 'M7 3v4M17 3v4M3 10h18M7 14h3M14 14h3M7 17h3']
+    times: ['M3 5h18v16H3z', 'M7 3v4M17 3v4M3 10h18M7 14h3M14 14h3M7 17h3'],
+    blank: ['M3 5h18v13H3z', 'M8 21h8M12 18v3', 'M3 5l18 13']
   }
-  for (const slide of presentation.slides) {
+  function appendSlidePicker(slide) {
+    const blank = slide.id === 'blank'
     const styleOption = document.createElement('option')
     styleOption.value = slide.id
-    styleOption.textContent = slide.label
-    get('style-slide').appendChild(styleOption)
+    styleOption.textContent = labelFor(slide.id)
+    if (!blank) get('style-slide').appendChild(styleOption)
     const card = document.createElement('label')
     card.className = 'slide-picker-card'
     const radio = document.createElement('input')
@@ -152,33 +179,138 @@ window.initServiceControls = function () {
     icon.setAttribute('stroke-linejoin', 'round')
     icon.setAttribute('aria-hidden', 'true')
     icon.setAttribute('focusable', 'false')
-    for (const d of slideIcons[slide.id]) {
+    for (const d of slideIcons[slide.id] || slideIcons.service) {
       const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
       path.setAttribute('d', d)
       icon.appendChild(path)
     }
     const caption = document.createElement('span')
-    caption.textContent = slide.label
+    caption.textContent = labelFor(slide.id)
     card.append(radio, icon, caption)
-    if (slide.id !== 'service') get('slideType').appendChild(card)
+    if (presentation.isCustomSlide(slide.id)) {
+      radio.setAttribute('aria-label', labelFor(slide.id))
+      const remove = document.createElement('button')
+      remove.type = 'button'
+      remove.className = 'slide-delete'
+      remove.textContent = '×'
+      remove.title = `Delete ${labelFor(slide.id)}`
+      remove.setAttribute('aria-label', `Delete ${labelFor(slide.id)}`)
+      remove.addEventListener('click', event => {
+        event.preventDefault()
+        event.stopPropagation()
+        deleteCustomSlide(slide.id)
+      })
+      card.appendChild(remove)
+    }
+    if (!['service', 'blank'].includes(slide.id)) get('slideType').appendChild(card)
     const show = document.createElement('button')
     show.type = 'button'
+    show.disabled = pending
     show.className = 'slide-picker-card output-slide-card'
+    if (blank) show.classList.add('output-slide-blank')
     show.dataset.slide = slide.id
-    show.setAttribute('aria-label', `Show ${slide.label}`)
+    show.setAttribute('aria-label', `Show ${labelFor(slide.id)}`)
     show.setAttribute('aria-pressed', 'false')
     const state = document.createElement('span')
     state.className = 'output-slide-state'
     state.textContent = 'Show slide'
     show.append(icon.cloneNode(true), caption.cloneNode(true), state)
     show.addEventListener('click', () => {
+      if (blank) return broadcast({ type: 'blank' })
       const data = { ...(drafts[slide.id] || presentation.defaults(slide.id)), ...shared }
       if (hymnLimits[slide.id]) data.maxHymns = settings[hymnLimits[slide.id]]
       broadcast(data)
     })
     get('output-slides').appendChild(show)
   }
+  function renderSlidePickers() {
+    const styleType = get('style-slide').value
+    for (const id of ['style-slide', 'slideType', 'output-slides']) get(id).replaceChildren()
+    const visible = slides.filter(slide => !hiddenSlides.has(slide.id))
+    visible.forEach(appendSlidePicker)
+    appendSlidePicker({ id: 'blank' })
+    const add = document.createElement('button')
+    add.type = 'button'
+    add.id = 'add-slide'
+    add.className = 'slide-add'
+    add.textContent = '+'
+    add.title = 'Add slide'
+    add.setAttribute('aria-label', 'Add slide')
+    add.addEventListener('click', addCustomSlide)
+    get('slideType').appendChild(add)
+    paintSummaries()
+    selectStyleSlide(styleType && !hiddenSlides.has(styleType) ? styleType : currentType)
+    if (liveSlide) paintLive()
+  }
+  const layoutThumbnails = {
+    one: [[6, 13, 48, 3], [6, 18, 40, 3], [6, 25, 48, 3], [6, 30, 34, 3]],
+    centered: [[6, 13, 48, 3], [10, 18, 40, 3], [6, 25, 48, 3], [13, 30, 34, 3]],
+    two: [[6, 13, 22, 3], [6, 18, 18, 3], [6, 23, 22, 3], [32, 13, 22, 3], [32, 18, 18, 3], [32, 23, 22, 3]],
+    'wide-left': [[6, 13, 30, 3], [6, 18, 26, 3], [6, 23, 30, 3], [40, 13, 14, 3], [40, 18, 11, 3], [40, 23, 14, 3]],
+    'wide-right': [[6, 13, 14, 3], [6, 18, 11, 3], [6, 23, 14, 3], [24, 13, 30, 3], [24, 18, 26, 3], [24, 23, 30, 3]]
+  }
+  const layoutCaptions = { one: 'Stacked', centered: 'Centred', two: 'Equal', 'wide-left': 'Wide left', 'wide-right': 'Wide right' }
+  function syncContentFields() {
+    const layout = presentation.layouts.find(item => item.id === get('layout').value)
+    const slide = slides.find(item => item.id === currentType)
+    get('bodyZh').closest('[data-field]').hidden = !slide?.fields.includes('bodyZh') ||
+      (presentation.isCustomSlide(currentType) && layout?.columns === 1)
+  }
+  function layoutThumbnail(id) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+    svg.setAttribute('viewBox', '0 0 60 36')
+    svg.setAttribute('aria-hidden', 'true')
+    svg.setAttribute('focusable', 'false')
+    const shapes = [['rect', { x: 0.5, y: 0.5, width: 59, height: 35, rx: 2, class: 'layout-frame' }],
+      ['rect', { x: 18, y: 4, width: 24, height: 3, class: 'layout-title' }],
+      ['rect', { x: 6, y: 9, width: 48, height: 0.75, class: 'layout-rule' }],
+      ...layoutThumbnails[id].map(([x, y, width, height]) => ['rect', { x, y, width, height, rx: 1, class: 'layout-text' }])]
+    for (const [tag, attributes] of shapes) {
+      const shape = document.createElementNS('http://www.w3.org/2000/svg', tag)
+      for (const [name, value] of Object.entries(attributes)) shape.setAttribute(name, value)
+      svg.appendChild(shape)
+    }
+    return svg
+  }
   for (const [key, [caption, kind, placeholder]] of Object.entries(definitions)) {
+    if (kind === 'select') {
+      const group = document.createElement('div')
+      group.className = 'control-field'
+      group.dataset.field = key
+      group.setAttribute('role', 'radiogroup')
+      group.setAttribute('aria-labelledby', `${key}-caption`)
+      const text = document.createElement('span')
+      text.id = `${key}-caption`
+      text.textContent = caption
+      const input = document.createElement('input')
+      input.type = 'hidden'
+      input.id = key
+      const choices = document.createElement('div')
+      choices.className = 'layout-choices'
+      for (const layout of presentation.layouts) {
+        const choice = document.createElement('label')
+        choice.className = 'layout-choice'
+        const radio = document.createElement('input')
+        radio.type = 'radio'
+        radio.name = `${key}-choice`
+        radio.value = layout.id
+        radio.setAttribute('aria-label', layout.label)
+        choice.title = layout.label
+        radio.addEventListener('change', () => {
+          input.value = radio.value
+          syncContentFields()
+          update()
+        })
+        const name = document.createElement('span')
+        name.textContent = layoutCaptions[layout.id]
+        name.setAttribute('aria-hidden', 'true')
+        choice.append(radio, layoutThumbnail(layout.id), name)
+        choices.appendChild(choice)
+      }
+      group.append(text, input, choices)
+      get('slide-fields').appendChild(group)
+      continue
+    }
     const label = document.createElement('label')
     label.className = 'control-field'
     label.dataset.field = key
@@ -186,7 +318,7 @@ window.initServiceControls = function () {
     const text = document.createElement('span')
     text.textContent = caption
     label.appendChild(text)
-    const input = document.createElement(kind === 'textarea' ? 'textarea' : 'input')
+    const input = document.createElement(kind === 'textarea' ? kind : 'input')
     input.id = key
     if (kind !== 'textarea') input.type = kind
     else input.rows = ['bodyEn', 'bodyZh'].includes(key) ? 7 : 3
@@ -278,7 +410,7 @@ window.initServiceControls = function () {
   function gather() {
     const data = presentation.defaults(currentType)
     const savedDraft = drafts[currentType] || data
-    for (const { key } of presentation.textStyleFields[currentType]) {
+    for (const { key } of presentation.styleFieldsFor(currentType)) {
       for (const suffix of ['Size', 'Color']) {
         const name = `style${key}${suffix}`
         if (drafts[currentType]?.[name] !== undefined) data[name] = drafts[currentType][name]
@@ -305,7 +437,7 @@ window.initServiceControls = function () {
   }
   function save() {
     try {
-      localStorage.setItem(storageKey, JSON.stringify({ drafts, shared, currentType, settings }))
+      localStorage.setItem(storageKey, JSON.stringify({ drafts, shared, currentType, settings, hiddenSlides: [...hiddenSlides] }))
     } catch (error) {
       console.error('Unable to save presentation drafts', error)
       storageError = 'Drafts could not be saved to disk. Keep this window open to retain your edits.'
@@ -338,7 +470,7 @@ window.initServiceControls = function () {
     get('style-status').textContent = storageError
     get('style-status').classList.toggle('error', Boolean(storageError))
     const data = presentation.normalize({ ...(drafts[type] || {}), type })
-    for (const { key, label } of presentation.textStyleFields[type]) {
+    for (const { key, label } of presentation.styleFieldsFor(type)) {
       const details = document.createElement('details')
       details.className = 'workspace-details'
       const summary = document.createElement('summary')
@@ -364,7 +496,7 @@ window.initServiceControls = function () {
   }
   function selectStyleSlide(type) {
     get('style-slide').value = type
-    get('draft-style-title').textContent = `Slide appearance: ${presentation.slides.find(slide => slide.id === type).label}`
+    get('draft-style-title').textContent = `Slide appearance: ${labelFor(type)}`
     const data = presentation.normalize({ ...(drafts[type] || {}), type })
     get('textSize').value = data.textSize
     get('textSize').closest('[data-field]').hidden = ['welcome', 'devices', 'service'].includes(type)
@@ -397,26 +529,42 @@ window.initServiceControls = function () {
   function update() {
     revision++
     const data = gather()
+    const previousLabel = labelFor(currentType)
     drafts[currentType] = data
     shared = Object.fromEntries(sharedKeys.map(key => [key, data[key]]))
     configureDate()
     configureWebsite()
     save()
+    if (labelFor(currentType) !== previousLabel) {
+      renderSlidePickers()
+      get('editor-title').textContent = `Edit content: ${labelFor(currentType)}`
+    }
     preview()
     status(storageError || 'Draft changed — not sent to projector.', Boolean(storageError))
   }
   function selectSlide() {
     revision++
-    get('editor-title').textContent = `Edit content: ${presentation.slides.find(slide => slide.id === currentType).label}`
+    const slide = slides.find(item => item.id === currentType)
+    get('editor-title').textContent = `Edit content: ${labelFor(currentType)}`
+    paintSummaries()
     const data = { ...(drafts[currentType] || presentation.defaults(currentType)), ...shared }
-    const slide = presentation.slides.find(item => item.id === currentType)
-    for (const [key, [, kind]] of Object.entries(definitions)) {
+    const custom = presentation.isCustomSlide(currentType)
+    for (const [key, [caption, kind]] of Object.entries(definitions)) {
       if (key === 'textSize') continue
       const input = get(key)
       if (kind === 'checkbox') input.checked = data[key]
-      else input.value = data[key]
+      else input.value = data[key] ?? ''
+      if (kind === 'select') {
+        document.querySelectorAll(`input[name="${key}-choice"]`).forEach(radio => { radio.checked = radio.value === input.value })
+      }
       input.closest('[data-field]').hidden = !sharedKeys.includes(key) && !slide.fields.includes(key) && key !== 'textSize'
+      if (key === 'bodyEn' || key === 'bodyZh') {
+        input.closest('[data-field]').querySelector('span').textContent = custom
+          ? (key === 'bodyEn' ? 'Main content' : 'Additional content')
+          : caption
+      }
     }
+    syncContentFields()
     get('serviceType').value = data.service
     get('embedWebsite').checked = data.embedWebsite
     get('websiteUrl').value = data.websiteUrl
@@ -473,13 +621,12 @@ window.initServiceControls = function () {
     pending = true
     const sentRevision = revision
     get('send').disabled = true
-    get('clear').disabled = true
     get('output-slides').querySelectorAll('button').forEach(button => { button.disabled = true })
     try {
       const result = await window.electronAPI.sendVerse(data)
       if (!result?.ok) throw new Error(result?.error || 'Projector did not accept the slide.')
       markLive(data)
-      const label = presentation.slides.find(slide => slide.id === data.type)?.label
+      const label = labelFor(data.type) || 'Custom slide'
       report(data.type === 'blank'
         ? 'Projector is blank. Your drafts are unchanged.'
         : `Sent ${label} to projector.${revision !== sentRevision ? ' Current draft changes have not been sent.' : ''}`)
@@ -489,7 +636,6 @@ window.initServiceControls = function () {
     } finally {
       pending = false
       get('send').disabled = false
-      get('clear').disabled = false
       get('output-slides').querySelectorAll('button').forEach(button => { button.disabled = false })
     }
   }
@@ -512,7 +658,66 @@ window.initServiceControls = function () {
     }
     broadcast(gather(), true)
   })
-  get('clear').addEventListener('click', () => broadcast({ type: 'blank' }))
+  for (const id of presentation.optionalSlides) {
+    const slide = slides.find(item => item.id === id)
+    const label = document.createElement('label')
+    label.className = 'flex items-center justify-between rounded-xl border border-slate-200 p-4'
+    const caption = document.createElement('span')
+    caption.className = 'text-sm font-medium text-slate-700'
+    caption.textContent = `Show ${slide.label}`
+    const input = document.createElement('input')
+    input.type = 'checkbox'
+    input.className = 'h-4 w-4 rounded border-slate-300 text-[#2b3b76]'
+    input.checked = !hiddenSlides.has(id)
+    label.append(caption, input)
+    get('slide-visibility').appendChild(label)
+    input.addEventListener('change', () => {
+      if (input.checked) hiddenSlides.delete(id)
+      else hiddenSlides.add(id)
+      const changedSelection = hiddenSlides.has(currentType)
+      if (changedSelection) currentType = 'bible'
+      renderSlidePickers()
+      if (changedSelection) selectSlide()
+      else save()
+    })
+  }
+  const panelKey = 'tjc-slide-panels-v1'
+  try {
+    const panels = JSON.parse(localStorage.getItem(panelKey) || '{}')
+    for (const id of ['slide-type-panel', 'output-slides-panel']) {
+      if (typeof panels[id] === 'boolean') get(id).open = panels[id]
+    }
+  } catch (error) {
+    console.error('Unable to restore slide list panels', error)
+  }
+  for (const id of ['slide-type-panel', 'output-slides-panel']) {
+    get(id).addEventListener('toggle', () => {
+      try {
+        localStorage.setItem(panelKey, JSON.stringify({
+          'slide-type-panel': get('slide-type-panel').open, 'output-slides-panel': get('output-slides-panel').open
+        }))
+      } catch (error) {
+        console.error('Unable to save slide list panels', error)
+      }
+    })
+  }
+  function addCustomSlide() {
+    let number = 1
+    while (slides.some(slide => slide.id === `custom-${number}`)) number++
+    currentType = `custom-${number}`
+    slides.push(customSlide(currentType))
+    renderSlidePickers()
+    selectSlide()
+    get('customTitle').focus()
+  }
+  function deleteCustomSlide(id) {
+    if (!window.confirm(`Delete “${labelFor(id)}”? Its draft will be removed; the projector is not changed.`)) return
+    slides.splice(slides.findIndex(slide => slide.id === id), 1)
+    delete drafts[id]
+    if (currentType === id) currentType = 'bible'
+    renderSlidePickers()
+    selectSlide()
+  }
   get('slideType').addEventListener('change', event => {
     if (!(event.target instanceof HTMLInputElement) || !event.target.checked) return
     currentType = event.target.value
@@ -590,6 +795,7 @@ window.initServiceControls = function () {
   }
   get('preview-shape').addEventListener('change', setPreviewShape)
   window.serviceController = { update }
+  renderSlidePickers()
   selectSlide()
   window.electronAPI?.onVerse?.(markLive)
   if (window.electronAPI?.getProjectorSize) {

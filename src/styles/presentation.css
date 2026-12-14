@@ -18,6 +18,7 @@
 .slide-title .english-line, .service-title .english-line { font-family: 'Playfair Display', 'Noto Serif CJK TC', Georgia, serif; }
 .slide-hymns .slide-title { top: 16px; font-size: 36px; line-height: 1.35; }
 .slide-heading { position: absolute; left: 22px; top: 16px; width: 676px; font-size: 21px; font-weight: 700; text-align: center; }
+.custom-slide-heading { overflow-wrap: anywhere; }
 .slide-rule { position: absolute; left: 22px; right: 22px; top: max(11.35%, 46px); height: 1px; background: var(--accent); }
 .slide-hymnal .slide-rule, .slide-prayer .slide-rule { top: max(13.3%, 54px); }
 .slide-hymns .slide-rule { top: max(30.1%, 122px); }
@@ -58,6 +59,10 @@
 .bible-numbers { font-size: 2.15em; font-weight: 700; text-align: center; overflow-wrap: anywhere; white-space: pre-wrap; }
 .text-columns { display: flex; gap: 26px; }
 .text-column { flex: 1; min-width: 0; white-space: pre-wrap; }
+.text-columns-stacked { flex-direction: column; gap: 0; }
+.text-columns-stacked .text-column { flex: none; }
+.text-columns-centered .text-column { text-align: center; }
+.text-columns-wide-left > .text-column:first-child, .text-columns-wide-right > .text-column:last-child { flex: 2; }
 .text-column p { margin: 0 0 9px; }
 .text-zh { color: var(--accent); }
 .slide-prayer .slide-content { left: 17px; right: 17px; bottom: 52px; font-size: calc(20px * var(--text-scale)); gap: 20px; }
@@ -115,6 +120,13 @@
 .slide-picker-card:hover { border-color: #64748b; background: #f8fafc; }
 .slide-picker-card:has(input:checked) { border-color: #2b3b76; color: #2b3b76; background: #eef2ff; }
 .slide-picker-card:has(input:focus-visible) { outline: 3px solid #2b3b76; outline-offset: 3px; }
+.slide-picker-card { position: relative; }
+.slide-delete { position: absolute; top: -8px; left: -8px; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 2px solid #fff; border-radius: 999px; background: #dc2626; color: #fff; font-size: 14px; font-weight: 700; line-height: 1; cursor: pointer; box-shadow: 0 1px 2px rgb(0 0 0 / .25); }
+.slide-delete:hover { background: #b91c1c; }
+.slide-delete:focus-visible { outline: 3px solid #b91c1c; outline-offset: 2px; }
+.slide-add { min-height: 48px; border: 2px dashed #94a3b8; border-radius: 8px; background: transparent; color: #475569; font-size: 24px; font-weight: 400; line-height: 1; cursor: pointer; }
+.slide-add:hover { border-color: #2b3b76; color: #2b3b76; background: #f8fafc; }
+.slide-add:focus-visible { outline: 3px solid #2b3b76; outline-offset: 3px; }
 .output-slide-card { text-align: left; grid-template-columns: 24px minmax(0, 1fr); min-height: 64px; }
 .output-slide-card[aria-pressed=true] { border-color: #166534; color: #166534; background: #f0fdf4; }
 .output-slide-card:focus-visible { outline: 3px solid #2b3b76; outline-offset: 3px; }
@@ -126,6 +138,24 @@
 .draft-preview { min-width: 0; margin-bottom: 4px; }
 .draft-preview h3 { font-size: 13px; font-weight: 600; margin-bottom: 8px; color: #64748b; }
 .draft-preview .slide-frame { max-width: 480px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 6px; }
+.control-field[data-field=layout] { grid-column: 1 / -1; }
+.layout-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(62px, 1fr)); gap: 6px; margin-top: 6px; }
+.layout-choice { position: relative; display: grid; justify-items: center; gap: 4px; padding: 6px 4px; border: 2px solid #cbd5e1; border-radius: 6px; background: #fff; color: #30455b; cursor: pointer; text-align: center; }
+.layout-choice input { position: absolute; opacity: 0; pointer-events: none; }
+.layout-choice svg { width: 100%; max-width: 72px; height: auto; aspect-ratio: 60 / 36; }
+.layout-choice span { font-size: 11px; font-weight: 600; line-height: 1.25; }
+.layout-choice .layout-frame { fill: #fff; stroke: #94a3b8; }
+.layout-choice .layout-title { fill: #475569; }
+.layout-choice .layout-rule { fill: #94a3b8; }
+.layout-choice .layout-text { fill: #cbd5e1; }
+.layout-choice:hover { border-color: #64748b; background: #f8fafc; }
+.layout-choice:has(input:checked) { border-color: #2b3b76; color: #2b3b76; background: #eef2ff; }
+.layout-choice:has(input:checked) .layout-text { fill: #2b3b76; }
+.layout-choice:has(input:focus-visible) { outline: 3px solid #2b3b76; outline-offset: 2px; }
+@media (forced-colors: active) { .layout-choice:has(input:checked) { border-color: Highlight; } }
+.slide-list-panel { margin-top: 10px; }
+.slide-list-panel > summary { cursor: pointer; font-size: 14px; font-weight: 600; color: #334155; }
+.slide-list-panel > summary:focus-visible { outline: 2px solid #2b3b76; outline-offset: 3px; }
 .workspace-details { margin-top: 14px; border-top: 1px solid #e2e8f0; padding-top: 12px; }
 .workspace-details summary { cursor: pointer; font-size: 14px; font-weight: 600; color: #334155; }
 .workspace-details summary:focus-visible { outline: 2px solid #2b3b76; outline-offset: 4px; }
@@ -165,6 +195,9 @@
 .admin-page .slide-picker-card input, .admin-page input[type=checkbox] { accent-color: var(--identity-navy); }
 .admin-page .slide-picker-card:has(input:focus-visible), .admin-page .output-slide-card:focus-visible { outline-color: var(--identity-blue); }
 .admin-page .output-slide-card[aria-pressed=true] { border-color: #166534; color: #166534; background: #f0fdf4; }
+.output-slide-card.output-slide-blank { border-color: #fca5a5; color: #b91c1c; background: #fef2f2; }
+.output-slide-card.output-slide-blank:hover { border-color: #ef4444; background: #fee2e2; }
+.output-slide-card.output-slide-blank[aria-pressed=true] { border-color: #b91c1c; color: #991b1b; background: #fee2e2; }
 .admin-page .control-field input:not([type=checkbox]), .admin-page .control-field select, .admin-page .control-field textarea { border-color: #bccdd7; border-radius: 5px; }
 .admin-page .control-field input:focus, .admin-page .control-field textarea:focus, .admin-page .control-field select:focus { outline-color: var(--identity-blue); }
 .admin-page .control-actions .primary { border-color: var(--identity-navy); background: var(--identity-navy); color: white; font-weight: 600; }

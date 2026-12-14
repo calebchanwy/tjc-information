@@ -11,11 +11,21 @@ Communion, announcements and other service slides.
 
 - Edits update the draft preview; select **Show slide** or **Publish this
   draft to projector** to change the live display.
+- Use **Settings → Slide visibility** to hide or restore Prayer requests,
+  Announcements, and Service times without losing their drafts. Use the **+**
+  card at the end of the slide list to create a custom title and content
+  slide; use the red **×** on its card to delete it (you'll be asked to
+  confirm). Custom slides, Prayer requests,
+  Announcements, and Service times offer a visual **Content layout** picker:
+  one column (left-aligned or centred), two equal columns, or two columns with
+  a wider left or right side. Custom slides show **Additional content** only
+  in two-column layouts; it is kept if you switch back. Collapse either slide list by selecting its
+  **Slides** heading. **Blank screen** is the last card in the projector list.
 - **Personalisation** controls slide typography and colours. **Settings**
   controls the projector monitor, preview proportions and hymn limits.
 - Some slides can display an HTTPS website instead. Published Google Slides
-  links are supported; external sites require internet access and may block
-  embedding.
+  links are supported and open without the Google Slides player controls;
+  external sites require internet access and may block embedding.
 
 ## Architecture
 

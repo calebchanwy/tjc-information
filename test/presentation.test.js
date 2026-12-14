@@ -82,38 +82,39 @@ test('text style normalization clamps sizes and restores invalid colors to slide
   assert.equal(presentation.normalize({ type: 'welcome', styleReminderEnColor: '#bad' }).styleReminderEnColor, '#000000')
 })
 
-test('renderer styles bilingual text, fixed labels, Bible numbers and selected hymn colors', () => {
-  function makeHost() {
-    const nodes = []
-    const document = {
-      createElement(tag) {
-        const node = {
-          tag, ownerDocument: document, className: '', textContent: '', children: [], style: {
-            setProperty(key, value) { this[key] = value }
-          }, dataset: {},
-          appendChild(child) { this.children.push(child); this.lastChild = child },
-          removeChild(child) {
-            this.children.splice(this.children.indexOf(child), 1)
-            this.lastChild = this.children.at(-1)
-          },
-          setAttribute(key, value) { this[key] = value },
-          addEventListener() {}
-        }
-        nodes.push(node)
-        return node
-      },
-      createElementNS(namespace, tag) {
-        return this.createElement(tag)
+function makeHost() {
+  const nodes = []
+  const document = {
+    createElement(tag) {
+      const node = {
+        tag, ownerDocument: document, className: '', textContent: '', children: [], style: {
+          setProperty(key, value) { this[key] = value }
+        }, dataset: {},
+        appendChild(child) { this.children.push(child); this.lastChild = child },
+        removeChild(child) {
+          this.children.splice(this.children.indexOf(child), 1)
+          this.lastChild = this.children.at(-1)
+        },
+        setAttribute(key, value) { this[key] = value },
+        addEventListener() {}
       }
+      node.classList = { add: name => { node.className += ` ${name}` } }
+      nodes.push(node)
+      return node
+    },
+    createElementNS(namespace, tag) {
+      return this.createElement(tag)
     }
-    const host = {
-      ownerDocument: document, children: [], style: { setProperty() {} },
-      replaceChildren() { this.children = [] },
-      appendChild(child) { this.children.push(child) }
-    }
-    return { host, nodes }
   }
+  const host = {
+    ownerDocument: document, children: [], style: { setProperty() {} },
+    replaceChildren() { this.children = [] },
+    appendChild(child) { this.children.push(child) }
+  }
+  return { host, nodes }
+}
 
+test('renderer styles bilingual text, fixed labels, Bible numbers and selected hymn colors', () => {
   const bible = makeHost()
   presentation.render(bible.host, {
     type: 'bible', englishTitle: 'Title', chineseTitle: '題目',
@@ -164,6 +165,43 @@ test('renderer styles bilingual text, fixed labels, Bible numbers and selected h
   assert.equal(find(welcome.nodes, 'clock-date').style.color, '#fedcba')
 })
 
+test('custom slides keep independent titles and both content blocks through normalization', () => {
+  const data = presentation.normalize({
+    type: 'custom-2', customTitle: 'Sunday gathering', englishTitle: 'Shared title',
+    bodyEn: 'Bring lunch', bodyZh: '12:30 PM', layout: 'one', embedWebsite: true
+  })
+  assert.equal(data.type, 'custom-2')
+  assert.equal(data.embedWebsite, false)
+  assert.deepEqual(presentation.normalize(data), data)
+  assert.equal(presentation.normalize({ type: 'custom-0' }).type, 'bible')
+  const classes = {
+    one: ['text-columns-stacked'], centered: ['text-columns-stacked', 'text-columns-centered'],
+    two: [], 'wide-left': ['text-columns-wide-left'], 'wide-right': ['text-columns-wide-right']
+  }
+  assert.deepEqual(presentation.layouts.map(layout => layout.id), Object.keys(classes))
+  for (const [layout, expected] of Object.entries(classes)) {
+    assert.equal(presentation.normalize({ ...data, layout }).layout, layout)
+    const { host, nodes } = makeHost()
+    presentation.render(host, { ...data, layout })
+    assert.equal(nodes.find(node => node.className.includes('slide-heading')).children[0].textContent, 'Sunday gathering')
+    const content = nodes.find(node => node.className.includes('text-columns'))
+    assert.deepEqual(content.className.split(' ').filter(name => name.startsWith('text-columns-')), expected)
+    assert.deepEqual(content.children.map(column => column.children[0].textContent),
+      expected.includes('text-columns-stacked') ? ['Bring lunch'] : ['Bring lunch', '12:30 PM'])
+  }
+})
+
+test('existing optional slide drafts default to two columns and accept one column', () => {
+  for (const type of ['requests', 'announcements', 'times']) {
+    assert.equal(presentation.normalize({ type, layout: 'invalid' }).layout, 'two')
+    assert.equal(presentation.normalize({ type, layout: 'one' }).layout, 'one')
+  }
+  assert.equal(presentation.normalize({ type: 'prayer', layout: 'one' }).layout, undefined)
+  const { host, nodes } = makeHost()
+  presentation.render(host, { ...presentation.defaults('announcements'), bodyEn: 'Notice', bodyZh: '通知', layout: 'one' })
+  assert.equal(nodes.find(node => node.className.includes('text-columns')).children.length, 2)
+})
+
 test('normalization preserves blank output, independent languages and legacy references', () => {
   assert.equal(presentation.normalize({ type: 'blank' }).type, 'blank')
   const data = presentation.normalize({ english: 'John', chinese: '約翰福音', chapter: '3', verse: '16–18' })
@@ -203,12 +241,13 @@ test('website URL validation allows HTTPS embeds and rejects unsafe protocols an
   }
 })
 
-test('published Google Slides links use the embeddable endpoint without changing options', () => {
+test('published Google Slides links use the minimal embeddable endpoint and preserve other options', () => {
   const pub = 'https://docs.google.com/presentation/d/e/2PACX-example/pub?start=false&loop=false&delayms=3000#slide=id.test'
-  const embedded = 'https://docs.google.com/presentation/d/e/2PACX-example/embed?start=false&loop=false&delayms=3000#slide=id.test'
+  const embedded = 'https://docs.google.com/presentation/d/e/2PACX-example/embed?start=false&loop=false&delayms=3000&rm=minimal#slide=id.test'
   assert.equal(presentation.websiteURL(pub), embedded)
   assert.equal(presentation.websiteURL(embedded), embedded)
-  assert.equal(presentation.websiteURL('https://docs.google.com/presentation/d/e/2PACX-example/pub/'), 'https://docs.google.com/presentation/d/e/2PACX-example/embed')
+  assert.equal(presentation.websiteURL('https://docs.google.com/presentation/d/e/2PACX-example/pub/'), 'https://docs.google.com/presentation/d/e/2PACX-example/embed?rm=minimal')
+  assert.equal(presentation.websiteURL('https://docs.google.com/presentation/d/e/2PACX-example/embed?rm=0&start=true'), 'https://docs.google.com/presentation/d/e/2PACX-example/embed?rm=minimal&start=true')
   assert.equal(presentation.websiteURL('https://other.example/presentation/d/e/2PACX-example/pub'), 'https://other.example/presentation/d/e/2PACX-example/pub')
   assert.equal(presentation.websiteURL('https://docs.google.com/document/d/e/id/pub'), 'https://docs.google.com/document/d/e/id/pub')
 })

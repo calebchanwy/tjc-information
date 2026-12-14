@@ -4,10 +4,10 @@
       <h2 id="projector-controls-title">Projector output</h2>
       <p id="live-summary" class="live-summary" role="status" aria-live="polite">Projector state not yet available.</p>
       <p id="output-help" class="control-help">Click to show a saved draft. The editor stays unchanged.</p>
-      <div id="output-slides" class="slide-picker-grid" role="group" aria-label="Slides to show on projector" aria-describedby="output-help"></div>
-      <div class="control-actions">
-        <button id="clear" type="button">Blank Projector</button>
-      </div>
+      <details id="output-slides-panel" class="slide-list-panel" open>
+        <summary id="output-slides-summary">Slides</summary>
+        <div id="output-slides" class="slide-picker-grid" role="group" aria-label="Slides to show on projector" aria-describedby="output-help"></div>
+      </details>
       <p id="output-status" class="control-status" role="status" aria-live="polite"></p>
     </section>
 
@@ -18,7 +18,10 @@
         <fieldset class="slide-picker">
           <legend>Choose a slide to edit</legend>
           <p id="slide-picker-help" class="control-help">Draft only. Tab focuses the choices; arrow keys switch slides.</p>
-          <div id="slideType" class="slide-picker-grid"></div>
+          <details id="slide-type-panel" class="slide-list-panel" open>
+            <summary id="slide-type-summary">Slides</summary>
+            <div id="slideType" class="slide-picker-grid"></div>
+          </details>
         </fieldset>
 
         <div class="editor-content">

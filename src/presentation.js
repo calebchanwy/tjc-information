@@ -2,11 +2,21 @@
   const reminderEn = 'Please Turn Off/Silence Your Devices'
   const reminderZh = '請靜音或關閉所有電子設備'
   const websiteSlides = ['requests', 'announcements', 'communion', 'prayer', 'devices', 'times']
+  const optionalSlides = ['requests', 'announcements', 'times']
+  const layouts = [
+    { id: 'one', label: 'One column', columns: 1, className: 'text-columns-stacked' },
+    { id: 'centered', label: 'One column, centred', columns: 1, className: 'text-columns-stacked text-columns-centered' },
+    { id: 'two', label: 'Two equal columns', columns: 2, className: '' },
+    { id: 'wide-left', label: 'Two columns, wider left', columns: 2, className: 'text-columns-wide-left' },
+    { id: 'wide-right', label: 'Two columns, wider right', columns: 2, className: 'text-columns-wide-right' }
+  ]
+  const isCustomSlide = type => typeof type === 'string' && /^custom-[1-9]\d{0,14}$/.test(type)
   function websiteURL(value) {
     const url = new URL(value.trim())
     if (url.protocol !== 'https:' || url.username || url.password) throw new Error('Use an HTTPS website URL without embedded credentials.')
-    if (url.hostname === 'docs.google.com' && /^\/presentation\/d\/e\/[^/]+\/pub\/?$/.test(url.pathname)) {
-      url.pathname = url.pathname.replace(/\/pub\/?$/, '/embed')
+    if (url.hostname === 'docs.google.com' && /^\/presentation\/d\/e\/[^/]+\/(?:pub|embed)\/?$/.test(url.pathname)) {
+      url.pathname = url.pathname.replace(/\/pub\/?$/, '/embed').replace(/\/$/, '')
+      url.searchParams.set('rm', 'minimal')
     }
     return url.href
   }
@@ -16,12 +26,12 @@
     { id: 'hymns', label: 'Service hymns', fields: ['englishTitle', 'chineseTitle', 'hymnNumbers'] },
     { id: 'bible', label: 'Bible reference', fields: ['englishTitle', 'chineseTitle', 'englishBook', 'chineseBook', 'chapter', 'verse'] },
     { id: 'hymnal', label: 'Hymnal', fields: ['hymnNumbers'] },
-    { id: 'requests', label: 'Prayer requests', fields: ['bodyEn', 'bodyZh'] },
-    { id: 'announcements', label: 'Announcements', fields: ['bodyEn', 'bodyZh'] },
+    { id: 'requests', label: 'Prayer requests', fields: ['layout', 'bodyEn', 'bodyZh'] },
+    { id: 'announcements', label: 'Announcements', fields: ['layout', 'bodyEn', 'bodyZh'] },
     { id: 'communion', label: 'Holy Communion', fields: ['hymnNumbers', 'bread', 'cup'] },
     { id: 'prayer', label: 'How do I pray?', fields: ['bodyEn', 'bodyZh'] },
     { id: 'devices', label: 'Silence devices', fields: [] },
-    { id: 'times', label: 'Service times', fields: ['bodyEn', 'bodyZh'] }
+    { id: 'times', label: 'Service times', fields: ['layout', 'bodyEn', 'bodyZh'] }
   ]
   const headings = {
     hymnal: ['HYMNAL', '詩頌'], requests: ['PRAYER REQUESTS', '代禱'],
@@ -125,6 +135,10 @@
     ]
   }
   const communionParts = { communionHymns: 'Communion hymns', bread: 'Bread', cup: 'Cup' }
+  const customStyleFields = textStyleFields.announcements.filter(field => field.key !== 'HeadingZh').map(field => ({
+    ...field, label: { HeadingEn: 'Slide title', BodyEn: 'Main content', BodyZh: 'Additional content' }[field.key] || field.label
+  }))
+  const styleFieldsFor = type => isCustomSlide(type) ? customStyleFields : (textStyleFields[type] || [])
   const fontFamilies = ['Source Sans Pro', 'Arial', 'Georgia', 'Times New Roman', 'Verdana', 'Microsoft JhengHei']
   const communionStyles = Object.fromEntries(Object.keys(communionParts).flatMap(part => [
     [`${part}Font`, 'Source Sans Pro'], [`${part}Size`, 100], [`${part}Color`, '#000000'],
@@ -138,25 +152,27 @@
       welcomeEn: 'Welcome To\nTrue Jesus Church', welcomeZh: '歡迎光臨真耶穌教會',
       date: '', useToday: true, clock24: false, reminderEn, reminderZh,
       showReminder: !['communion', 'prayer'].includes(type), textSize: 100,
+      ...(isCustomSlide(type) ? { customTitle: '', layout: 'one' } : optionalSlides.includes(type) ? { layout: 'two' } : {}),
       bodyEn: type === 'prayer'
         ? 'Kneel with humility.\nClose your eyes to concentrate.\nBegin by saying, “In the name of the Lord Jesus Christ I pray.”\nPraise the Lord by saying, “Hallelujah!”\nSpend time to speak with God from your heart and ask Him to fill you with the Holy Spirit.\nConclude your prayer with, “Amen.”'
         : '',
       bodyZh: type === 'prayer'
         ? '帶著謙卑的心跪下。\n闔上雙眼，專心一意。\n先頌：「奉主耶穌聖名禱告」\n複頌讚詞：「哈利路亞，讚美主耶穌」\n用心靈與神對話，祈求祂賜聖靈充滿我們。\n最後以「阿們」結束禱告。'
         : '',
-      ...Object.fromEntries((textStyleFields[type] || []).flatMap(field => [
+      ...Object.fromEntries(styleFieldsFor(type).flatMap(field => [
         [`style${field.key}Size`, 100], [`style${field.key}Color`, field.color]
       ]))
     }
   }
 
   function normalize(data = {}) {
-    const type = slides.some(slide => slide.id === data.type) || data.type === 'blank' ? data.type : 'bible'
+    const type = slides.some(slide => slide.id === data.type) || isCustomSlide(data.type) || data.type === 'blank' ? data.type : 'bible'
     const result = defaults(type)
     for (const key of Object.keys(result)) {
-      if (typeof data[key] === typeof result[key]) result[key] = data[key]
+      if (key !== 'type' && typeof data[key] === typeof result[key]) result[key] = data[key]
     }
-    for (const field of textStyleFields[type] || []) {
+    if ('layout' in result && !layouts.some(layout => layout.id === result.layout)) result.layout = defaults(type).layout
+    for (const field of styleFieldsFor(type)) {
       const sizeKey = `style${field.key}Size`
       const colorKey = `style${field.key}Color`
       result[sizeKey] = Number.isFinite(result[sizeKey])
@@ -310,7 +326,8 @@
       return
     }
 
-    if (data.service && !['requests', 'announcements', 'prayer', 'times', 'communion'].includes(data.type)) {
+    const custom = isCustomSlide(data.type)
+    if (data.service && !custom && !['requests', 'announcements', 'prayer', 'times', 'communion'].includes(data.type)) {
       textStyle(element('div', 'slide-service-label', data.service), 'ServiceLabel')
     }
     if (data.showReminder) {
@@ -324,6 +341,9 @@
     }
     if (['hymns', 'bible'].includes(data.type)) {
       bilingual(host, data.englishTitle, data.chineseTitle, 'slide-title')
+    } else if (custom) {
+      const heading = element('div', 'slide-heading custom-slide-heading')
+      textStyle(element('span', '', data.customTitle, heading), 'HeadingEn')
     } else {
       const heading = headings[data.type]
       fixedLabel(host, 'slide-heading', heading[0], heading[1], ['HeadingEn', 'HeadingZh'])
@@ -355,7 +375,11 @@
       }
     } else {
       content.classList.add('text-columns')
-      for (const [language, text] of [['en', data.bodyEn], ['zh', data.bodyZh]]) {
+      const layout = layouts.find(item => item.id === data.layout)
+      for (const name of layout?.className.split(' ').filter(Boolean) || []) content.classList.add(name)
+      // Custom slides in a one-column layout keep their additional content in the draft without showing it.
+      const blocks = custom && layout?.columns === 1 ? [['en', data.bodyEn]] : [['en', data.bodyEn], ['zh', data.bodyZh]]
+      for (const [language, text] of blocks) {
         if (!text.trim()) continue
         const column = element('div', `text-column text-${language}`, undefined, content)
         textStyle(column, language === 'en' ? 'BodyEn' : 'BodyZh')
@@ -466,7 +490,7 @@
       .some(node => node.scrollWidth > node.clientWidth + 1 || node.scrollHeight > node.clientHeight + 1)
   }
 
-  const api = { slides, textStyleFields, defaults, normalize, hymnNumbers, visibleHymns, communionParts, communionStyles, fontFamilies, websiteSlides, websiteURL, clock, render, fit }
+  const api = { slides, optionalSlides, layouts, isCustomSlide, textStyleFields, styleFieldsFor, defaults, normalize, hymnNumbers, visibleHymns, communionParts, communionStyles, fontFamilies, websiteSlides, websiteURL, clock, render, fit }
   if (typeof module !== 'undefined' && module.exports) module.exports = api
   else root.Presentation = api
 })(typeof window !== 'undefined' ? window : globalThis)
