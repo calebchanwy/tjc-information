@@ -3,6 +3,7 @@ const path = require('path')
 const presentation = require('./presentation')
 const deviceSettings = require('./device-settings')
 
+const iconPath = path.join(__dirname, '..', 'assets', process.platform === 'win32' ? 'tjcbird.ico' : 'tjcbird.png')
 let adminWindow = null
 let projectorWindow = null
 let liveSlide = presentation.defaults('welcome')
@@ -74,7 +75,7 @@ function createWindows() {
     autoHideMenuBar: true,
     // explicitly set a non-deprecated title bar style on macOS
     titleBarStyle: process.platform === 'darwin' ? 'default' : undefined,
-    icon: path.join(__dirname, '..', 'assets', 'tjcbird.png')
+    icon: iconPath
   })
   adminWindow.loadFile(path.join(__dirname, 'admin.html'))
 
@@ -91,6 +92,7 @@ function createWindows() {
     show: false,
     alwaysOnTop: true,
     skipTaskbar: true,
+    icon: iconPath,
     // ensure no deprecated macOS window types are used
     titleBarStyle: process.platform === 'darwin' ? 'default' : undefined,
     webPreferences: {
@@ -126,6 +128,7 @@ function createWindows() {
 }
 
 app.whenReady().then(() => {
+  if (process.platform === 'darwin') app.dock.setIcon(iconPath)
   try {
     projectorDisplayId = deviceSettings.readDeviceSettings(app.getPath('userData')).projectorDisplayId
   } catch (error) {
