@@ -473,7 +473,10 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
   }
   const electron = {
     BrowserWindow,
-    app: { whenReady: () => ({ then: callback => callback() }), on: () => {}, getPath: () => '/test/device-settings' },
+    app: {
+      whenReady: () => ({ then: callback => callback() }), on: () => {},
+      getPath: () => '/test/device-settings', dock: { setIcon: () => {} }
+    },
     screen: {
       getAllDisplays: () => displays, getPrimaryDisplay: () => displays[0],
       getDisplayMatching: bounds => displays.find(display => display.bounds.x === bounds.x) || displays[0],
@@ -488,7 +491,7 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
         writeDeviceSettings: (directory, data) => { storedDisplayId = data.projectorDisplayId },
         selectDisplay: require('../src/device-settings').selectDisplay
       } : require(name),
-    __dirname: path.join(__dirname, '../src'), process, setTimeout, clearTimeout,
+    __dirname: path.join(__dirname, '../src'), process: { platform: 'darwin' }, setTimeout, clearTimeout,
     console: { log: () => {}, error: console.error }
   })
   assert.equal(handlers['verse:current']().type, 'welcome')
