@@ -2,6 +2,23 @@
   <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
     <h2 class="text-xl font-semibold text-slate-900">Settings</h2>
     <p class="mt-2 text-sm text-slate-600">Adjust the default behaviour for your admin tools.</p>
+    <section class="mt-6 rounded-xl border border-slate-200 p-4" aria-labelledby="welcome-date-time-title">
+      <h3 id="welcome-date-time-title" class="text-lg font-semibold">Welcome slide date and time</h3>
+      <div class="control-fields">
+        <label class="control-field" for="welcome-use-today">
+          <input id="welcome-use-today" type="checkbox" />
+          Use today’s date (updates at midnight)
+        </label>
+        <label class="control-field" for="welcome-date">Fixed service date
+          <input id="welcome-date" type="date" />
+        </label>
+        <label class="control-field" for="welcome-clock24">
+          <input id="welcome-clock24" type="checkbox" />
+          24-hour clock
+        </label>
+      </div>
+      <p class="control-help">Applies to the Welcome / clock slide when next shown or published.</p>
+    </section>
     <section class="mt-6 rounded-xl border border-slate-200 p-4" aria-labelledby="monitor-settings-title">
       <h3 id="monitor-settings-title" class="text-lg font-semibold">Projector monitor</h3>
       <p class="control-help">Choose the display for the projector. Applying moves the live projector and saves the monitor on this device for the next launch.</p>

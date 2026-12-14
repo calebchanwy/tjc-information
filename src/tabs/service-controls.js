@@ -17,9 +17,6 @@ window.initServiceControls = function () {
     cup: ['Cup · reading / instructions', 'textarea', 'e.g. 1 Corinthians 11:25–26'],
     welcomeEn: ['English welcome', 'textarea'],
     welcomeZh: ['Chinese welcome', 'textarea'],
-    useToday: ['Use today’s date (updates at midnight)', 'checkbox'],
-    date: ['Fixed service date', 'date'],
-    clock24: ['24-hour clock', 'checkbox'],
     textSize: ['Body text size (70–120%)', 'number']
   }
   const sharedKeys = ['englishTitle', 'chineseTitle', 'service', 'showReminder']
@@ -74,7 +71,11 @@ window.initServiceControls = function () {
   let shared = Object.fromEntries(sharedKeys.map(key => [key, presentation.defaults()[key]]))
   let currentType = 'bible'
   let storageError = ''
-  const settings = { autofill: true, enter: false, maxHymns: 2, maxHymnal: 3, maxCommunion: 3 }
+  const welcomeDefaults = presentation.defaults('welcome')
+  const settings = {
+    autofill: true, enter: false, maxHymns: 2, maxHymnal: 3, maxCommunion: 3,
+    useToday: welcomeDefaults.useToday, date: welcomeDefaults.date, clock24: welcomeDefaults.clock24
+  }
   const hymnLimits = { hymns: 'maxHymns', hymnal: 'maxHymnal', communion: 'maxCommunion' }
   let pending = false
   let revision = 0
@@ -134,6 +135,11 @@ window.initServiceControls = function () {
       if (typeof saved.settings?.enter === 'boolean') settings.enter = saved.settings.enter
       for (const key of Object.values(hymnLimits)) {
         if (Number.isSafeInteger(saved.settings?.[key]) && saved.settings[key] >= 1) settings[key] = saved.settings[key]
+      }
+      const legacyWelcome = drafts.welcome || welcomeDefaults
+      for (const key of ['useToday', 'date', 'clock24']) {
+        const value = saved.settings?.[key]
+        settings[key] = typeof value === typeof settings[key] ? value : legacyWelcome[key]
       }
     }
   } catch (error) {
@@ -421,6 +427,10 @@ window.initServiceControls = function () {
   get('autofill-books').checked = settings.autofill
   get('send-on-enter').checked = settings.enter
   get('showReminder').checked = shared.showReminder
+  get('welcome-use-today').checked = settings.useToday
+  get('welcome-date').value = settings.date
+  get('welcome-clock24').checked = settings.clock24
+  configureWelcomeDate()
 
   function gather() {
     const data = presentation.defaults(currentType)
@@ -438,6 +448,11 @@ window.initServiceControls = function () {
       }
       const input = get(key)
       data[key] = kind === 'checkbox' ? input.checked : kind === 'number' ? Number(input.value) : input.value
+    }
+    if (currentType === 'welcome') {
+      data.useToday = settings.useToday
+      data.date = settings.date
+      data.clock24 = settings.clock24
     }
     data.service = get('serviceType').value
     data.embedWebsite = presentation.websiteSlides.includes(currentType) && get('embedWebsite').checked
@@ -529,9 +544,9 @@ window.initServiceControls = function () {
     get('layout-warning').textContent = fits ? '' : 'Some text exceeds the slide’s safe area. Shorten it or split it across slides before sending.'
     return fits
   }
-  function configureDate() {
-    get('date').disabled = get('useToday').checked
-    get('date').required = !get('useToday').checked
+  function configureWelcomeDate() {
+    get('welcome-date').disabled = get('welcome-use-today').checked
+    get('welcome-date').required = !get('welcome-use-today').checked
   }
   function configureWebsite() {
     const supported = presentation.websiteSlides.includes(currentType)
@@ -547,7 +562,7 @@ window.initServiceControls = function () {
     const previousLabel = labelFor(currentType)
     drafts[currentType] = data
     shared = Object.fromEntries(sharedKeys.map(key => [key, data[key]]))
-    configureDate()
+    configureWelcomeDate()
     configureWebsite()
     save()
     if (labelFor(currentType) !== previousLabel) {
@@ -583,7 +598,6 @@ window.initServiceControls = function () {
     get('serviceType').value = data.service
     get('embedWebsite').checked = data.embedWebsite
     get('websiteUrl').value = data.websiteUrl
-    configureDate()
     const hasHymnPlan = ['hymns', 'hymnal', 'communion'].includes(currentType)
     get('hymnNumbers').closest('[data-field]').hidden = true
     get('hymn-plan-editor').hidden = !hasHymnPlan
@@ -789,6 +803,29 @@ window.initServiceControls = function () {
     }
   })
   get('showReminder').addEventListener('change', update)
+  function updateWelcomeSettings() {
+    settings.useToday = get('welcome-use-today').checked
+    settings.date = get('welcome-date').value
+    settings.clock24 = get('welcome-clock24').checked
+    if (currentType === 'welcome') {
+      update()
+      return
+    }
+    drafts.welcome = presentation.normalize({
+      ...(drafts.welcome || welcomeDefaults),
+      type: 'welcome',
+      useToday: settings.useToday,
+      date: settings.date,
+      clock24: settings.clock24
+    })
+    save()
+  }
+  get('welcome-use-today').addEventListener('change', () => {
+    configureWelcomeDate()
+    updateWelcomeSettings()
+  })
+  get('welcome-date').addEventListener('change', updateWelcomeSettings)
+  get('welcome-clock24').addEventListener('change', updateWelcomeSettings)
   for (const [type, key] of Object.entries(hymnLimits)) {
     const input = get(`max-${type}`)
     input.value = settings[key]
