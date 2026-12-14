@@ -1,5 +1,22 @@
 const projectorSlide = document.getElementById('projector-slide')
 let liveSlide = window.Presentation.defaults('welcome')
+let aspectRatio = 'auto'
+
+function resizeProjector() {
+  const size = window.Presentation.projectorFrameSize(window.innerWidth, window.innerHeight, aspectRatio)
+  projectorSlide.parentElement.style.width = `${size.width}px`
+  projectorSlide.parentElement.style.height = `${size.height}px`
+  window.Presentation.fit(projectorSlide)
+}
+
+function updateProjectorAspectRatio(size) {
+  if (!window.Presentation.projectorRatios.includes(size?.aspectRatio)) {
+    console.error('Unable to read the projector aspect ratio.')
+    return
+  }
+  aspectRatio = size.aspectRatio
+  resizeProjector()
+}
 
 function showSlide(data) {
   liveSlide = window.Presentation.normalize(data)
@@ -7,8 +24,11 @@ function showSlide(data) {
   window.Presentation.fit(projectorSlide)
 }
 
-window.electronAPI?.onVerse(showSlide)
-window.addEventListener('resize', () => window.Presentation.fit(projectorSlide))
+window.electronAPI?.onVerse?.(showSlide)
+window.electronAPI?.onProjectorSize?.(updateProjectorAspectRatio)
+window.electronAPI?.getProjectorSize?.().then(updateProjectorAspectRatio)
+  .catch(error => console.error('Unable to read the projector aspect ratio', error))
+window.addEventListener('resize', resizeProjector)
 setInterval(() => {
   if (liveSlide.type === 'welcome') showSlide(liveSlide)
 }, 1000)

@@ -8,6 +8,7 @@ let adminWindow = null
 let projectorWindow = null
 let liveSlide = presentation.defaults('welcome')
 let projectorDisplayId = null
+let projectorAspectRatio = 'auto'
 let deviceSettingsError = ''
 let movingProjector = false
 
@@ -32,6 +33,12 @@ function notifyMonitors() {
   if (adminWindow && !adminWindow.isDestroyed()) {
     adminWindow.webContents.send('projector:monitors', monitorState())
   }
+}
+
+function projectorSize() {
+  if (!projectorWindow || projectorWindow.isDestroyed()) return null
+  const [width, height] = projectorWindow.getContentSize()
+  return { width, height, aspectRatio: projectorAspectRatio }
 }
 
 async function moveProjector(display) {
@@ -104,8 +111,7 @@ function createWindows() {
   projectorWindow.loadFile(path.join(__dirname, 'projector.html'))
   projectorWindow.on('resize', () => {
     if (adminWindow && !adminWindow.isDestroyed()) {
-      const [width, height] = projectorWindow.getContentSize()
-      adminWindow.webContents.send('projector:size', { width, height })
+      adminWindow.webContents.send('projector:size', projectorSize())
       notifyMonitors()
     }
   })
@@ -130,7 +136,9 @@ function createWindows() {
 app.whenReady().then(() => {
   if (process.platform === 'darwin') app.dock.setIcon(iconPath)
   try {
-    projectorDisplayId = deviceSettings.readDeviceSettings(app.getPath('userData')).projectorDisplayId
+    const saved = deviceSettings.readDeviceSettings(app.getPath('userData'))
+    projectorDisplayId = saved.projectorDisplayId
+    projectorAspectRatio = saved.projectorAspectRatio
   } catch (error) {
     console.error('Unable to load device settings', error)
     deviceSettingsError = 'Device settings could not be loaded. Choose a monitor to save a new preference.'
@@ -223,10 +231,23 @@ ipcMain.handle('projector:step-google-slides', async (event, direction) => {
     return notReady
   }
 })
-ipcMain.handle('projector:size', () => {
-  if (!projectorWindow || projectorWindow.isDestroyed()) return null
-  const [width, height] = projectorWindow.getContentSize()
-  return { width, height }
+ipcMain.handle('projector:size', projectorSize)
+ipcMain.handle('projector:set-aspect-ratio', (event, aspectRatio) => {
+  if (!adminWindow || event.sender !== adminWindow.webContents || event.senderFrame !== adminWindow.webContents.mainFrame) {
+    return { ok: false, error: 'Only the admin window can change the projector aspect ratio.' }
+  }
+  if (!presentation.projectorRatios.includes(aspectRatio)) return { ok: false, error: 'Invalid projector aspect ratio.' }
+  if (!projectorSize()) return { ok: false, error: 'Projector window is closed.' }
+  try {
+    deviceSettings.writeDeviceSettings(app.getPath('userData'), { projectorDisplayId, projectorAspectRatio: aspectRatio })
+  } catch (error) {
+    console.error('Unable to save projector aspect ratio', error)
+    return { ok: false, error: `Unable to save projector aspect ratio: ${error.message}` }
+  }
+  projectorAspectRatio = aspectRatio
+  const size = projectorSize()
+  projectorWindow.webContents.send('projector:size', size)
+  return { ok: true, size }
 })
 ipcMain.handle('projector:monitors', () => monitorState())
 ipcMain.handle('projector:select-monitor', async (event, id) => {
@@ -237,7 +258,7 @@ ipcMain.handle('projector:select-monitor', async (event, id) => {
   movingProjector = true
   try {
     await moveProjector(display)
-    deviceSettings.writeDeviceSettings(app.getPath('userData'), { projectorDisplayId: id })
+    deviceSettings.writeDeviceSettings(app.getPath('userData'), { projectorDisplayId: id, projectorAspectRatio })
     projectorDisplayId = id
     deviceSettingsError = ''
     notifyMonitors()

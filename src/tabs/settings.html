@@ -33,10 +33,23 @@
     </section>
 
     <section class="mt-6 rounded-xl border border-slate-200 p-4" aria-labelledby="preview-settings-title">
-      <h3 id="preview-settings-title" class="text-lg font-semibold">Preview screen options</h3>
+      <h3 id="preview-settings-title" class="text-lg font-semibold">Projector and preview proportions</h3>
+      <label class="control-field" for="projector-aspect-ratio">Projector aspect ratio
+        <select id="projector-aspect-ratio" disabled>
+          <option value="auto">Match connected display (automatic)</option>
+          <option value="16/9">16:9 widescreen</option>
+          <option value="4/3">4:3 standard</option>
+          <option value="16/10">16:10 widescreen</option>
+          <option value="21/9">21:9 ultrawide</option>
+          <option value="3/2">3:2</option>
+          <option value="5/4">5:4</option>
+        </select>
+      </label>
+      <p class="control-help">Applies immediately and is saved on this device. Fixed ratios add black bars when needed rather than stretching slides.</p>
+      <p id="projector-aspect-ratio-status" class="control-status" role="status"></p>
       <label class="control-field" for="preview-shape">Preview screen shape
         <select id="preview-shape">
-          <option value="auto">Connected projector (automatic)</option>
+          <option value="auto">Match projector output (automatic)</option>
           <option value="16/9">16:9 widescreen</option>
           <option value="4/3">4:3 standard</option>
           <option value="16/10">16:10</option>

@@ -3,6 +3,12 @@
   const reminderZh = '請靜音或關閉所有電子設備'
   const websiteSlides = ['requests', 'announcements', 'communion', 'prayer', 'devices', 'times']
   const optionalSlides = ['requests', 'announcements', 'times']
+  const projectorRatios = ['auto', '16/9', '4/3', '16/10', '21/9', '3/2', '5/4']
+  function projectorFrameSize(width, height, aspectRatio) {
+    if (aspectRatio === 'auto') return { width, height }
+    const [across, down] = aspectRatio.split('/').map(Number)
+    return { width: Math.min(width, height * across / down), height: Math.min(height, width * down / across) }
+  }
   const layouts = [
     { id: 'one', label: 'One column', columns: 1, className: 'text-columns-stacked' },
     { id: 'centered', label: 'One column, centred', columns: 1, className: 'text-columns-stacked text-columns-centered' },
@@ -497,7 +503,7 @@
       .some(node => node.scrollWidth > node.clientWidth + 1 || node.scrollHeight > node.clientHeight + 1)
   }
 
-  const api = { slides, optionalSlides, layouts, isCustomSlide, textStyleFields, styleFieldsFor, defaults, normalize, hymnNumbers, visibleHymns, communionParts, communionStyles, fontFamilies, websiteSlides, websiteURL, googleSlidesEmbedURL, clock, render, fit }
+  const api = { slides, optionalSlides, projectorRatios, projectorFrameSize, layouts, isCustomSlide, textStyleFields, styleFieldsFor, defaults, normalize, hymnNumbers, visibleHymns, communionParts, communionStyles, fontFamilies, websiteSlides, websiteURL, googleSlidesEmbedURL, clock, render, fit }
   if (typeof module !== 'undefined' && module.exports) module.exports = api
   else root.Presentation = api
 })(typeof window !== 'undefined' ? window : globalThis)

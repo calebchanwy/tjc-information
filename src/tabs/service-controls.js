@@ -988,17 +988,56 @@ window.initServiceControls = function () {
   renderSlidePickers()
   selectSlide()
   window.electronAPI?.onVerse?.(markLive)
-  if (window.electronAPI?.getProjectorSize) {
-    function updateProjectorShape(size) {
-      if (!size?.width || !size?.height) throw new Error('Projector dimensions unavailable')
-      projectorShape = `${size.width}/${size.height}`
-      setPreviewShape()
+  const aspectRatioInput = get('projector-aspect-ratio')
+  const aspectRatioStatus = get('projector-aspect-ratio-status')
+  let savedAspectRatio = 'auto'
+  function updateProjectorShape(size) {
+    const aspectRatio = size?.aspectRatio ?? 'auto'
+    if (!size?.width || !size?.height || !presentation.projectorRatios.includes(aspectRatio)) {
+      throw new Error('Projector dimensions or aspect ratio unavailable.')
     }
-    window.electronAPI.onProjectorSize?.(updateProjectorShape)
-    window.electronAPI.getProjectorSize().then(updateProjectorShape).catch(error => {
-      console.error('Unable to read projector dimensions', error)
-      status('Unable to read projector screen shape. Select its proportions manually.', true)
+    savedAspectRatio = aspectRatio
+    aspectRatioInput.value = savedAspectRatio
+    projectorShape = savedAspectRatio === 'auto' ? `${size.width}/${size.height}` : savedAspectRatio
+    setPreviewShape()
+  }
+  function reportAspectRatio(message, isError = false) {
+    aspectRatioStatus.textContent = message
+    aspectRatioStatus.classList.toggle('error', isError)
+  }
+  if (window.electronAPI?.getProjectorSize) {
+    window.electronAPI.onProjectorSize?.(size => {
+      try {
+        updateProjectorShape(size)
+      } catch (error) {
+        reportAspectRatio(error.message, true)
+      }
     })
+    window.electronAPI.getProjectorSize().then(size => {
+      updateProjectorShape(size)
+      aspectRatioInput.disabled = !window.electronAPI.setProjectorAspectRatio
+      if (aspectRatioInput.disabled) reportAspectRatio('Restart the desktop app to change the projector aspect ratio.', true)
+    }).catch(error => {
+      console.error('Unable to read projector dimensions', error)
+      reportAspectRatio(error.message, true)
+    })
+    aspectRatioInput.addEventListener('change', async () => {
+      aspectRatioInput.disabled = true
+      reportAspectRatio('Applying projector aspect ratio…')
+      try {
+        const result = await window.electronAPI.setProjectorAspectRatio(aspectRatioInput.value)
+        if (!result?.ok) throw new Error(result?.error || 'The projector aspect ratio was not accepted.')
+        updateProjectorShape(result.size)
+        reportAspectRatio('Projector aspect ratio saved.')
+      } catch (error) {
+        aspectRatioInput.value = savedAspectRatio
+        reportAspectRatio(error.message, true)
+      } finally {
+        aspectRatioInput.disabled = false
+      }
+    })
+  } else {
+    reportAspectRatio('Open the desktop app to change the live projector aspect ratio.')
   }
   new ResizeObserver(preview).observe(get('preview-slide').parentElement)
   setInterval(() => { if (currentType === 'welcome') preview() }, 1000)

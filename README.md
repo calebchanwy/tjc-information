@@ -24,7 +24,9 @@ Communion, announcements and other service slides.
   or **Show less** at the bottom to collapse it. The projector list collapses via its **Slides** heading,
   and **Blank screen** is its last card.
 - **Personalisation** controls slide typography and colours. **Settings**
-  controls the projector monitor, preview proportions and hymn limits.
+  controls the Welcome slide date and clock format, projector monitor and
+  aspect ratio, preview proportions, and hymn limits. A fixed projector ratio
+  adds black bars as needed; the automatic preview follows the live ratio.
 - Some slides can display an HTTPS website instead. Published Google Slides
   links open without the Google Slides player bar. In the editor, **Google
   Slides controls** replace the draft preview for those links. Showing a deck

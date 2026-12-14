@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   selectProjectorMonitor: (id) => ipcRenderer.invoke('projector:select-monitor', id),
   onProjectorMonitors: (cb) => ipcRenderer.on('projector:monitors', (event, state) => cb(state)),
   getProjectorSize: () => ipcRenderer.invoke('projector:size'),
+  setProjectorAspectRatio: aspectRatio => ipcRenderer.invoke('projector:set-aspect-ratio', aspectRatio),
   onProjectorSize: (cb) => ipcRenderer.on('projector:size', (event, size) => cb(size)),
   sendVerse: (data) => ipcRenderer.invoke('verse:update', data),
   stepGoogleSlides: (direction) => ipcRenderer.invoke('projector:step-google-slides', direction),

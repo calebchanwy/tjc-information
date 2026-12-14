@@ -370,6 +370,12 @@ test('welcome uses local current date or the selected fixed date and clock forma
   assert.equal(presentation.clock(defaults, new Date(2026, 11, 14, 0, 0)).date, 'Monday, December 14, 2026')
 })
 
+test('fixed projector ratios fit within the screen without stretching', () => {
+  assert.deepEqual(presentation.projectorFrameSize(1920, 1080, 'auto'), { width: 1920, height: 1080 })
+  assert.deepEqual(presentation.projectorFrameSize(1920, 1080, '4/3'), { width: 1440, height: 1080 })
+  assert.deepEqual(presentation.projectorFrameSize(1600, 1200, '16/9'), { width: 1600, height: 900 })
+})
+
 test('projector resizes the canvas to the entire frame at multiple aspect ratios', () => {
   for (const [width, height] of [[1920, 1080], [1024, 768], [1280, 800], [2560, 1080]]) {
     const host = {
@@ -486,6 +492,7 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
   const handlers = {}
   const windows = []
   let storedDisplayId = 2
+  let storedAspectRatio = '16/10'
   const displays = [
     { id: 1, label: 'Built-in', bounds: { x: 0, y: 0, width: 1024, height: 768 } },
     { id: 2, label: 'Projector', bounds: { x: 1024, y: 0, width: 1920, height: 1080 } }
@@ -526,8 +533,11 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/main.js'), 'utf8'), {
     require: name => name === 'electron' ? electron : name === './presentation' ? presentation
       : name === './device-settings' ? {
-        readDeviceSettings: () => ({ projectorDisplayId: storedDisplayId }),
-        writeDeviceSettings: (directory, data) => { storedDisplayId = data.projectorDisplayId },
+        readDeviceSettings: () => ({ projectorDisplayId: storedDisplayId, projectorAspectRatio: storedAspectRatio }),
+        writeDeviceSettings: (directory, data) => {
+          storedDisplayId = data.projectorDisplayId
+          storedAspectRatio = data.projectorAspectRatio
+        },
         selectDisplay: require('../src/device-settings').selectDisplay
       } : require(name),
     __dirname: path.join(__dirname, '../src'), process: { platform: 'darwin' }, setTimeout, clearTimeout, URL,
@@ -556,10 +566,18 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
   assert.match(rejectedWebsite.error, /HTTPS/)
   assert.equal(handlers['verse:current']().type, 'hymnal')
   assert.equal(handlers['projector:size']().height, 768)
+  assert.equal(handlers['projector:size']().aspectRatio, '16/10')
+  const aspectRatioEvent = { sender: admin.webContents, senderFrame: admin.webContents.mainFrame }
+  assert.equal(handlers['projector:set-aspect-ratio']({ sender: admin.webContents }, '4/3').ok, false)
+  assert.equal(handlers['projector:set-aspect-ratio'](aspectRatioEvent, 'invalid').ok, false)
+  assert.equal(handlers['projector:set-aspect-ratio'](aspectRatioEvent, '4/3').size.aspectRatio, '4/3')
+  assert.equal(projector.sent.at(-1)[0], 'projector:size')
+  assert.equal(projector.sent.at(-1)[1].aspectRatio, '4/3')
   assert.equal((await handlers['projector:select-monitor']({ sender: {} }, 1)).ok, false)
   assert.equal((await handlers['projector:select-monitor']({ sender: admin.webContents }, 99)).ok, false)
   assert.equal((await handlers['projector:select-monitor']({ sender: admin.webContents }, 1)).ok, true)
   assert.equal(storedDisplayId, 1)
+  assert.equal(storedAspectRatio, '4/3')
   assert.equal(projector.bounds.x, 0)
   assert.equal(handlers['verse:current']().type, 'hymnal')
   const transitions = []

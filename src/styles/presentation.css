@@ -1,6 +1,6 @@
 [hidden] { display: none !important; }
 .slide-frame { position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; background: #101010; }
-.projector-page { margin: 0; width: 100vw; height: 100vh; overflow: hidden; background: #101010; }
+.projector-page { display: grid; place-items: center; margin: 0; width: 100vw; height: 100vh; overflow: hidden; background: #000; }
 .projector-page .slide-frame { height: 100%; aspect-ratio: auto; }
 .slide-canvas { position: absolute; top: 50%; left: 50%; width: 720px; height: 405px; transform-origin: center; background: white; color: #000; font-family: 'Source Sans Pro', 'Noto Sans CJK TC', Arial, 'Microsoft JhengHei', sans-serif; line-height: 1.2; --accent: #23356f; --text-scale: 1; }
 .slide-blank { background: #000; }
