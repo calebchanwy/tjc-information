@@ -1,5 +1,7 @@
 # TJC Service
 
+[![Build, test and release](https://github.com/calebchanwy/tjc-information/actions/workflows/build-release.yml/badge.svg)](https://github.com/calebchanwy/tjc-information/actions/workflows/build-release.yml)
+
 ## Overview
 
 TJC Service is an Electron desktop app for preparing and projecting church
