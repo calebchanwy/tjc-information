@@ -19,8 +19,10 @@ Communion, announcements and other service slides.
   Announcements, and Service times offer a visual **Content layout** picker:
   one column (left-aligned or centred), two equal columns, or two columns with
   a wider left or right side. Custom slides show **Additional content** only
-  in two-column layouts; it is kept if you switch back. Collapse either slide list by selecting its
-  **Slides** heading. **Blank screen** is the last card in the projector list.
+  in two-column layouts; it is kept if you switch back. The editor's slide
+  list starts with two rows. Choose **See more slides** to reveal the rest
+  or **Show less** at the bottom to collapse it. The projector list collapses via its **Slides** heading,
+  and **Blank screen** is its last card.
 - **Personalisation** controls slide typography and colours. **Settings**
   controls the projector monitor, preview proportions and hymn limits.
 - Some slides can display an HTTPS website instead. Published Google Slides

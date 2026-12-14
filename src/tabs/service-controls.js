@@ -97,7 +97,6 @@ window.initServiceControls = function () {
   function paintSummaries() {
     const visible = slides.filter(slide => !hiddenSlides.has(slide.id))
     const live = liveSlide && liveSlide.type !== 'blank' ? ` · live: ${labelFor(liveSlide.type) || 'Custom slide'}` : ''
-    get('slide-type-summary').textContent = `Slides (${visible.filter(slide => slide.id !== 'service').length}) · editing ${labelFor(currentType)}`
     get('output-slides-summary').textContent = `Slides (${visible.length + 1})${live}`
   }
   function paintLive() {
@@ -202,7 +201,7 @@ window.initServiceControls = function () {
       })
       card.appendChild(remove)
     }
-    if (!['service', 'blank'].includes(slide.id)) get('slideType').appendChild(card)
+    if (!['service', 'blank'].includes(slide.id)) get('slide-type-first').appendChild(card)
     const show = document.createElement('button')
     show.type = 'button'
     show.disabled = pending
@@ -225,7 +224,7 @@ window.initServiceControls = function () {
   }
   function renderSlidePickers() {
     const styleType = get('style-slide').value
-    for (const id of ['style-slide', 'slideType', 'output-slides']) get(id).replaceChildren()
+    for (const id of ['style-slide', 'output-slides', 'slide-type-first', 'slide-type-rest']) get(id).replaceChildren()
     const visible = slides.filter(slide => !hiddenSlides.has(slide.id))
     visible.forEach(appendSlidePicker)
     appendSlidePicker({ id: 'blank' })
@@ -237,10 +236,26 @@ window.initServiceControls = function () {
     add.title = 'Add slide'
     add.setAttribute('aria-label', 'Add slide')
     add.addEventListener('click', addCustomSlide)
-    get('slideType').appendChild(add)
+    get('slide-type-first').appendChild(add)
+    splitEditorSlideRows()
     paintSummaries()
     selectStyleSlide(styleType && !hiddenSlides.has(styleType) ? styleType : currentType)
     if (liveSlide) paintLive()
+  }
+  function splitEditorSlideRows() {
+    const first = get('slide-type-first')
+    if (!first.clientWidth) return
+    const rest = get('slide-type-rest')
+    const limit = getComputedStyle(first).gridTemplateColumns.split(' ').length * 2
+    const focused = document.activeElement
+    if (first.children.length > limit) {
+      rest.prepend(...Array.from(first.children).slice(limit))
+    }
+    while (first.children.length < limit && rest.firstElementChild) first.append(rest.firstElementChild)
+    const toggle = get('slide-type-toggle')
+    toggle.hidden = !rest.children.length
+    if (rest.contains(focused) && get('slide-type-more').inert) toggle.focus({ preventScroll: true })
+    else if (get('slideType').contains(focused) && focused !== document.activeElement) focused.focus({ preventScroll: true })
   }
   const layoutThumbnails = {
     one: [[6, 13, 48, 3], [6, 18, 40, 3], [6, 25, 48, 3], [6, 30, 34, 3]],
@@ -682,25 +697,36 @@ window.initServiceControls = function () {
     })
   }
   const panelKey = 'tjc-slide-panels-v1'
+  const slideToggle = get('slide-type-toggle')
+  const outputPanel = get('output-slides-panel')
+  function setSlideListExpanded(expanded) {
+    get('slide-type-more').inert = !expanded
+    slideToggle.setAttribute('aria-expanded', String(expanded))
+    slideToggle.textContent = expanded ? 'Show less' : 'See more slides'
+  }
   try {
     const panels = JSON.parse(localStorage.getItem(panelKey) || '{}')
-    for (const id of ['slide-type-panel', 'output-slides-panel']) {
-      if (typeof panels[id] === 'boolean') get(id).open = panels[id]
-    }
+    if (typeof panels.editorExpanded === 'boolean') setSlideListExpanded(panels.editorExpanded)
+    if (typeof panels['output-slides-panel'] === 'boolean') outputPanel.open = panels['output-slides-panel']
   } catch (error) {
     console.error('Unable to restore slide list panels', error)
   }
-  for (const id of ['slide-type-panel', 'output-slides-panel']) {
-    get(id).addEventListener('toggle', () => {
-      try {
-        localStorage.setItem(panelKey, JSON.stringify({
-          'slide-type-panel': get('slide-type-panel').open, 'output-slides-panel': get('output-slides-panel').open
-        }))
-      } catch (error) {
-        console.error('Unable to save slide list panels', error)
-      }
-    })
+  function saveSlidePanels() {
+    try {
+      localStorage.setItem(panelKey, JSON.stringify({
+        editorExpanded: slideToggle.getAttribute('aria-expanded') === 'true',
+        'output-slides-panel': outputPanel.open
+      }))
+    } catch (error) {
+      console.error('Unable to save slide list panels', error)
+    }
   }
+  slideToggle.addEventListener('click', () => {
+    setSlideListExpanded(slideToggle.getAttribute('aria-expanded') !== 'true')
+    saveSlidePanels()
+  })
+  outputPanel.addEventListener('toggle', saveSlidePanels)
+  new ResizeObserver(splitEditorSlideRows).observe(get('slide-type-first'))
   function addCustomSlide() {
     let number = 1
     while (slides.some(slide => slide.id === `custom-${number}`)) number++
