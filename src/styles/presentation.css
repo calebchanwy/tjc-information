@@ -92,7 +92,7 @@
 .device-icons .silence-icons { gap: 65px; }
 .device-icons svg { width: 135px; height: 112px; }
 .service-controls { display: grid; gap: 16px; align-items: start; }
-#sidebar { position: sticky; top: 0; height: 100vh; flex-shrink: 0; }
+#sidebar { position: sticky; top: 0; height: 100vh; flex-shrink: 0; transition-property: width, padding; }
 #sidebar-toggle { position: absolute; z-index: 50; bottom: 16px; left: 16px; right: 16px; width: auto; }
 .shared-slide-fields { padding: 0 2px; }
 .service-type-suggestions { position: absolute; left: 0; right: 0; top: 100%; z-index: 20; margin-top: 8px; max-height: 224px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 6px; background: white; box-shadow: 0 10px 15px -3px rgb(0 0 0 / .1); }
