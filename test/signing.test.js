@@ -11,7 +11,7 @@ const mac = {
 const win = {
   AZURE_TENANT_ID: 'tenant', AZURE_CLIENT_ID: 'client', AZURE_CLIENT_SECRET: 'secret',
   AZURE_SIGNING_ENDPOINT: 'https://example.test', AZURE_SIGNING_ACCOUNT: 'account',
-  AZURE_SIGNING_PROFILE: 'profile', AZURE_SIGNING_PUBLISHER: 'Publisher'
+  AZURE_SIGNING_PROFILE: 'profile', AZURE_SIGNING_PUBLISHER: 'CN=Publisher, O=Publisher, C=US'
 }
 
 test('release signing fails explicitly when required credentials are absent', () => {
@@ -26,10 +26,10 @@ test('release signing fails explicitly when required credentials are absent', ()
 test('macOS release requires signing and notarization without writing credentials to config', () => {
   const config = prepare('mac', mac, build)
   assert.equal(config.forceCodeSigning, true)
-  assert.equal(config.mac.hardenedRuntime, true)
+  assert.equal(config.mac.sign.hardenedRuntime, true)
   assert.equal(config.mac.notarize, true)
-  assert.equal(config.mac.type, 'distribution')
-  assert.equal(config.mac.identity, undefined)
+  assert.equal(config.mac.sign.type, 'distribution')
+  assert.equal(config.mac.sign.identity, undefined)
   assert.deepEqual(config.mac.target, ['dmg', 'zip'])
   assert.doesNotMatch(JSON.stringify(config), /certificate-password|apple-password/)
   assert.equal(build.forceCodeSigning, undefined)
@@ -38,17 +38,18 @@ test('macOS release requires signing and notarization without writing credential
 test('Windows release configures Azure signing and keeps credentials out of config', () => {
   const config = prepare('win', win, build)
   assert.equal(config.forceCodeSigning, true)
-  assert.deepEqual(config.win.azureSignOptions, {
-    publisherName: 'Publisher', endpoint: 'https://example.test',
+  assert.deepEqual(config.win.sign, {
+    type: 'azure',
+    publisherName: 'CN=Publisher, O=Publisher, C=US', endpoint: 'https://example.test',
     codeSigningAccountName: 'account', certificateProfileName: 'profile'
   })
   assert.deepEqual(config.win.target, ['nsis'])
   assert.doesNotMatch(JSON.stringify(config), /secret/)
-  assert.equal(build.win.azureSignOptions, undefined)
+  assert.equal(build.win.sign, undefined)
 })
 
 test('release signing configurations satisfy the installed electron-builder schema', async () => {
-  const { validateConfiguration } = require('app-builder-lib/out/util/config/config')
+  const { validateConfiguration } = await import('app-builder-lib/internal')
   for (const [platform, env] of [['mac', mac], ['win', win]]) {
     await validateConfiguration(prepare(platform, env, build), { isEnabled: false })
   }

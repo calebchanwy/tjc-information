@@ -14,11 +14,16 @@ function prepare(platform, env, build) {
 
   const config = { ...build, forceCodeSigning: true }
   if (platform === 'mac') {
-    config.mac = { ...build.mac, type: 'distribution', hardenedRuntime: true, notarize: true }
+    config.mac = {
+      ...build.mac,
+      sign: { ...build.mac.sign, type: 'distribution', hardenedRuntime: true },
+      notarize: true
+    }
   } else {
     config.win = {
       ...build.win,
-      azureSignOptions: {
+      sign: {
+        type: 'azure',
         publisherName: env.AZURE_SIGNING_PUBLISHER,
         endpoint: env.AZURE_SIGNING_ENDPOINT,
         codeSigningAccountName: env.AZURE_SIGNING_ACCOUNT,

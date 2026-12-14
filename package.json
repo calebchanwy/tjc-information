@@ -24,7 +24,7 @@
   "devDependencies": {
     "autoprefixer": "^10.4.23",
     "electron": "^45.7.0",
-    "electron-builder": "^26.0.12",
+    "electron-builder": "27.0.0-alpha.17",
     "postcss": "^8.5.6",
     "tailwindcss": "^3.4.19"
   },
@@ -32,7 +32,10 @@
     "appId": "org.tjc.service",
     "productName": "TJC Service",
     "artifactName": "TJC-Service-${version}-${os}-${arch}.${ext}",
-    "files": ["src/**/*", "assets/**/*", "package.json"],
+    "publish": null,
+    "fileOptions": {
+      "files": ["src/**/*", "assets/**/*", "package.json"]
+    },
     "directories": { "output": "dist" },
     "mac": {
       "target": ["dmg", "zip"],
@@ -50,5 +53,10 @@
   },
   "dependencies": {
     "electron-squirrel-startup": "^1.0.1"
+  },
+  "overrides": {
+    "node-gyp": {
+      "tar": "^8.0.2"
+    }
   }
 }

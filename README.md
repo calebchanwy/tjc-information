@@ -75,7 +75,8 @@ development, use `npm run watch:css`.
 Download a build from [GitHub Releases](https://github.com/calebchanwy/tjc-service/releases):
 Windows x64 (`.exe`), macOS Intel or Apple Silicon (`.dmg` or `.zip`), or
 Linux x64 (`.AppImage` or `.deb`). Node.js is not needed to run the app.
-Linux AppImages may require executable permission and FUSE.
+Linux AppImages may require executable permission and FUSE. Updates are
+downloaded manually from GitHub Releases; the app has no auto-update feed.
 
 Tagged releases require signed Windows builds and signed, notarized macOS
 builds. Linux packages and ordinary workflow artifacts are unsigned. Windows
@@ -84,6 +85,10 @@ organisation's security policy. Releases include SHA-256 checksums.
 
 To package locally, run `npm run package`; files are written to `dist/`.
 Platform-specific packaging tools may be required.
+
+The project pins an electron-builder 27 prerelease to use its patched
+packaging dependencies. The `node-gyp` override keeps its archive dependency
+on patched `tar` 8 until upstream makes that update.
 
 ## Testing
 
@@ -156,7 +161,7 @@ Add these repository **variables**:
 | `AZURE_SIGNING_ENDPOINT` | Endpoint for the signing account's region |
 | `AZURE_SIGNING_ACCOUNT` | Artifact Signing account name |
 | `AZURE_SIGNING_PROFILE` | Certificate profile name |
-| `AZURE_SIGNING_PUBLISHER` | Publisher common name, exactly as on the certificate |
+| `AZURE_SIGNING_PUBLISHER` | Full certificate subject (distinguished name), e.g. `CN=Publisher, O=Publisher, C=US`; a bare common name is no longer accepted |
 
 The Windows runner signs the application and installer and verifies both
 signatures and timestamps. Pull requests, branch builds, and manually
