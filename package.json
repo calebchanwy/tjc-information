@@ -36,8 +36,7 @@
     "directories": { "output": "dist" },
     "mac": {
       "target": ["dmg", "zip"],
-      "category": "public.app-category.productivity",
-      "identity": null
+      "category": "public.app-category.productivity"
     },
     "win": { "target": ["nsis"] },
     "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true },
