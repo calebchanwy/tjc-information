@@ -497,7 +497,7 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
       this.closed = false
       this.events = {}
       this.sent = []
-      this.webContents = { send: (...args) => this.sent.push(args), on: () => {} }
+      this.webContents = { send: (...args) => this.sent.push(args), on: () => {}, mainFrame: { frames: [] } }
       windows.push(this)
     }
     loadFile() {}
@@ -530,7 +530,7 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
         writeDeviceSettings: (directory, data) => { storedDisplayId = data.projectorDisplayId },
         selectDisplay: require('../src/device-settings').selectDisplay
       } : require(name),
-    __dirname: path.join(__dirname, '../src'), process: { platform: 'darwin' }, setTimeout, clearTimeout,
+    __dirname: path.join(__dirname, '../src'), process: { platform: 'darwin' }, setTimeout, clearTimeout, URL,
     console: { log: () => {}, error: console.error }
   })
   assert.equal(handlers['verse:current']().type, 'welcome')
@@ -576,7 +576,53 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
   projector.events.resize()
   assert.equal(admin.sent.at(-2)[0], 'projector:size')
   assert.equal(admin.sent.at(-1)[0], 'projector:monitors')
+
+  const step = handlers['projector:step-google-slides']
+  const capture = handlers['projector:google-slides-preview']
+  const adminEvent = { sender: admin.webContents, senderFrame: admin.webContents.mainFrame }
+  assert.match((await step(adminEvent, 'next')).error, /No Google Slides/)
+  assert.match((await capture(adminEvent)).error, /No Google Slides/)
+  const deckURL = 'https://docs.google.com/presentation/d/e/example/pub'
+  assert.equal(handlers['verse:update'](adminEvent, { type: 'announcements', embedWebsite: true, websiteUrl: deckURL }).ok, true)
+  assert.match((await step({ ...adminEvent, senderFrame: {} }, 'next')).error, /Only the admin/)
+  assert.match((await step(adminEvent, 'jump')).error, /Invalid slide direction/)
+  const keys = []
+  const deck = new URL(deckURL.replace('/pub', '/embed?rm=minimal&slide=id.custom'))
+  const frame = {
+    url: 'https://example.org/presentation/d/e/example/embed',
+    executeJavaScript: async source => vm.runInNewContext(source, {
+      location: deck,
+      document: { readyState: 'complete', activeElement: { dispatchEvent: event => keys.push(event) } },
+      KeyboardEvent: function (type, options) { Object.assign(this, { type }, options) }
+    })
+  }
+  projector.webContents.mainFrame.frames.push(frame)
+  assert.match((await step(adminEvent, 'next')).error, /not ready/)
+  frame.url = deck.href
+  const messageCount = projector.sent.length
+  assert.equal((await step(adminEvent, 'next')).ok, true)
+  assert.equal((await step(adminEvent, 'previous')).ok, true)
+  assert.deepEqual(keys.map(({ type, key, keyCode }) => [type, key, keyCode]), [
+    ['keydown', 'ArrowRight', 39], ['keyup', 'ArrowRight', 39],
+    ['keydown', 'ArrowLeft', 37], ['keyup', 'ArrowLeft', 37]
+  ])
+  assert.equal(projector.sent.length, messageCount)
+  assert.equal(handlers['verse:current']().websiteUrl, deckURL)
+  let captures = 0
+  projector.webContents.capturePage = async () => {
+    captures++
+    return {
+      isEmpty: () => false, getSize: () => ({ width: 1920, height: 1080 }),
+      resize: options => {
+        assert.equal(options.width, 720)
+        return { toJPEG: () => Buffer.from('preview') }
+      }
+    }
+  }
+  assert.match((await capture({ ...adminEvent, senderFrame: {} })).error, /Only the admin/)
+  assert.equal((await capture(adminEvent)).image, 'data:image/jpeg;base64,cHJldmlldw==')
+  assert.equal(captures, 1)
   projector.closed = true
   assert.equal(handlers['verse:update']({ sender: admin.webContents }, { type: 'blank' }).ok, false)
-  assert.equal(handlers['verse:current']().type, 'hymnal')
+  assert.equal(handlers['verse:current']().type, 'announcements')
 })

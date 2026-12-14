@@ -3,7 +3,7 @@
     <section class="control-card projector-controls" aria-labelledby="projector-controls-title">
       <h2 id="projector-controls-title">Projector output</h2>
       <p id="live-summary" class="live-summary" role="status" aria-live="polite">Projector state not yet available.</p>
-      <p id="output-help" class="control-help">Click to show a saved draft. The editor stays unchanged.</p>
+      <p id="output-help" class="control-help">Click to show a saved slide. Google Slides open their controls in the editor.</p>
       <details id="output-slides-panel" class="slide-list-panel" open>
         <summary id="output-slides-summary">Slides</summary>
         <div id="output-slides" class="slide-picker-grid" role="group" aria-label="Slides to show on projector" aria-describedby="output-help"></div>
@@ -54,11 +54,30 @@
               <div id="hymn-empty-state" class="control-help">Choose a hymn and press Enter to add it. Drag or use the move buttons to reorder.</div>
             </section>
           </div>
-          <section class="draft-preview" aria-labelledby="draft-preview-title">
-            <h3 id="draft-preview-title">Draft preview · not live</h3>
-            <div class="slide-frame"><div id="preview-slide"></div></div>
-            <p id="layout-warning" class="control-status warning" role="status"></p>
-          </section>
+          <div class="draft-preview">
+            <section id="draft-preview" aria-labelledby="draft-preview-title">
+              <h3 id="draft-preview-title">Draft preview · not live</h3>
+              <div class="slide-frame"><div id="preview-slide"></div></div>
+              <p id="layout-warning" class="control-status warning" role="status"></p>
+            </section>
+            <section id="google-slides-controls" aria-labelledby="google-slides-title" hidden>
+              <h3 id="google-slides-title" tabindex="-1">Google Slides controls</h3>
+              <p id="google-slides-help" class="control-help">Show the deck on the projector to enable navigation.</p>
+              <img id="google-slides-preview" alt="Live projector output" hidden />
+              <p id="google-slides-preview-status" class="control-status" role="status" hidden></p>
+              <div class="control-actions google-slides-navigation" role="group" aria-label="Live Google Slides navigation">
+                <button id="google-slides-previous" type="button" disabled>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m15 18-6-6 6-6" /></svg>
+                  Previous slide
+                </button>
+                <button id="google-slides-next" type="button" disabled>
+                  Next slide
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m9 6 6 6-6 6" /></svg>
+                </button>
+              </div>
+              <p id="google-slides-status" class="control-status error" role="status" aria-live="polite"></p>
+            </section>
+          </div>
         </div>
 
         <div class="editor-publish">

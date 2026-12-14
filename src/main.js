@@ -167,6 +167,62 @@ ipcMain.handle('verse:update', (event, data) => {
   return { ok: true }
 })
 ipcMain.handle('verse:current', () => liveSlide)
+ipcMain.handle('projector:google-slides-preview', async event => {
+  if (!adminWindow || event.sender !== adminWindow.webContents || event.senderFrame !== adminWindow.webContents.mainFrame) {
+    return { ok: false, error: 'Only the admin window can view the live projector preview.' }
+  }
+  const projector = projectorWindow
+  if (!projector || projector.isDestroyed()) return { ok: false, error: 'Projector window is closed.' }
+  const slide = liveSlide
+  if (!slide.embedWebsite || !presentation.googleSlidesEmbedURL(slide.websiteUrl)) {
+    return { ok: false, error: 'No Google Slides deck is live.' }
+  }
+  const image = await projector.webContents.capturePage()
+  if (slide !== liveSlide || projector !== projectorWindow || image.isEmpty()) {
+    return { ok: false, error: 'The live projector preview is not ready yet.' }
+  }
+  const thumbnail = image.getSize().width > 720 ? image.resize({ width: 720 }) : image
+  return { ok: true, image: `data:image/jpeg;base64,${thumbnail.toJPEG(82).toString('base64')}` }
+})
+ipcMain.handle('projector:step-google-slides', async (event, direction) => {
+  if (!adminWindow || event.sender !== adminWindow.webContents || event.senderFrame !== adminWindow.webContents.mainFrame) {
+    return { ok: false, error: 'Only the admin window can control the projected slides.' }
+  }
+  if (direction !== 'previous' && direction !== 'next') return { ok: false, error: 'Invalid slide direction.' }
+  if (!projectorWindow || projectorWindow.isDestroyed()) {
+    return { ok: false, error: 'Projector window is closed. Restart the application to reconnect.' }
+  }
+  const deck = liveSlide.embedWebsite && presentation.googleSlidesEmbedURL(liveSlide.websiteUrl)
+  if (!deck) return { ok: false, error: 'No Google Slides deck is live.' }
+
+  const frame = projectorWindow.webContents.mainFrame.frames.find(candidate => {
+    if (!URL.canParse(candidate.url)) return false
+    const url = new URL(candidate.url)
+    return url.origin === deck.origin && url.pathname === deck.pathname
+  })
+  const notReady = { ok: false, error: 'The Google Slides player is not ready. Wait for it to load and try again.' }
+  if (!frame) return notReady
+  const key = direction === 'previous' ? 'ArrowLeft' : 'ArrowRight'
+  const keyCode = direction === 'previous' ? 37 : 39
+  try {
+    // Send the player's shortcut inside its frame without taking focus from the admin window.
+    const sent = await frame.executeJavaScript(`(() => {
+      if (location.origin !== ${JSON.stringify(deck.origin)} ||
+          location.pathname !== ${JSON.stringify(deck.pathname)} || document.readyState !== 'complete') return false
+      const target = document.activeElement || document.body
+      for (const type of ['keydown', 'keyup']) {
+        target.dispatchEvent(new KeyboardEvent(type, {
+          key: '${key}', code: '${key}', keyCode: ${keyCode}, which: ${keyCode}, bubbles: true, cancelable: true
+        }))
+      }
+      return true
+    })()`)
+    return sent ? { ok: true } : notReady
+  } catch (error) {
+    console.error('Unable to control the Google Slides player', error)
+    return notReady
+  }
+})
 ipcMain.handle('projector:size', () => {
   if (!projectorWindow || projectorWindow.isDestroyed()) return null
   const [width, height] = projectorWindow.getContentSize()

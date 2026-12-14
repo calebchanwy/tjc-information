@@ -147,9 +147,17 @@
 .live-summary { margin-top: 12px; font-size: 16px; font-weight: 700; color: #166534; }
 .projector-controls .control-actions button { width: 100%; }
 .editor-content { display: grid; gap: 16px; }
-.draft-preview { min-width: 0; margin-bottom: 4px; }
-.draft-preview h3 { font-size: 13px; font-weight: 600; margin-bottom: 8px; color: #64748b; }
+.draft-preview { display: grid; align-content: start; gap: 16px; min-width: 0; margin-bottom: 4px; }
+.draft-preview h3, #google-slides-title { font-size: 13px; font-weight: 600; margin-bottom: 8px; color: #64748b; }
 .draft-preview .slide-frame { max-width: 480px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 6px; }
+.editor-controls > #google-slides-controls { margin-bottom: 16px; }
+#google-slides-preview { display: block; width: 100%; max-width: 720px; margin-top: 8px; border: 1px solid #c5d5df; border-radius: 6px; background: black; }
+.control-actions.google-slides-navigation { justify-content: space-between; max-width: 720px; margin-top: 8px; }
+.control-actions.google-slides-navigation button { display: inline-flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; max-width: 100%; min-height: 44px; padding-inline: min(14px, 5%); font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.google-slides-navigation button:not(:disabled):hover { background: #edf3f7; border-color: var(--identity-blue, #2b3b76); }
+.google-slides-navigation svg { flex: 0 0 18px; width: 18px; height: 18px; }
+#google-slides-controls button:disabled { opacity: .55; }
+#google-slides-status:empty { margin-top: 0; }
 .control-field[data-field=layout] { grid-column: 1 / -1; }
 .layout-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(62px, 1fr)); gap: 6px; margin-top: 6px; }
 .layout-choice { position: relative; display: grid; justify-items: center; gap: 4px; padding: 6px 4px; border: 2px solid #cbd5e1; border-radius: 6px; background: #fff; color: #30455b; cursor: pointer; text-align: center; }

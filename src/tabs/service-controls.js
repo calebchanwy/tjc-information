@@ -78,6 +78,11 @@ window.initServiceControls = function () {
   }
   const hymnLimits = { hymns: 'maxHymns', hymnal: 'maxHymnal', communion: 'maxCommunion' }
   let pending = false
+  let steppingGoogleSlides = false
+  let readingGoogleSlidesPreview = false
+  let previewRetryAt = 0
+  let previewNextFrameAt = 0
+  let previewBurstUntil = 0
   let revision = 0
   let projectorShape = '16/9'
   let liveSlide = null
@@ -93,7 +98,17 @@ window.initServiceControls = function () {
   function markLive(data) {
     liveSlide = presentation.normalize(data)
     outputStatus('')
+    get('google-slides-status').textContent = ''
+    const image = get('google-slides-preview')
+    image.hidden = true
+    image.removeAttribute('src')
+    previewRetryAt = 0
+    previewNextFrameAt = 0
+    previewBurstUntil = Date.now() + 500
+    googleSlidesPreviewStatus(googleSlidesDeck(liveSlide) ? 'Waiting for the live projector preview…' : '')
+    updateGoogleSlidesPanel()
     paintLive()
+    refreshGoogleSlidesPreview()
   }
   function paintSummaries() {
     const visible = slides.filter(slide => !hiddenSlides.has(slide.id))
@@ -108,6 +123,84 @@ window.initServiceControls = function () {
       const active = button.dataset.slide === liveSlide.type
       button.setAttribute('aria-pressed', String(active))
       button.querySelector('.output-slide-state').textContent = active ? 'LIVE' : 'Show slide'
+    })
+  }
+  function googleSlidesDeck(slide) {
+    return slide?.embedWebsite ? presentation.googleSlidesEmbedURL(slide.websiteUrl) : null
+  }
+  function googleSlidesPreviewStatus(message) {
+    const notice = get('google-slides-preview-status')
+    if (notice.textContent !== message) notice.textContent = message
+    notice.hidden = !message
+  }
+  async function refreshGoogleSlidesPreview() {
+    const now = Date.now()
+    if (readingGoogleSlidesPreview || now < Math.max(previewNextFrameAt, previewRetryAt) || document.hidden ||
+        !get('google-slides-controls').getClientRects().length || !googleSlidesDeck(liveSlide)) return
+    if (!window.electronAPI?.getGoogleSlidesPreview) {
+      googleSlidesPreviewStatus('Open or restart the desktop app to view the live projector preview.')
+      return
+    }
+    const slide = liveSlide
+    readingGoogleSlidesPreview = true
+    previewNextFrameAt = now + (now < previewBurstUntil ? 100 : 500)
+    try {
+      const result = await window.electronAPI.getGoogleSlidesPreview()
+      if (slide !== liveSlide) return
+      if (!result?.ok || !result.image) throw new Error(result?.error || 'No projector image was returned.')
+      const image = get('google-slides-preview')
+      if (image.getAttribute('src') !== result.image) image.src = result.image
+      image.hidden = false
+      googleSlidesPreviewStatus('')
+    } catch (error) {
+      if (slide !== liveSlide) return
+      get('google-slides-preview').hidden = true
+      googleSlidesPreviewStatus(`Live preview unavailable: ${error.message}`)
+      previewRetryAt = Date.now() + 5000
+    } finally {
+      readingGoogleSlidesPreview = false
+    }
+  }
+  function updateGoogleSlidesPanel(editingDeck = googleSlidesDeck(drafts[currentType])) {
+    const liveDeck = googleSlidesDeck(liveSlide)
+    get('google-slides-controls').hidden = !editingDeck && !liveDeck
+    const help = liveDeck
+      ? `Controls the Google Slides deck currently on the projector (${labelFor(liveSlide.type)}).`
+      : 'Show the deck on the projector to enable navigation.'
+    const helpElement = get('google-slides-help')
+    if (helpElement.textContent !== help) helpElement.textContent = help
+    updateGoogleSlidesButtons()
+  }
+  function updateGoogleSlidesButtons() {
+    const disabled = pending || steppingGoogleSlides || !googleSlidesDeck(liveSlide)
+    for (const direction of ['previous', 'next']) {
+      get(`google-slides-${direction}`).disabled = disabled
+    }
+  }
+  for (const direction of ['previous', 'next']) {
+    get(`google-slides-${direction}`).addEventListener('click', async () => {
+      if (pending || steppingGoogleSlides || !googleSlidesDeck(liveSlide)) return
+      const notice = get('google-slides-status')
+      if (!window.electronAPI?.stepGoogleSlides) {
+        notice.textContent = 'Open this application in Electron to control the live Google Slides deck.'
+        return
+      }
+      steppingGoogleSlides = true
+      updateGoogleSlidesButtons()
+      notice.textContent = ''
+      try {
+        const result = await window.electronAPI.stepGoogleSlides(direction)
+        if (!result?.ok) throw new Error(result?.error || 'The projector did not accept the command.')
+        // Give the projector a paint before sampling the new slide.
+        const now = Date.now()
+        previewNextFrameAt = now + 60
+        previewBurstUntil = now + 500
+      } catch (error) {
+        notice.textContent = `Unable to navigate Google Slides: ${error.message}`
+      } finally {
+        steppingGoogleSlides = false
+        updateGoogleSlidesButtons()
+      }
     })
   }
   try {
@@ -539,8 +632,25 @@ window.initServiceControls = function () {
   }
   get('style-slide').addEventListener('change', event => selectStyleSlide(event.target.value))
   function preview() {
-    presentation.render(get('preview-slide'), gather())
-    const fits = presentation.fit(get('preview-slide'))
+    const data = gather()
+    const deck = googleSlidesDeck(data)
+    const previewSection = get('draft-preview')
+    const canvas = get('preview-slide')
+    updateGoogleSlidesPanel(deck)
+    if (previewSection.hidden !== Boolean(deck)) {
+      previewSection.hidden = Boolean(deck)
+      get('send').textContent = deck ? 'Show Google Slides on projector' : 'Publish this draft to projector'
+      if (deck) {
+        canvas.replaceChildren()
+        get('editor-slide-picker').after(get('google-slides-controls'))
+      } else {
+        previewSection.after(get('google-slides-controls'))
+      }
+    }
+    if (deck) return true
+
+    presentation.render(canvas, data)
+    const fits = presentation.fit(canvas)
     get('layout-warning').textContent = fits ? '' : 'Some text exceeds the slide’s safe area. Shorten it or split it across slides before sending.'
     return fits
   }
@@ -570,11 +680,15 @@ window.initServiceControls = function () {
       get('editor-title').textContent = `Edit content: ${labelFor(currentType)}`
     }
     preview()
-    status(storageError || 'Draft changed — not sent to projector.', Boolean(storageError))
+    status(storageError || (googleSlidesDeck(data)
+      ? 'Google Slides link changed — not sent to projector.'
+      : 'Draft changed — not sent to projector.'), Boolean(storageError))
   }
   function selectSlide() {
     revision++
     const slide = slides.find(item => item.id === currentType)
+    const choice = get('slideType').querySelector(`input[value="${currentType}"]`)
+    if (choice) choice.checked = true
     get('editor-title').textContent = `Edit content: ${labelFor(currentType)}`
     paintSummaries()
     const data = { ...(drafts[currentType] || presentation.defaults(currentType)), ...shared }
@@ -607,7 +721,9 @@ window.initServiceControls = function () {
     save()
     selectStyleSlide(currentType)
     preview()
-    status(storageError || 'Draft preview only — send when ready.', Boolean(storageError))
+    status(storageError || (googleSlidesDeck(drafts[currentType])
+      ? 'Show the Google Slides deck when ready.'
+      : 'Draft preview only — send when ready.'), Boolean(storageError))
   }
   function fitsProjector(data) {
     const frame = document.createElement('div')
@@ -627,6 +743,7 @@ window.initServiceControls = function () {
   async function broadcast(data, fromEditor = false) {
     if (pending) return
     const report = fromEditor ? status : outputStatus
+    const isGoogleSlides = Boolean(googleSlidesDeck(data))
     if (data.embedWebsite && presentation.websiteSlides.includes(data.type)) {
       try {
         presentation.websiteURL(data.websiteUrl)
@@ -639,7 +756,7 @@ window.initServiceControls = function () {
       report('Slide not sent: select a fixed service date or enable today’s date.', true)
       return
     }
-    if (!fitsProjector(data)) {
+    if (!isGoogleSlides && !fitsProjector(data)) {
       report('Slide not sent: text exceeds the projector safe area. Shorten the draft first.', true)
       return
     }
@@ -648,6 +765,7 @@ window.initServiceControls = function () {
       return
     }
     pending = true
+    updateGoogleSlidesButtons()
     const sentRevision = revision
     get('send').disabled = true
     get('output-slides').querySelectorAll('button').forEach(button => { button.disabled = true })
@@ -655,15 +773,24 @@ window.initServiceControls = function () {
       const result = await window.electronAPI.sendVerse(data)
       if (!result?.ok) throw new Error(result?.error || 'Projector did not accept the slide.')
       markLive(data)
+      const draftChanged = revision !== sentRevision
+      if (!fromEditor && isGoogleSlides && !draftChanged && !hiddenSlides.has(data.type)) {
+        if (currentType !== data.type) {
+          currentType = data.type
+          selectSlide()
+        }
+        get('google-slides-title').focus()
+      }
       const label = labelFor(data.type) || 'Custom slide'
       report(data.type === 'blank'
         ? 'Projector is blank. Your drafts are unchanged.'
-        : `Sent ${label} to projector.${revision !== sentRevision ? ' Current draft changes have not been sent.' : ''}`)
+        : `Sent ${label} to projector.${draftChanged ? ' Current draft changes have not been sent.' : ''}`)
     } catch (error) {
       console.error('Unable to update projector', error)
       report(`Unable to send: ${error.message}`, true)
     } finally {
       pending = false
+      updateGoogleSlidesButtons()
       get('send').disabled = false
       get('output-slides').querySelectorAll('button').forEach(button => { button.disabled = false })
     }
@@ -875,6 +1002,7 @@ window.initServiceControls = function () {
   }
   new ResizeObserver(preview).observe(get('preview-slide').parentElement)
   setInterval(() => { if (currentType === 'welcome') preview() }, 1000)
+  setInterval(refreshGoogleSlidesPreview, 100)
   document.fonts.ready.then(preview)
   document.fonts.addEventListener('loadingdone', preview)
 }

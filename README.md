@@ -26,8 +26,12 @@ Communion, announcements and other service slides.
 - **Personalisation** controls slide typography and colours. **Settings**
   controls the projector monitor, preview proportions and hymn limits.
 - Some slides can display an HTTPS website instead. Published Google Slides
-  links are supported and open without the Google Slides player controls;
-  external sites require internet access and may block embedding.
+  links open without the Google Slides player bar. In the editor, **Google
+  Slides controls** replace the draft preview for those links. Showing a deck
+  from **Projector output** opens its live projector preview and controls
+  below **Choose a slide to edit**. Use **Previous slide** and **Next slide**
+  there to navigate the live deck. External sites require
+  internet access and may block embedding.
 
 ## Architecture
 

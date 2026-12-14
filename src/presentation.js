@@ -11,10 +11,17 @@
     { id: 'wide-right', label: 'Two columns, wider right', columns: 2, className: 'text-columns-wide-right' }
   ]
   const isCustomSlide = type => typeof type === 'string' && /^custom-[1-9]\d{0,14}$/.test(type)
+  function isGoogleSlidesURL(url) {
+    return url.origin === 'https://docs.google.com' && !url.username && !url.password &&
+      /^\/presentation\/d\/e\/[^/]+\/(?:pub|embed)\/?$/.test(url.pathname)
+  }
+  function googleSlidesEmbedURL(value) {
+    return URL.canParse(value) && isGoogleSlidesURL(new URL(value)) ? new URL(websiteURL(value)) : null
+  }
   function websiteURL(value) {
     const url = new URL(value.trim())
     if (url.protocol !== 'https:' || url.username || url.password) throw new Error('Use an HTTPS website URL without embedded credentials.')
-    if (url.hostname === 'docs.google.com' && /^\/presentation\/d\/e\/[^/]+\/(?:pub|embed)\/?$/.test(url.pathname)) {
+    if (isGoogleSlidesURL(url)) {
       url.pathname = url.pathname.replace(/\/pub\/?$/, '/embed').replace(/\/$/, '')
       url.searchParams.set('rm', 'minimal')
     }
@@ -490,7 +497,7 @@
       .some(node => node.scrollWidth > node.clientWidth + 1 || node.scrollHeight > node.clientHeight + 1)
   }
 
-  const api = { slides, optionalSlides, layouts, isCustomSlide, textStyleFields, styleFieldsFor, defaults, normalize, hymnNumbers, visibleHymns, communionParts, communionStyles, fontFamilies, websiteSlides, websiteURL, clock, render, fit }
+  const api = { slides, optionalSlides, layouts, isCustomSlide, textStyleFields, styleFieldsFor, defaults, normalize, hymnNumbers, visibleHymns, communionParts, communionStyles, fontFamilies, websiteSlides, websiteURL, googleSlidesEmbedURL, clock, render, fit }
   if (typeof module !== 'undefined' && module.exports) module.exports = api
   else root.Presentation = api
 })(typeof window !== 'undefined' ? window : globalThis)
