@@ -1,0 +1,611 @@
+window.initServiceControls = function () {
+  const presentation = window.Presentation
+  const get = id => document.getElementById(id)
+  const definitions = {
+    englishTitle: ['English title', 'text', 'e.g. Sabbath Service'],
+    chineseTitle: ['Chinese title', 'text', 'e.g. 安息日聚會'],
+    englishBook: ['English Bible book', 'text', 'e.g. John'],
+    chineseBook: ['Chinese Bible book', 'text', 'e.g. 約翰福音'],
+    chapter: ['Chapter', 'text', 'e.g. 3'],
+    verse: ['Verse / range', 'text', 'e.g. 16–18'],
+    hymnNumbers: ['Hymn numbers', 'text', 'e.g. 184, 93'],
+    bodyEn: ['English text', 'textarea', 'One item per line'],
+    bodyZh: ['Chinese text', 'textarea', 'One corresponding item per line'],
+    bread: ['Bread · reading / instructions', 'textarea', 'e.g. 1 Corinthians 11:23–24'],
+    cup: ['Cup · reading / instructions', 'textarea', 'e.g. 1 Corinthians 11:25–26'],
+    welcomeEn: ['English welcome', 'textarea'],
+    welcomeZh: ['Chinese welcome', 'textarea'],
+    useToday: ['Use today’s date (updates at midnight)', 'checkbox'],
+    date: ['Fixed service date', 'date'],
+    clock24: ['24-hour clock', 'checkbox'],
+    textSize: ['Body text size (70–120%)', 'number']
+  }
+  const sharedKeys = ['englishTitle', 'chineseTitle', 'service', 'showReminder']
+  for (const [part, caption] of Object.entries(presentation.communionParts)) {
+    const details = document.createElement('details')
+    details.className = 'workspace-details'
+    const summary = document.createElement('summary')
+    summary.textContent = `${caption} font and color`
+    details.appendChild(summary)
+    const fields = document.createElement('div')
+    fields.className = 'control-fields'
+    for (const [suffix, label, kind] of [
+      ['Font', 'Font', 'select'], ['Size', 'Size (50–200%)', 'number'],
+      ['Color', 'Color', 'color'], ['Bold', 'Bold', 'checkbox'],
+      ['Italic', 'Italic', 'checkbox'], ['Underline', 'Underline', 'checkbox']
+    ]) {
+      const key = `${part}${suffix}`
+      const field = document.createElement('label')
+      field.className = 'control-field'
+      field.htmlFor = key
+      field.textContent = `${caption} ${label.toLowerCase()}`
+      const input = document.createElement(kind === 'select' ? 'select' : 'input')
+      input.id = key
+      if (kind === 'select') {
+        for (const font of presentation.fontFamilies) {
+          const option = document.createElement('option')
+          option.value = font
+          option.textContent = font
+          input.appendChild(option)
+        }
+      } else input.type = kind
+      if (kind === 'number') { input.min = '50'; input.max = '200'; input.step = '5' }
+      field.appendChild(input)
+      fields.appendChild(field)
+      input.addEventListener('input', () => updateAppearance('communion', key, input))
+    }
+    details.appendChild(fields)
+    get('communion-formatting').appendChild(details)
+  }
+  const storageKey = 'tjc-presentation-drafts-v1'
+  const drafts = {}
+  let shared = Object.fromEntries(sharedKeys.map(key => [key, presentation.defaults()[key]]))
+  let currentType = 'bible'
+  let storageError = ''
+  const settings = { autofill: true, enter: false, maxHymns: 2, maxHymnal: 3, maxCommunion: 3 }
+  const hymnLimits = { hymns: 'maxHymns', hymnal: 'maxHymnal', communion: 'maxCommunion' }
+  let pending = false
+  let revision = 0
+  let projectorShape = '16/9'
+  let liveSlide = null
+
+  function status(message, isError = false) {
+    get('slide-status').textContent = message
+    get('slide-status').classList.toggle('error', isError)
+  }
+  function outputStatus(message, isError = false) {
+    get('output-status').textContent = message
+    get('output-status').classList.toggle('error', isError)
+  }
+  function markLive(data) {
+    liveSlide = presentation.normalize(data)
+    outputStatus('')
+    const label = presentation.slides.find(slide => slide.id === liveSlide.type)?.label
+    get('live-summary').textContent = liveSlide.type === 'blank' ? 'Projector is blank' : `Live: ${label}`
+    get('clear').setAttribute('aria-pressed', String(liveSlide.type === 'blank'))
+    get('output-slides').querySelectorAll('button').forEach(button => {
+      const active = button.dataset.slide === liveSlide.type
+      button.setAttribute('aria-pressed', String(active))
+      button.querySelector('.output-slide-state').textContent = active ? 'LIVE' : 'Show slide'
+    })
+  }
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey) || 'null')
+    if (saved) {
+      if (!saved.drafts || typeof saved.drafts !== 'object' || Array.isArray(saved.drafts)) throw new Error('Invalid saved slide drafts')
+      for (const slide of presentation.slides) {
+        if (saved.drafts[slide.id]) drafts[slide.id] = presentation.normalize({ ...saved.drafts[slide.id], type: slide.id })
+      }
+      for (const key of Object.keys(shared)) {
+        if (typeof saved.shared?.[key] === typeof shared[key]) shared[key] = saved.shared[key]
+      }
+      if (presentation.slides.some(slide => slide.id === saved.currentType)) currentType = saved.currentType
+      for (const key of ['englishTitle', 'chineseTitle', 'service', 'showReminder']) {
+        if (typeof saved.shared?.[key] !== typeof shared[key]) {
+          const existing = saved.drafts[currentType] || saved.drafts.service || saved.drafts.bible
+          if (typeof existing?.[key] === typeof shared[key]) shared[key] = existing[key]
+        }
+      }
+      if (typeof saved.settings?.autofill === 'boolean') settings.autofill = saved.settings.autofill
+      if (typeof saved.settings?.enter === 'boolean') settings.enter = saved.settings.enter
+      for (const key of Object.values(hymnLimits)) {
+        if (Number.isSafeInteger(saved.settings?.[key]) && saved.settings[key] >= 1) settings[key] = saved.settings[key]
+      }
+    }
+  } catch (error) {
+    console.error('Unable to restore presentation drafts', error)
+    storageError = 'Saved drafts could not be restored. Current edits remain available for this session.'
+  }
+  if (currentType === 'service') currentType = 'bible'
+  const slideIcons = {
+    welcome: ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18', 'M12 7v5l3 2'],
+    service: ['M3 5h18v13H3z', 'M8 9h8M8 13h5M12 18v3M8 21h8'],
+    hymns: ['M9 18V5l11-2v13', 'M9 9l11-2', 'M9 18a3 3 0 1 1-3-3h3M20 16a3 3 0 1 1-3-3h3'],
+    bible: ['M12 5v16', 'M12 5C9 3 5 3 2 4v15c3-1 7-1 10 2 3-3 7-3 10-2V4c-3-1-7-1-10 1', 'M5 8h4M15 8h4'],
+    hymnal: ['M5 3h14v18H5z', 'M5 17h14M9 12V7l6-1v5', 'M9 12a2 2 0 1 1-2-2h2M15 11a2 2 0 1 1-2-2h2'],
+    requests: ['M20 12c0 5-8 9-8 9S4 17 4 12V7l8-4 8 4z', 'M8 12h8M12 8v8'],
+    announcements: ['M3 10v4h4l11 5V5L7 10z', 'M7 14l2 7h3l-2-6M21 9v6'],
+    communion: ['M9 3h6v5h5v6h-5v7H9v-7H4V8h5z'],
+    prayer: ['M8 20l4-4 4 4M12 16V4', 'M8 15V7a2 2 0 0 1 4 0M16 15V7a2 2 0 0 0-4 0M4 21l4-6M20 21l-4-6'],
+    devices: ['M6 3h12v18H6z', 'M10 6h4M10 18h4M2 2l20 20'],
+    times: ['M3 5h18v16H3z', 'M7 3v4M17 3v4M3 10h18M7 14h3M14 14h3M7 17h3']
+  }
+  for (const slide of presentation.slides) {
+    const styleOption = document.createElement('option')
+    styleOption.value = slide.id
+    styleOption.textContent = slide.label
+    get('style-slide').appendChild(styleOption)
+    const card = document.createElement('label')
+    card.className = 'slide-picker-card'
+    const radio = document.createElement('input')
+    radio.type = 'radio'
+    radio.name = 'slide-type'
+    radio.value = slide.id
+    radio.checked = slide.id === currentType
+    radio.setAttribute('aria-describedby', 'slide-picker-help')
+    const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+    icon.setAttribute('viewBox', '0 0 24 24')
+    icon.setAttribute('fill', 'none')
+    icon.setAttribute('stroke', 'currentColor')
+    icon.setAttribute('stroke-width', '1.7')
+    icon.setAttribute('stroke-linecap', 'round')
+    icon.setAttribute('stroke-linejoin', 'round')
+    icon.setAttribute('aria-hidden', 'true')
+    icon.setAttribute('focusable', 'false')
+    for (const d of slideIcons[slide.id]) {
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+      path.setAttribute('d', d)
+      icon.appendChild(path)
+    }
+    const caption = document.createElement('span')
+    caption.textContent = slide.label
+    card.append(radio, icon, caption)
+    if (slide.id !== 'service') get('slideType').appendChild(card)
+    const show = document.createElement('button')
+    show.type = 'button'
+    show.className = 'slide-picker-card output-slide-card'
+    show.dataset.slide = slide.id
+    show.setAttribute('aria-label', `Show ${slide.label}`)
+    show.setAttribute('aria-pressed', 'false')
+    const state = document.createElement('span')
+    state.className = 'output-slide-state'
+    state.textContent = 'Show slide'
+    show.append(icon.cloneNode(true), caption.cloneNode(true), state)
+    show.addEventListener('click', () => {
+      const data = { ...(drafts[slide.id] || presentation.defaults(slide.id)), ...shared }
+      if (hymnLimits[slide.id]) data.maxHymns = settings[hymnLimits[slide.id]]
+      broadcast(data)
+    })
+    get('output-slides').appendChild(show)
+  }
+  for (const [key, [caption, kind, placeholder]] of Object.entries(definitions)) {
+    const label = document.createElement('label')
+    label.className = 'control-field'
+    label.dataset.field = key
+    label.htmlFor = key
+    const text = document.createElement('span')
+    text.textContent = caption
+    label.appendChild(text)
+    const input = document.createElement(kind === 'textarea' ? 'textarea' : 'input')
+    input.id = key
+    if (kind !== 'textarea') input.type = kind
+    else input.rows = ['bodyEn', 'bodyZh'].includes(key) ? 7 : 3
+    if (placeholder) input.placeholder = placeholder
+    if (kind === 'text') input.maxLength = 200
+    if (kind === 'textarea') input.maxLength = 3000
+    if (key === 'textSize') {
+      input.min = '70'
+      input.max = '120'
+      input.step = '5'
+    }
+    label.appendChild(input)
+    if (['englishBook', 'chineseBook'].includes(key)) {
+      label.style.position = 'relative'
+      const suggestions = document.createElement('div')
+      suggestions.id = `${key === 'englishBook' ? 'english' : 'chinese'}-book-suggestions`
+      suggestions.className = 'absolute left-0 right-0 top-full z-20 mt-2 hidden max-h-56 overflow-y-auto rounded-md border border-slate-200 bg-white shadow-lg'
+      label.appendChild(suggestions)
+      input.autocomplete = 'off'
+    }
+    get(key === 'textSize' ? 'draft-formatting' : sharedKeys.includes(key) ? 'shared-fields' : 'slide-fields').appendChild(label)
+    if (key === 'textSize') input.addEventListener('input', () => updateAppearance(get('style-slide').value, key, input))
+    else input.addEventListener('input', update)
+  }
+  const serviceLabel = document.createElement('div')
+  serviceLabel.className = 'control-field'
+  serviceLabel.style.position = 'relative'
+  const serviceCaption = document.createElement('label')
+  serviceCaption.htmlFor = 'serviceType'
+  serviceCaption.textContent = 'Service Type'
+  serviceLabel.appendChild(serviceCaption)
+  const serviceInput = document.createElement('input')
+  serviceInput.id = 'serviceType'
+  serviceInput.maxLength = 100
+  serviceInput.placeholder = 'e.g. Sabbath Service'
+  serviceInput.autocomplete = 'off'
+  serviceInput.setAttribute('role', 'combobox')
+  serviceInput.setAttribute('aria-autocomplete', 'list')
+  serviceInput.setAttribute('aria-controls', 'service-type-options')
+  serviceInput.setAttribute('aria-expanded', 'false')
+  const options = document.createElement('div')
+  options.id = 'service-type-options'
+  options.className = 'service-type-suggestions'
+  options.setAttribute('role', 'listbox')
+  options.setAttribute('aria-label', 'Service type suggestions')
+  options.hidden = true
+  let activeOption = -1
+  function closeServiceSuggestions() {
+    options.hidden = true
+    serviceInput.setAttribute('aria-expanded', 'false')
+    serviceInput.removeAttribute('aria-activedescendant')
+    activeOption = -1
+  }
+  function chooseServiceType(value) {
+    serviceInput.value = value
+    update()
+    closeServiceSuggestions()
+  }
+  function showServiceSuggestions() {
+    const query = serviceInput.value.trim().toLowerCase().replace(/\s+/g, ' ')
+    options.replaceChildren()
+    activeOption = -1
+    serviceInput.removeAttribute('aria-activedescendant')
+    const matches = window.ServiceTypes.labels.filter(label => label.toLowerCase().includes(query))
+    matches.forEach((value, index) => {
+      const option = document.createElement('div')
+      option.id = `service-type-option-${index}`
+      option.setAttribute('role', 'option')
+      option.setAttribute('aria-selected', 'false')
+      option.textContent = value
+      option.addEventListener('mousedown', event => event.preventDefault())
+      option.addEventListener('click', () => {
+        chooseServiceType(value)
+        serviceInput.focus()
+        closeServiceSuggestions()
+      })
+      options.appendChild(option)
+    })
+    options.hidden = !matches.length
+    serviceInput.setAttribute('aria-expanded', String(Boolean(matches.length)))
+  }
+  serviceLabel.appendChild(serviceInput)
+  serviceLabel.appendChild(options)
+  get('shared-fields').appendChild(serviceLabel)
+  get('autofill-books').checked = settings.autofill
+  get('send-on-enter').checked = settings.enter
+  get('showReminder').checked = shared.showReminder
+
+  function gather() {
+    const data = presentation.defaults(currentType)
+    const savedDraft = drafts[currentType] || data
+    for (const { key } of presentation.textStyleFields[currentType]) {
+      for (const suffix of ['Size', 'Color']) {
+        const name = `style${key}${suffix}`
+        if (drafts[currentType]?.[name] !== undefined) data[name] = drafts[currentType][name]
+      }
+    }
+    for (const [key, [, kind]] of Object.entries(definitions)) {
+      if (key === 'textSize') {
+        data.textSize = savedDraft.textSize
+        continue
+      }
+      const input = get(key)
+      data[key] = kind === 'checkbox' ? input.checked : kind === 'number' ? Number(input.value) : input.value
+    }
+    data.service = get('serviceType').value
+    data.embedWebsite = presentation.websiteSlides.includes(currentType) && get('embedWebsite').checked
+    data.websiteUrl = get('websiteUrl').value
+    data.selectedHymn = get('selectedHymn').value
+    for (const [key, value] of Object.entries(presentation.communionStyles)) {
+      data[key] = savedDraft[key] ?? value
+    }
+    if (hymnLimits[currentType]) data.maxHymns = settings[hymnLimits[currentType]]
+    data.showReminder = get('showReminder').checked
+    return data
+  }
+  function save() {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify({ drafts, shared, currentType, settings }))
+    } catch (error) {
+      console.error('Unable to save presentation drafts', error)
+      storageError = 'Drafts could not be saved to disk. Keep this window open to retain your edits.'
+      status(storageError, true)
+    }
+  }
+  function updateAppearance(type, key, input) {
+    if (!input.validity.valid || (input.type === 'number' && input.value === '')) {
+      get('style-status').textContent = 'Enter a size within the indicated range. The saved appearance is unchanged.'
+      get('style-status').classList.add('error')
+      return
+    }
+    get('style-status').textContent = ''
+    get('style-status').classList.remove('error')
+    const value = input.type === 'checkbox' ? input.checked : input.type === 'number' ? Number(input.value) : input.value
+    drafts[type] = { ...(drafts[type] || presentation.defaults(type)), [key]: value }
+    if (type === currentType) update()
+    else {
+      revision++
+      save()
+    }
+    if (storageError) {
+      get('style-status').textContent = storageError
+      get('style-status').classList.add('error')
+    }
+  }
+  function showTextFormatting(type) {
+    const container = get('text-formatting')
+    container.replaceChildren()
+    get('style-status').textContent = storageError
+    get('style-status').classList.toggle('error', Boolean(storageError))
+    const data = presentation.normalize({ ...(drafts[type] || {}), type })
+    for (const { key, label } of presentation.textStyleFields[type]) {
+      const details = document.createElement('details')
+      details.className = 'workspace-details'
+      const summary = document.createElement('summary')
+      summary.textContent = `${label} size and colour`
+      const fields = document.createElement('div')
+      fields.className = 'control-fields'
+      for (const [suffix, caption, kind] of [['Size', 'size (50–200%)', 'number'], ['Color', 'colour', 'color']]) {
+        const name = `style${key}${suffix}`
+        const field = document.createElement('label')
+        field.className = 'control-field'
+        field.textContent = `${label} ${caption}`
+        const input = document.createElement('input')
+        input.type = kind
+        input.value = data[name]
+        if (kind === 'number') { input.min = '50'; input.max = '200'; input.step = '1' }
+        input.addEventListener('input', () => updateAppearance(type, name, input))
+        field.appendChild(input)
+        fields.appendChild(field)
+      }
+      details.append(summary, fields)
+      container.appendChild(details)
+    }
+  }
+  function selectStyleSlide(type) {
+    get('style-slide').value = type
+    get('draft-style-title').textContent = `Slide appearance: ${presentation.slides.find(slide => slide.id === type).label}`
+    const data = presentation.normalize({ ...(drafts[type] || {}), type })
+    get('textSize').value = data.textSize
+    get('textSize').closest('[data-field]').hidden = ['welcome', 'devices', 'service'].includes(type)
+    get('communion-formatting').hidden = type !== 'communion'
+    for (const [key, value] of Object.entries(presentation.communionStyles)) {
+      if (typeof value === 'boolean') get(key).checked = data[key]
+      else get(key).value = data[key]
+    }
+    showTextFormatting(type)
+  }
+  get('style-slide').addEventListener('change', event => selectStyleSlide(event.target.value))
+  function preview() {
+    presentation.render(get('preview-slide'), gather())
+    const fits = presentation.fit(get('preview-slide'))
+    get('layout-warning').textContent = fits ? '' : 'Some text exceeds the slide’s safe area. Shorten it or split it across slides before sending.'
+    return fits
+  }
+  function configureDate() {
+    get('date').disabled = get('useToday').checked
+    get('date').required = !get('useToday').checked
+  }
+  function configureWebsite() {
+    const supported = presentation.websiteSlides.includes(currentType)
+    const embedded = supported && get('embedWebsite').checked
+    get('website-controls').hidden = !supported
+    get('websiteUrl').required = embedded
+    get('slide-fields').hidden = embedded
+    get('hymn-plan-editor').hidden = embedded || !['hymns', 'hymnal', 'communion'].includes(currentType)
+  }
+  function update() {
+    revision++
+    const data = gather()
+    drafts[currentType] = data
+    shared = Object.fromEntries(sharedKeys.map(key => [key, data[key]]))
+    configureDate()
+    configureWebsite()
+    save()
+    preview()
+    status(storageError || 'Draft changed — not sent to projector.', Boolean(storageError))
+  }
+  function selectSlide() {
+    revision++
+    get('editor-title').textContent = `Edit content: ${presentation.slides.find(slide => slide.id === currentType).label}`
+    const data = { ...(drafts[currentType] || presentation.defaults(currentType)), ...shared }
+    const slide = presentation.slides.find(item => item.id === currentType)
+    for (const [key, [, kind]] of Object.entries(definitions)) {
+      if (key === 'textSize') continue
+      const input = get(key)
+      if (kind === 'checkbox') input.checked = data[key]
+      else input.value = data[key]
+      input.closest('[data-field]').hidden = !sharedKeys.includes(key) && !slide.fields.includes(key) && key !== 'textSize'
+    }
+    get('serviceType').value = data.service
+    get('embedWebsite').checked = data.embedWebsite
+    get('websiteUrl').value = data.websiteUrl
+    configureDate()
+    const hasHymnPlan = ['hymns', 'hymnal', 'communion'].includes(currentType)
+    get('hymnNumbers').closest('[data-field]').hidden = true
+    get('hymn-plan-editor').hidden = !hasHymnPlan
+    window.hymnPlanController.setPlan(data.hymnNumbers, slide.label, data.selectedHymn)
+    configureWebsite()
+    drafts[currentType] = gather()
+    save()
+    selectStyleSlide(currentType)
+    preview()
+    status(storageError || 'Draft preview only — send when ready.', Boolean(storageError))
+  }
+  function fitsProjector(data) {
+    const frame = document.createElement('div')
+    frame.className = 'slide-frame'
+    frame.style.cssText = `position:fixed;left:-10000px;top:0;width:720px;aspect-ratio:${projectorShape};visibility:hidden`
+    frame.setAttribute('aria-hidden', 'true')
+    const canvas = document.createElement('div')
+    frame.appendChild(canvas)
+    document.body.appendChild(frame)
+    try {
+      presentation.render(canvas, data)
+      return presentation.fit(canvas)
+    } finally {
+      frame.remove()
+    }
+  }
+  async function broadcast(data, fromEditor = false) {
+    if (pending) return
+    const report = fromEditor ? status : outputStatus
+    if (data.embedWebsite && presentation.websiteSlides.includes(data.type)) {
+      try {
+        presentation.websiteURL(data.websiteUrl)
+      } catch (error) {
+        report(`Slide not sent: ${error.message}`, true)
+        return
+      }
+    }
+    if (data.type === 'welcome' && !data.useToday && !data.date) {
+      report('Slide not sent: select a fixed service date or enable today’s date.', true)
+      return
+    }
+    if (!fitsProjector(data)) {
+      report('Slide not sent: text exceeds the projector safe area. Shorten the draft first.', true)
+      return
+    }
+    if (!window.electronAPI?.sendVerse) {
+      report('Projector connection unavailable. Open this application in Electron to send slides.', true)
+      return
+    }
+    pending = true
+    const sentRevision = revision
+    get('send').disabled = true
+    get('clear').disabled = true
+    get('output-slides').querySelectorAll('button').forEach(button => { button.disabled = true })
+    try {
+      const result = await window.electronAPI.sendVerse(data)
+      if (!result?.ok) throw new Error(result?.error || 'Projector did not accept the slide.')
+      markLive(data)
+      const label = presentation.slides.find(slide => slide.id === data.type)?.label
+      report(data.type === 'blank'
+        ? 'Projector is blank. Your drafts are unchanged.'
+        : `Sent ${label} to projector.${revision !== sentRevision ? ' Current draft changes have not been sent.' : ''}`)
+    } catch (error) {
+      console.error('Unable to update projector', error)
+      report(`Unable to send: ${error.message}`, true)
+    } finally {
+      pending = false
+      get('send').disabled = false
+      get('clear').disabled = false
+      get('output-slides').querySelectorAll('button').forEach(button => { button.disabled = false })
+    }
+  }
+  get('send').addEventListener('click', () => {
+    for (const input of document.querySelectorAll('#slide-fields input, #slide-fields textarea, #shared-fields input, #website-controls input')) {
+      if (input.closest('#website-controls') && get('website-controls').hidden) continue
+      if (input.id === 'websiteUrl' && !get('embedWebsite').checked) continue
+      if (get('embedWebsite').checked && presentation.websiteSlides.includes(currentType) && input.closest('#slide-fields')) continue
+      if (input.closest('[data-field]')?.hidden) continue
+      if (!input.validity.valid) {
+        const details = input.closest('details')
+        if (details) details.open = true
+        input.reportValidity()
+        return
+      }
+    }
+    if (!preview()) {
+      status('Slide not sent: text exceeds the safe area. Shorten the text first.', true)
+      return
+    }
+    broadcast(gather(), true)
+  })
+  get('clear').addEventListener('click', () => broadcast({ type: 'blank' }))
+  get('slideType').addEventListener('change', event => {
+    if (!(event.target instanceof HTMLInputElement) || !event.target.checked) return
+    currentType = event.target.value
+    selectSlide()
+  })
+  get('serviceType').addEventListener('input', update)
+  get('embedWebsite').addEventListener('change', update)
+  get('websiteUrl').addEventListener('input', update)
+  serviceInput.addEventListener('input', showServiceSuggestions)
+  serviceInput.addEventListener('focus', showServiceSuggestions)
+  serviceInput.addEventListener('blur', closeServiceSuggestions)
+  function completeServiceType() {
+    const completed = window.ServiceTypes.complete(serviceInput.value)
+    if (completed !== serviceInput.value) {
+      serviceInput.value = completed
+      update()
+    }
+  }
+  serviceInput.addEventListener('change', completeServiceType)
+  serviceInput.addEventListener('keydown', event => {
+    if (event.isComposing) return
+    if (['ArrowDown', 'ArrowUp'].includes(event.key)) {
+      event.preventDefault()
+      if (options.hidden) showServiceSuggestions()
+      if (!options.children.length) return
+      activeOption = activeOption === -1
+        ? (event.key === 'ArrowDown' ? 0 : options.children.length - 1)
+        : (activeOption + (event.key === 'ArrowDown' ? 1 : -1) + options.children.length) % options.children.length
+      Array.from(options.children).forEach((option, index) => option.setAttribute('aria-selected', String(index === activeOption)))
+      const option = options.children[activeOption]
+      serviceInput.setAttribute('aria-activedescendant', option.id)
+      option.scrollIntoView({ block: 'nearest' })
+    } else if (event.key === 'Enter') {
+      event.preventDefault()
+      if (!options.hidden && activeOption !== -1) chooseServiceType(options.children[activeOption].textContent)
+      else {
+        completeServiceType()
+        closeServiceSuggestions()
+      }
+    } else if (event.key === 'Escape') {
+      event.preventDefault()
+      closeServiceSuggestions()
+    }
+  })
+  get('showReminder').addEventListener('change', update)
+  for (const [type, key] of Object.entries(hymnLimits)) {
+    const input = get(`max-${type}`)
+    input.value = settings[key]
+    input.addEventListener('change', () => {
+      const value = Number(input.value)
+      if (!input.reportValidity() || !Number.isSafeInteger(value) || value < 1) {
+        status('Maximum hymns must be a positive whole number. The previous setting is unchanged.', true)
+        input.value = settings[key]
+        return
+      }
+      settings[key] = value
+      update()
+    })
+  }
+  for (const [id, key] of [['autofill-books', 'autofill'], ['send-on-enter', 'enter']]) {
+    get(id).addEventListener('change', () => {
+      settings[key] = get(id).checked
+      save()
+    })
+  }
+  get('slide-fields').addEventListener('keydown', event => {
+    if (settings.enter && event.key === 'Enter' && event.target.tagName === 'INPUT' && !['englishBook', 'chineseBook'].includes(event.target.id)) {
+      event.preventDefault()
+      get('send').click()
+    }
+  })
+  function setPreviewShape() {
+    get('preview-slide').parentElement.style.aspectRatio = get('preview-shape').value === 'auto' ? projectorShape : get('preview-shape').value
+    preview()
+  }
+  get('preview-shape').addEventListener('change', setPreviewShape)
+  window.serviceController = { update }
+  selectSlide()
+  window.electronAPI?.onVerse?.(markLive)
+  if (window.electronAPI?.getProjectorSize) {
+    function updateProjectorShape(size) {
+      if (!size?.width || !size?.height) throw new Error('Projector dimensions unavailable')
+      projectorShape = `${size.width}/${size.height}`
+      setPreviewShape()
+    }
+    window.electronAPI.onProjectorSize?.(updateProjectorShape)
+    window.electronAPI.getProjectorSize().then(updateProjectorShape).catch(error => {
+      console.error('Unable to read projector dimensions', error)
+      status('Unable to read projector screen shape. Select its proportions manually.', true)
+    })
+  }
+  new ResizeObserver(preview).observe(get('preview-slide').parentElement)
+  setInterval(() => { if (currentType === 'welcome') preview() }, 1000)
+  document.fonts.ready.then(preview)
+  document.fonts.addEventListener('loadingdone', preview)
+}

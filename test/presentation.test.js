@@ -1,0 +1,540 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const vm = require('node:vm')
+const fs = require('node:fs')
+const path = require('node:path')
+const presentation = require('../src/presentation')
+
+test('all eleven reference slides have distinct editable fields and defaults', () => {
+  assert.equal(presentation.slides.length, 11)
+  assert.equal(new Set(presentation.slides.map(slide => slide.id)).size, 11)
+  for (const slide of presentation.slides) {
+    const defaults = presentation.defaults(slide.id)
+    assert.equal(defaults.type, slide.id)
+    for (const field of slide.fields) assert.ok(field in defaults, field)
+  }
+  assert.equal(presentation.defaults('communion').showReminder, false)
+  assert.equal(presentation.defaults('prayer').showReminder, false)
+  assert.equal(presentation.defaults('bible').showReminder, true)
+  assert.equal(presentation.defaults('prayer').bodyEn.split('\n').length, 6)
+  assert.equal(presentation.defaults('prayer').bodyZh.split('\n').length, 6)
+})
+
+test('identity fonts are bundled and loaded by both admin and projector pages', () => {
+  const root = path.join(__dirname, '../src')
+  const identityStyles = fs.readFileSync(path.join(root, 'styles/identity.css'), 'utf8')
+  for (const font of [
+    'source-sans-pro/SourceSansPro-Regular.otf',
+    'source-sans-pro/SourceSansPro-Semibold.otf',
+    'source-sans-pro/SourceSansPro-Bold.otf',
+    'playfair-display/PlayfairDisplay-Regular.otf',
+    'playfair-display/PlayfairDisplay-Bold.otf'
+  ]) {
+    assert.ok(fs.existsSync(path.join(root, 'fonts', font)), font)
+    assert.ok(identityStyles.includes(font), font)
+  }
+  for (const page of ['admin.html', 'projector.html']) {
+    assert.match(fs.readFileSync(path.join(root, page), 'utf8'), /styles\/identity\.css/)
+  }
+  assert.equal(presentation.defaults('communion').breadFont, 'Source Sans Pro')
+  assert.equal(presentation.normalize({ type: 'communion', breadFont: 'Arial' }).breadFont, 'Arial')
+})
+
+test('text style metadata and flat defaults cover visible fields without changing existing defaults', () => {
+  for (const slide of presentation.slides) {
+    const fields = presentation.textStyleFields[slide.id] || []
+    assert.equal(new Set(fields.map(field => field.key)).size, fields.length)
+    const defaults = presentation.defaults(slide.id)
+    for (const field of fields) {
+      assert.equal(defaults[`style${field.key}Size`], 100)
+      assert.equal(defaults[`style${field.key}Color`], field.color)
+    }
+  }
+  assert.equal(presentation.defaults('bible').styleTitleEnColor, '#000000')
+  assert.equal(presentation.defaults('bible').styleTitleZhColor, '#23356f')
+  for (const type of ['hymnal', 'requests', 'announcements', 'communion', 'prayer', 'times']) {
+    assert.equal(presentation.defaults(type).styleHeadingEnColor, '#000000')
+    assert.equal(presentation.defaults(type).styleHeadingZhColor, '#000000')
+  }
+  assert.equal(presentation.defaults('welcome').styleReminderZhColor, '#000000')
+  assert.equal(presentation.defaults('service').styleReminderZhColor, '#ffffff')
+  assert.equal(presentation.defaults('welcome').styleClockSize, 100)
+  assert.equal(presentation.defaults('welcome').styleDateColor, '#ffffff')
+  assert.equal('styleCommunionHymnsSize' in presentation.defaults('communion'), false)
+  assert.equal('styleBreadSize' in presentation.defaults('communion'), false)
+  assert.equal('styleCupSize' in presentation.defaults('communion'), false)
+  assert.equal(presentation.defaults('communion').styleBreadLabelSize, 100)
+})
+
+test('text style normalization clamps sizes and restores invalid colors to slide defaults', () => {
+  const data = presentation.normalize({
+    type: 'bible', styleTitleEnSize: 250, styleTitleZhSize: 20,
+    styleTitleEnColor: '#12abEF', styleTitleZhColor: 'red',
+    styleVerseSize: Infinity, styleChapterSize: '150'
+  })
+  assert.equal(data.styleTitleEnSize, 200)
+  assert.equal(data.styleTitleZhSize, 50)
+  assert.equal(data.styleTitleEnColor, '#12abEF')
+  assert.equal(data.styleTitleZhColor, '#23356f')
+  assert.equal(data.styleVerseSize, 100)
+  assert.equal(data.styleChapterSize, 100)
+  assert.deepEqual(presentation.normalize(data), data)
+  assert.equal(presentation.normalize({ type: 'welcome', styleReminderEnColor: '#bad' }).styleReminderEnColor, '#000000')
+})
+
+test('renderer styles bilingual text, fixed labels, Bible numbers and selected hymn colors', () => {
+  function makeHost() {
+    const nodes = []
+    const document = {
+      createElement(tag) {
+        const node = {
+          tag, ownerDocument: document, className: '', textContent: '', children: [], style: {
+            setProperty(key, value) { this[key] = value }
+          }, dataset: {},
+          appendChild(child) { this.children.push(child); this.lastChild = child },
+          removeChild(child) {
+            this.children.splice(this.children.indexOf(child), 1)
+            this.lastChild = this.children.at(-1)
+          },
+          setAttribute(key, value) { this[key] = value },
+          addEventListener() {}
+        }
+        nodes.push(node)
+        return node
+      },
+      createElementNS(namespace, tag) {
+        return this.createElement(tag)
+      }
+    }
+    const host = {
+      ownerDocument: document, children: [], style: { setProperty() {} },
+      replaceChildren() { this.children = [] },
+      appendChild(child) { this.children.push(child) }
+    }
+    return { host, nodes }
+  }
+
+  const bible = makeHost()
+  presentation.render(bible.host, {
+    type: 'bible', englishTitle: 'Title', chineseTitle: '題目',
+    englishBook: 'John', chineseBook: '約翰福音', chapter: '3', verse: '16',
+    service: 'Morning Service', showReminder: true,
+    styleTitleEnSize: 125, styleTitleEnColor: '#123456',
+    styleTitleZhColor: '#654321', styleServiceLabelSize: 140,
+    styleServiceLabelColor: '#aabbcc', styleBibleLabelEnColor: '#112233',
+    styleChapterSize: 150, styleChapterColor: '#234567',
+    styleVerseSize: 75, styleVerseColor: '#765432'
+  })
+  const find = (nodes, className) => nodes.find(node => node.className.split(' ').includes(className))
+  assert.equal(find(bible.nodes, 'english-line').style['--field-scale'], 1.25)
+  assert.equal(find(bible.nodes, 'english-line').style.color, '#123456')
+  assert.equal(find(bible.nodes, 'chinese-line').style.color, '#654321')
+  assert.equal(find(bible.nodes, 'slide-service-label').style['--field-scale'], 1.4)
+  assert.equal(find(bible.nodes, 'slide-service-label').style.color, '#aabbcc')
+  assert.equal(find(bible.nodes, 'fixed-label-en').style.color, '#112233')
+  assert.equal(find(bible.nodes, 'bible-chapter').style['--field-scale'], 1.5)
+  assert.equal(find(bible.nodes, 'bible-verse').style['--field-scale'], 0.75)
+  assert.equal(find(bible.nodes, 'reminder-zh').style.color, '#ffffff')
+  for (const [chapter, verse, expected] of [['3', '16', '3:16'], ['3', '', '3'], ['', '16', '16'], ['', '', '']]) {
+    const reference = makeHost()
+    presentation.render(reference.host, { type: 'bible', chapter, verse })
+    assert.equal(find(reference.nodes, 'bible-numbers').children.map(node => node.textContent).join(''), expected)
+  }
+
+  const hymns = makeHost()
+  presentation.render(hymns.host, {
+    type: 'hymns', hymnNumbers: '1,2', selectedHymn: '1',
+    styleHymnsLabelZhSize: 135, styleHymnNumbersSize: 120,
+    styleHymnNumbersColor: '#456789'
+  })
+  assert.equal(find(hymns.nodes, 'fixed-label-zh').style['--field-scale'], 1.35)
+  assert.equal(find(hymns.nodes, 'hymn-number').style['--field-scale'], 1.2)
+  assert.equal(find(hymns.nodes, 'hymn-number').style['--hymn-color'], '#456789')
+  assert.match(find(hymns.nodes, 'hymn-line').className, /hymn-current/)
+  assert.equal(hymns.nodes.find(node => node.className.includes('hymn-line') && !node.className.includes('hymn-current')).textContent, '2')
+
+  const welcome = makeHost()
+  presentation.render(welcome.host, {
+    type: 'welcome', styleClockSize: 125, styleClockColor: '#abcdef',
+    styleDateSize: 80, styleDateColor: '#fedcba'
+  }, new Date(2026, 11, 13, 15, 7, 9))
+  assert.equal(find(welcome.nodes, 'clock-time').style['--field-scale'], 1.25)
+  assert.equal(find(welcome.nodes, 'clock-time').style.color, '#abcdef')
+  assert.equal(find(welcome.nodes, 'clock-date').style['--field-scale'], 0.8)
+  assert.equal(find(welcome.nodes, 'clock-date').style.color, '#fedcba')
+})
+
+test('normalization preserves blank output, independent languages and legacy references', () => {
+  assert.equal(presentation.normalize({ type: 'blank' }).type, 'blank')
+  const data = presentation.normalize({ english: 'John', chinese: '約翰福音', chapter: '3', verse: '16–18' })
+  assert.equal(data.type, 'bible')
+  assert.equal(data.englishBook, 'John')
+  assert.equal(data.chineseBook, '約翰福音')
+  assert.equal(data.verse, '16–18')
+  assert.equal(presentation.normalize({ englishTitle: 'Hello', chineseTitle: '' }).chineseTitle, '')
+})
+
+test('normalization guards field types and clamps text size', () => {
+  assert.equal('notes' in presentation.normalize({ notes: 'Old saved additional text' }), false)
+  assert.equal(presentation.normalize({ textSize: 500 }).textSize, 120)
+  assert.equal(presentation.normalize({ textSize: 20 }).textSize, 70)
+  assert.equal(presentation.normalize({ showReminder: 'false' }).showReminder, true)
+  assert.equal(presentation.normalize({ bodyEn: { unsafe: true } }).bodyEn, '')
+  const reminders = presentation.normalize({ reminderEn: 'Custom English', reminderZh: 'Custom Chinese' })
+  assert.equal(reminders.reminderEn, presentation.defaults().reminderEn)
+  assert.equal(reminders.reminderZh, presentation.defaults().reminderZh)
+  assert.equal(presentation.normalize({ type: 'devices', showReminder: false }).reminderEn, presentation.defaults().reminderEn)
+})
+
+test('website embedding is limited to six slide types and retains normal content', () => {
+  for (const slide of presentation.slides) {
+    const data = presentation.normalize({ type: slide.id, embedWebsite: true, websiteUrl: 'https://example.org/embed', bread: 'Saved bread' })
+    assert.equal(data.embedWebsite, presentation.websiteSlides.includes(slide.id))
+    assert.equal(data.websiteUrl, 'https://example.org/embed')
+    assert.equal(data.bread, 'Saved bread')
+  }
+  assert.equal(presentation.normalize({ type: 'blank', embedWebsite: true }).embedWebsite, false)
+})
+
+test('website URL validation allows HTTPS embeds and rejects unsafe protocols and credentials', () => {
+  assert.equal(presentation.websiteURL(' https://example.org/embed '), 'https://example.org/embed')
+  for (const value of ['', 'invalid', 'javascript:alert(1)', 'file:///tmp/test', 'http://example.org', 'https://user:secret@example.org']) {
+    assert.throws(() => presentation.websiteURL(value))
+  }
+})
+
+test('published Google Slides links use the embeddable endpoint without changing options', () => {
+  const pub = 'https://docs.google.com/presentation/d/e/2PACX-example/pub?start=false&loop=false&delayms=3000#slide=id.test'
+  const embedded = 'https://docs.google.com/presentation/d/e/2PACX-example/embed?start=false&loop=false&delayms=3000#slide=id.test'
+  assert.equal(presentation.websiteURL(pub), embedded)
+  assert.equal(presentation.websiteURL(embedded), embedded)
+  assert.equal(presentation.websiteURL('https://docs.google.com/presentation/d/e/2PACX-example/pub/'), 'https://docs.google.com/presentation/d/e/2PACX-example/embed')
+  assert.equal(presentation.websiteURL('https://other.example/presentation/d/e/2PACX-example/pub'), 'https://other.example/presentation/d/e/2PACX-example/pub')
+  assert.equal(presentation.websiteURL('https://docs.google.com/document/d/e/id/pub'), 'https://docs.google.com/document/d/e/id/pub')
+})
+
+test('embedded websites render sandboxed full-slide iframes and preserve them on preview refresh', () => {
+  const nodes = []
+  const doc = { createElement() {
+    const node = { attributes: {}, dataset: {}, setAttribute(key, value) { this.attributes[key] = value },
+      addEventListener() {}, style: {}, appendChild() {} }
+    nodes.push(node)
+    return node
+  } }
+  const host = { ownerDocument: doc, style: { setProperty() {} }, replaceChildren() { nodes.length = 0 },
+    appendChild() {}, querySelector() { return nodes.find(node => node.className === 'slide-website') } }
+  const data = { type: 'announcements', embedWebsite: true, websiteUrl: 'https://example.org/embed' }
+  presentation.render(host, data)
+  assert.equal(nodes.length, 1)
+  const frame = nodes[0]
+  assert.equal(frame.src, 'https://example.org/embed')
+  assert.equal(frame.attributes.sandbox, 'allow-scripts allow-same-origin allow-forms allow-presentation')
+  assert.equal(frame.attributes.referrerpolicy, 'no-referrer')
+  presentation.render(host, data)
+  assert.equal(nodes[0], frame)
+  presentation.render(host, { ...data, websiteUrl: 'file:///bad' })
+  assert.match(nodes[0].textContent, /Unable to embed website/)
+})
+
+test('hymn windows follow selection and hold the final full group', () => {
+  for (const [type, limit] of [['hymns', 2], ['hymnal', 3], ['communion', 3]]) {
+    assert.equal(presentation.defaults(type).maxHymns, limit)
+    const numbers = ['1', '2', '3', '4', '5']
+    numbers.forEach((selectedHymn, index) => {
+      const visible = presentation.visibleHymns({ type, hymnNumbers: numbers.join(', '), selectedHymn })
+      const start = Math.min(index, numbers.length - limit)
+      assert.deepEqual(visible.map(entry => entry.number), numbers.slice(start, start + limit))
+      assert.deepEqual(visible.filter(entry => entry.selected).map(entry => entry.number), [selectedHymn])
+    })
+  }
+})
+
+test('hymn normalization supports line breaks, empty plans, stale selections and safe limits', () => {
+  assert.deepEqual(presentation.hymnNumbers('1, 2\n3\r\n4'), ['1', '2', '3', '4'])
+  assert.deepEqual(presentation.visibleHymns({ hymnNumbers: '' }), [])
+  assert.deepEqual(presentation.visibleHymns({ hymnNumbers: '184', selectedHymn: '99' }), [{ number: '184', selected: true }])
+  assert.equal(presentation.normalize({ maxHymns: NaN }).maxHymns, 3)
+  assert.equal(presentation.normalize({ maxHymns: Infinity }).maxHymns, 3)
+  assert.equal(presentation.normalize({ maxHymns: 0 }).maxHymns, 1)
+  assert.equal(presentation.normalize({ maxHymns: 2.5 }).maxHymns, 2)
+  assert.equal(presentation.visibleHymns({ hymnNumbers: '1,2,3', maxHymns: 1, selectedHymn: '2' })[0].number, '2')
+  assert.equal(presentation.visibleHymns({ hymnNumbers: '1,2', maxHymns: 20 }).length, 2)
+})
+
+test('an explicitly cleared hymn highlight survives normalization and uses the first group', () => {
+  for (const type of ['hymns', 'hymnal', 'communion']) {
+    const data = presentation.normalize({ type, hymnNumbers: '1,2,3,4,5', selectedHymn: '' })
+    assert.equal(data.selectedHymn, '')
+    assert.equal(presentation.normalize(data).selectedHymn, '')
+    assert.deepEqual(presentation.visibleHymns(data).map(entry => entry.number),
+      type === 'hymns' ? ['1', '2'] : ['1', '2', '3'])
+    assert.ok(presentation.visibleHymns(data).every(entry => !entry.selected))
+  }
+})
+
+test('Communion formatting is independent, type safe and preserved in normalized sends', () => {
+  const data = presentation.normalize({
+    type: 'communion', bread: 'Bread reading', cup: 'Cup reading',
+    breadFont: 'Georgia', breadSize: 150, breadColor: '#123456', breadBold: true,
+    cupItalic: true, cupUnderline: true, communionHymnsColor: '#334455'
+  })
+  assert.equal(data.breadFont, 'Georgia')
+  assert.equal(data.breadSize, 150)
+  assert.equal(data.breadColor, '#123456')
+  assert.equal(data.breadBold, true)
+  assert.equal(data.cupBold, false)
+  assert.equal(data.cupItalic, true)
+  assert.equal(data.cupUnderline, true)
+  assert.equal(data.communionHymnsColor, '#334455')
+  assert.deepEqual(presentation.normalize(data), data)
+  const invalid = presentation.normalize({ breadSize: Infinity, cupSize: 500, breadFont: 'invalid', cupColor: 'url(secret)', cupBold: 'true' })
+  assert.equal(invalid.breadSize, 100)
+  assert.equal(invalid.cupSize, 200)
+  assert.equal(invalid.breadFont, 'Source Sans Pro')
+  assert.equal(invalid.cupColor, '#000000')
+  assert.equal(invalid.cupBold, false)
+})
+
+test('Communion renderer applies independent font styles to text and hymn numbers', () => {
+  const nodes = []
+  const document = {
+    createElement(tag) {
+      const node = { tag, style: { setProperty(key, value) { this[key] = value } },
+        appendChild(child) { this.children.push(child) }, children: [] }
+      nodes.push(node)
+      return node
+    }
+  }
+  const host = { ownerDocument: document, style: { setProperty() {} }, replaceChildren() {}, appendChild() {} }
+  presentation.render(host, { type: 'communion', hymnNumbers: '1,2', selectedHymn: '1',
+    breadFont: 'Georgia', breadSize: 150, breadColor: '#123456', breadBold: true,
+    cupItalic: true, cupUnderline: true, communionHymnsColor: '#334455' })
+  const text = nodes.filter(node => node.className === 'communion-text')
+  assert.equal(text[0].style.fontFamily, 'Georgia')
+  assert.equal(text[0].style.fontSize, '1.5em')
+  assert.equal(text[0].style.color, '#123456')
+  assert.equal(text[0].style.fontWeight, '700')
+  assert.equal(text[1].style.fontStyle, 'italic')
+  assert.equal(text[1].style.textDecoration, 'underline')
+  assert.equal(nodes.find(node => node.className === 'communion-hymn-lines').style['--hymn-color'], '#334455')
+})
+
+test('welcome uses local current date or the selected fixed date and clock format', () => {
+  const now = new Date(2026, 11, 13, 15, 7, 9)
+  const defaults = presentation.defaults('welcome')
+  const current = presentation.clock(defaults, now)
+  assert.equal(current.date, 'Sunday, December 13, 2026')
+  assert.match(current.time, /03:07:09 pm/i)
+  assert.equal(presentation.clock({ ...defaults, clock24: true }, now).time, '15:07:09')
+  assert.equal(presentation.clock({ ...defaults, clock24: true }, new Date(2026, 11, 13, 15, 7, 10)).time, '15:07:10')
+  assert.equal(presentation.clock({ ...defaults, useToday: false, date: '2026-12-12' }, now).date, 'Saturday, December 12, 2026')
+  assert.equal(presentation.clock(defaults, new Date(2026, 11, 14, 0, 0)).date, 'Monday, December 14, 2026')
+})
+
+test('projector resizes the canvas to the entire frame at multiple aspect ratios', () => {
+  for (const [width, height] of [[1920, 1080], [1024, 768], [1280, 800], [2560, 1080]]) {
+    const host = {
+      parentElement: { clientWidth: width, clientHeight: height },
+      style: {},
+      querySelector: () => null,
+      querySelectorAll: () => []
+    }
+    assert.equal(presentation.fit(host), true)
+    assert.equal(parseFloat(host.style.height), 720 * height / width)
+    assert.equal(host.style.transform, `translate(-50%, -50%) scale(${width / 720})`)
+  }
+})
+
+test('fit reduces an oversized service title while preserving its style as the base', () => {
+  const originalGetComputedStyle = global.getComputedStyle
+  const title = {
+    classList: { contains: name => name === 'service-title' },
+    style: { fontSize: '' },
+    getBoundingClientRect() {
+      const size = parseFloat(this.style.fontSize || '38px')
+      return { left: 40, right: 680, top: 150, bottom: size > 35 ? 420 : 380 }
+    }
+  }
+  const host = {
+    parentElement: { clientWidth: 720, clientHeight: 405 },
+    style: {},
+    getBoundingClientRect: () => ({ left: 0, right: 720, top: 0, bottom: 405 }),
+    querySelector(selector) {
+      return selector === '.slide-title, .slide-heading, .service-title' ? title : null
+    },
+    querySelectorAll: () => []
+  }
+  global.getComputedStyle = node => ({ fontSize: node.style.fontSize || '38px' })
+  try {
+    assert.equal(presentation.fit(host), true)
+    assert.equal(title.style.fontSize, '35px')
+  } finally {
+    if (originalGetComputedStyle === undefined) delete global.getComputedStyle
+    else global.getComputedStyle = originalGetComputedStyle
+  }
+})
+
+test('fit retains clock auto-sizing for styled fields', () => {
+  const originalGetComputedStyle = global.getComputedStyle
+  const time = {
+    classList: { contains: () => false },
+    style: { fontSize: '' }, clientWidth: 100, clientHeight: 40, scrollHeight: 40,
+    get scrollWidth() { return parseFloat(this.style.fontSize || '86') > 80 ? 150 : 100 }
+  }
+  const host = {
+    parentElement: { clientWidth: 720, clientHeight: 405 }, style: {},
+    querySelector: selector => selector === '.clock-time' ? time : null,
+    querySelectorAll: selector => selector === '.renderer-text-field' ? [time] : []
+  }
+  global.getComputedStyle = node => ({ fontSize: node.style.fontSize || '86px' })
+  try {
+    assert.equal(presentation.fit(host), true)
+    assert.equal(time.style.fontSize, '80px')
+  } finally {
+    if (originalGetComputedStyle === undefined) delete global.getComputedStyle
+    else global.getComputedStyle = originalGetComputedStyle
+  }
+})
+
+test('fit can reduce content to accommodate ultrawide projector layouts', () => {
+  const originalGetComputedStyle = global.getComputedStyle
+  const content = {
+    style: { fontSize: '' }, clientWidth: 676, clientHeight: 97, scrollWidth: 676,
+    get scrollHeight() { return parseFloat(this.style.fontSize || '23') > 12 ? 106 : 97 }
+  }
+  const host = {
+    parentElement: { clientWidth: 720, clientHeight: 300 }, style: {},
+    querySelector: selector => selector === '.slide-content' ? content : null,
+    querySelectorAll: () => []
+  }
+  global.getComputedStyle = node => ({ fontSize: node.style.fontSize || '23px' })
+  try {
+    assert.equal(presentation.fit(host), true)
+    assert.equal(content.style.fontSize, '12px')
+  } finally {
+    if (originalGetComputedStyle === undefined) delete global.getComputedStyle
+    else global.getComputedStyle = originalGetComputedStyle
+  }
+})
+
+test('preload receives latest live slide without overwriting a newer update', async () => {
+  let api
+  let listener
+  let resolveCurrent
+  const invokes = []
+  const ipcRenderer = {
+    invoke: (channel, data) => {
+      invokes.push([channel, data])
+      return channel === 'verse:current' ? new Promise(resolve => { resolveCurrent = resolve }) : Promise.resolve({ ok: true })
+    },
+    on: (channel, callback) => { listener = callback }
+  }
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/preload.js'), 'utf8'), {
+    require: () => ({ contextBridge: { exposeInMainWorld: (name, value) => { api = value } }, ipcRenderer }),
+    console
+  })
+  const updates = []
+  api.onVerse(data => updates.push(data))
+  listener({}, { type: 'announcements' })
+  resolveCurrent({ type: 'blank' })
+  await Promise.resolve()
+  assert.deepEqual(updates, [{ type: 'announcements' }])
+  await api.sendVerse({ type: 'hymnal' })
+  assert.equal(invokes.at(-1)[0], 'verse:update')
+})
+
+test('main process restores monitor, saves changes, acknowledges sends and reports a closed projector', async () => {
+  const handlers = {}
+  const windows = []
+  let storedDisplayId = 2
+  const displays = [
+    { id: 1, label: 'Built-in', bounds: { x: 0, y: 0, width: 1024, height: 768 } },
+    { id: 2, label: 'Projector', bounds: { x: 1024, y: 0, width: 1920, height: 1080 } }
+  ]
+  class BrowserWindow {
+    constructor(options) {
+      this.options = options
+      this.bounds = { x: options.x || 0, y: options.y || 0, width: options.width, height: options.height }
+      this.closed = false
+      this.events = {}
+      this.sent = []
+      this.webContents = { send: (...args) => this.sent.push(args), on: () => {} }
+      windows.push(this)
+    }
+    loadFile() {}
+    once() {}
+    on(name, callback) { this.events[name] = callback }
+    isDestroyed() { return this.closed }
+    getContentSize() { return [1024, 768] }
+    getBounds() { return this.bounds }
+    setBounds(bounds) { this.bounds = bounds }
+    isFullScreen() { return false }
+    setFullScreen() {}
+  }
+  const electron = {
+    BrowserWindow,
+    app: { whenReady: () => ({ then: callback => callback() }), on: () => {}, getPath: () => '/test/device-settings' },
+    screen: {
+      getAllDisplays: () => displays, getPrimaryDisplay: () => displays[0],
+      getDisplayMatching: bounds => displays.find(display => display.bounds.x === bounds.x) || displays[0],
+      on: () => {}
+    },
+    ipcMain: { handle: (channel, callback) => { handlers[channel] = callback } }
+  }
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/main.js'), 'utf8'), {
+    require: name => name === 'electron' ? electron : name === './presentation' ? presentation
+      : name === './device-settings' ? {
+        readDeviceSettings: () => ({ projectorDisplayId: storedDisplayId }),
+        writeDeviceSettings: (directory, data) => { storedDisplayId = data.projectorDisplayId },
+        selectDisplay: require('../src/device-settings').selectDisplay
+      } : require(name),
+    __dirname: path.join(__dirname, '../src'), process, setTimeout, clearTimeout,
+    console: { log: () => {}, error: console.error }
+  })
+  assert.equal(handlers['verse:current']().type, 'welcome')
+  assert.equal(handlers['verse:update']({ sender: {} }, { type: 'hymnal' }).ok, false)
+  const [admin, projector] = windows
+  assert.equal(admin.options.minWidth, 1000)
+  assert.equal(admin.options.minHeight, 700)
+  assert.ok(admin.options.width >= admin.options.minWidth)
+  assert.ok(admin.options.height >= admin.options.minHeight)
+  assert.equal(projector.bounds.x, 1024)
+  assert.equal(handlers['projector:monitors']().savedDisplayId, 2)
+  const result = handlers['verse:update']({ sender: admin.webContents }, {
+    type: 'hymnal', hymnNumbers: '184', styleHymnNumbersSize: 140, styleHymnNumbersColor: '#334455'
+  })
+  assert.equal(result.ok, true)
+  assert.equal(projector.sent.at(-1)[1].hymnNumbers, '184')
+  assert.equal(projector.sent.at(-1)[1].styleHymnNumbersSize, 140)
+  assert.equal(projector.sent.at(-1)[1].styleHymnNumbersColor, '#334455')
+  assert.equal(handlers['verse:current']().type, 'hymnal')
+  const rejectedWebsite = handlers['verse:update']({ sender: admin.webContents },
+    { type: 'announcements', embedWebsite: true, websiteUrl: 'file:///bad' })
+  assert.equal(rejectedWebsite.ok, false)
+  assert.match(rejectedWebsite.error, /HTTPS/)
+  assert.equal(handlers['verse:current']().type, 'hymnal')
+  assert.equal(handlers['projector:size']().height, 768)
+  assert.equal((await handlers['projector:select-monitor']({ sender: {} }, 1)).ok, false)
+  assert.equal((await handlers['projector:select-monitor']({ sender: admin.webContents }, 99)).ok, false)
+  assert.equal((await handlers['projector:select-monitor']({ sender: admin.webContents }, 1)).ok, true)
+  assert.equal(storedDisplayId, 1)
+  assert.equal(projector.bounds.x, 0)
+  assert.equal(handlers['verse:current']().type, 'hymnal')
+  const transitions = []
+  projector.isFullScreen = () => true
+  projector.once = (name, callback) => { projector.events[name] = callback }
+  projector.setFullScreen = value => {
+    transitions.push(value)
+    if (!value) queueMicrotask(() => projector.events['leave-full-screen']())
+  }
+  assert.equal((await handlers['projector:select-monitor']({ sender: admin.webContents }, 2)).ok, true)
+  assert.deepEqual(transitions, [false, true])
+  assert.equal(projector.bounds.x, 1024)
+  assert.equal(storedDisplayId, 2)
+  projector.events.resize()
+  assert.equal(admin.sent.at(-2)[0], 'projector:size')
+  assert.equal(admin.sent.at(-1)[0], 'projector:monitors')
+  projector.closed = true
+  assert.equal(handlers['verse:update']({ sender: admin.webContents }, { type: 'blank' }).ok, false)
+  assert.equal(handlers['verse:current']().type, 'hymnal')
+})
