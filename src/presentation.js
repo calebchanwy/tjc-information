@@ -264,8 +264,8 @@
     }
     function bilingual(parent, en, zh, className = '', keys = ['TitleEn', 'TitleZh']) {
       const block = element('div', `bilingual ${className}`, undefined, parent)
-      textStyle(element('div', 'english-line', en, block), keys[0])
-      textStyle(element('div', 'chinese-line', zh, block), keys[1])
+      if (className !== 'slide-title' || en.trim()) textStyle(element('div', 'english-line', en, block), keys[0])
+      if (className !== 'slide-title' || zh.trim()) textStyle(element('div', 'chinese-line', zh, block), keys[1])
       return block
     }
     function fixedLabel(parent, className, english, chinese, keys) {
@@ -458,12 +458,19 @@
     }
     const title = host.querySelector('.slide-title, .slide-heading, .service-title')
     const rule = host.querySelector('.slide-rule')
+    const content = host.querySelector('.slide-content')
+    let titleLimit
     if (title) {
       title.style.fontSize = ''
       let size = parseFloat(getComputedStyle(title).fontSize)
+      if (rule) {
+        rule.hidden = false
+        rule.style.top = ''
+        titleLimit = rule.getBoundingClientRect().top
+      }
       const canvas = !rule && title.classList.contains('service-title') ? host.getBoundingClientRect() : null
       const titleOverflows = () => rule
-        ? title.getBoundingClientRect().bottom > rule.getBoundingClientRect().top - 3 * scale
+        ? title.getBoundingClientRect().bottom > titleLimit - 8 * scale
         : canvas && (() => {
           const bounds = title.getBoundingClientRect()
           return bounds.left < canvas.left || bounds.right > canvas.right
@@ -472,8 +479,15 @@
       while (titleOverflows() && size > 14) {
         title.style.fontSize = `${--size}px`
       }
+      if (rule && content) {
+        const hasTitle = Boolean(title.textContent.trim())
+        const titleBottom = (title.getBoundingClientRect().bottom - host.getBoundingClientRect().top) / scale
+        const ruleTop = titleBottom + (hasTitle ? 8 : 0)
+        rule.hidden = !hasTitle
+        rule.style.top = `${ruleTop}px`
+        content.style.top = `${ruleTop + 14}px`
+      }
     }
-    const content = host.querySelector('.slide-content')
     if (content) {
       content.style.fontSize = ''
       let size = parseFloat(getComputedStyle(content).fontSize)
@@ -500,7 +514,7 @@
       }
     }
     const titleFits = !title || (rule
-      ? title.getBoundingClientRect().bottom <= rule.getBoundingClientRect().top
+      ? title.getBoundingClientRect().bottom <= titleLimit
       : !title.classList.contains('service-title') || (() => {
         const titleBounds = title.getBoundingClientRect()
         const canvasBounds = host.getBoundingClientRect()

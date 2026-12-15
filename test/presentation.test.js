@@ -415,6 +415,20 @@ test('projector resizes the canvas to the entire frame at multiple aspect ratios
   }
 })
 
+test('bilingual slide headings omit blank title lines', () => {
+  for (const [englishTitle, chineseTitle, lines] of [
+    ['  ', '中文標題', ['中文標題']],
+    ['English title', '', ['English title']],
+    ['English title', '中文標題', ['English title', '中文標題']],
+    ['', '', []]
+  ]) {
+    const { host, nodes } = makeHost()
+    presentation.render(host, { type: 'bible', englishTitle, chineseTitle })
+    const title = nodes.find(node => node.className === 'bilingual slide-title')
+    assert.deepEqual(title.children.map(line => line.textContent), lines)
+  }
+})
+
 test('fit reduces an oversized service title while preserving its style as the base', () => {
   const originalGetComputedStyle = global.getComputedStyle
   const title = {
