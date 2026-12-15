@@ -303,14 +303,18 @@
       }
       for (const entry of visibleHymns(data)) {
         const line = element('div', `hymn-line${entry.selected || !data.selectedHymn ? ' hymn-current' : ''}`, entry.number, lines)
-        if (data.type === 'communion' && data.communionHymnsBold) line.style.fontWeight = '700'
+        if (data.type === 'communion' && data.communionHymnsBold) {
+          line.style.fontWeight = data.communionHymnsFont === 'Source Sans Pro' ? '600' : '700'
+        }
       }
     }
     function stylePart(node, part) {
       node.style.fontFamily = data[`${part}Font`]
       node.style.fontSize = `${data[`${part}Size`] / 100}em`
       node.style.color = data[`${part}Color`]
-      node.style.fontWeight = data[`${part}Bold`] ? '700' : '400'
+      node.style.fontWeight = data[`${part}Bold`]
+        ? data[`${part}Font`] === 'Source Sans Pro' ? '600' : '700'
+        : '400'
       node.style.fontStyle = data[`${part}Italic`] ? 'italic' : 'normal'
       node.style.textDecoration = data[`${part}Underline`] ? 'underline' : 'none'
     }

@@ -14,10 +14,10 @@
 .bilingual { white-space: pre-wrap; overflow-wrap: anywhere; }
 .renderer-text-field { font-size: calc(1em * var(--field-scale, 1)); }
 .slide-service-label.renderer-text-field { font-size: calc(14px * var(--field-scale, 1)); }
-.slide-title { position: absolute; top: 13px; left: 22px; width: 676px; text-align: center; font-size: 28px; font-weight: 700; line-height: 1.45; }
+.slide-title { position: absolute; top: 13px; left: 22px; width: 676px; text-align: center; font-size: 28px; font-weight: 600; line-height: 1.45; }
 .slide-title .english-line, .service-title .english-line { font-family: 'Playfair Display', 'Noto Serif CJK TC', Georgia, serif; }
 .slide-hymns .slide-title { top: 16px; font-size: 36px; line-height: 1.35; }
-.slide-heading { position: absolute; left: 22px; top: 16px; width: 676px; font-size: 21px; font-weight: 700; text-align: center; }
+.slide-heading { position: absolute; left: 22px; top: 16px; width: 676px; font-size: 21px; font-weight: 600; text-align: center; }
 .custom-slide-heading { overflow-wrap: anywhere; }
 .slide-rule { position: absolute; left: 22px; right: 22px; top: max(11.35%, 46px); height: 1px; background: var(--accent); }
 .slide-hymnal .slide-rule, .slide-prayer .slide-rule { top: max(13.3%, 54px); }
@@ -27,13 +27,13 @@
 .slide-hymnal .slide-content, .slide-prayer .slide-content { top: max(16.8%, 68px); }
 .slide-hymns .slide-content { top: max(34%, 138px); }
 .slide-bible .slide-content { top: max(35.3%, 143px); }
-.content-heading { font-size: calc(.9em * var(--field-scale, 1)); font-weight: 700; text-align: center; color: var(--accent); }
+.content-heading { font-size: calc(.9em * var(--field-scale, 1)); font-weight: 600; text-align: center; color: var(--accent); }
 .slide-hymns .content-heading { color: #000; }
 .hymn-number { margin-top: 10px; text-align: center; font-size: calc(1.9em * var(--field-scale, 1)); white-space: pre-wrap; }
 .hymn-line { font-size: .785714em; font-weight: 400; color: color-mix(in srgb, var(--hymn-color, #000) 55%, white); line-height: 1.7; }
-.hymn-current { font-size: 1em; font-weight: 700; color: var(--hymn-color, #000); }
+.hymn-current { font-size: 1em; font-weight: 600; color: var(--hymn-color, #000); }
 .hymn-plan-choice { flex: 1; min-width: 0; text-align: left; padding: 4px; border-radius: 4px; }
-.hymn-plan-choice[aria-pressed=true] { font-weight: 700; color: #2b3b76; background: #eef2ff; }
+.hymn-plan-choice[aria-pressed=true] { font-weight: 600; color: #2b3b76; background: #eef2ff; }
 .hymn-plan-choice:focus-visible { outline: 2px solid #2b3b76; outline-offset: 2px; }
 .hymn-plan-item { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px; }
 .hymn-plan-item, .hymn-plan-choice { cursor: grab; }
@@ -55,8 +55,8 @@
 .bible-reference { display: grid; grid-template-columns: 1fr 1fr; align-items: center; min-height: 65%; gap: 12px; }
 .bible-books { text-align: right; min-width: 0; }
 .bible-label { font-size: .9em; color: var(--accent); margin-bottom: 14px; }
-.bible-books .bilingual { font-size: 1.95em; font-weight: 700; line-height: 1.3; }
-.bible-numbers { font-size: 2.15em; font-weight: 700; text-align: center; overflow-wrap: anywhere; white-space: pre-wrap; }
+.bible-books .bilingual { font-size: 1.95em; font-weight: 600; line-height: 1.3; }
+.bible-numbers { font-size: 2.15em; font-weight: 600; text-align: center; overflow-wrap: anywhere; white-space: pre-wrap; }
 .text-columns { display: flex; gap: 26px; }
 .text-column { flex: 1; min-width: 0; white-space: pre-wrap; }
 .text-columns-stacked { flex-direction: column; gap: 0; }
@@ -67,12 +67,12 @@
 .text-zh { color: var(--accent); }
 .slide-prayer .slide-content { left: 17px; right: 17px; bottom: 52px; font-size: calc(20px * var(--text-scale)); gap: 20px; }
 .slide-prayer .text-zh { color: #000; font-size: calc(1.15em * var(--field-scale, 1)); }
-.prayer-emphasis { font-weight: 700; color: var(--accent); }
+.prayer-emphasis { font-weight: 600; color: var(--accent); }
 .text-en .prayer-emphasis { font-style: italic; }
 .slide-service .slide-logo { top: 28px; left: 32px; bottom: auto; }
 .slide-service .slide-service-label { top: 40px; right: 34px; bottom: auto; }
 .slide-service .slide-reminder { left: 50%; right: auto; transform: translateX(-50%); bottom: 21px; }
-.service-title { position: absolute; left: 40px; right: 40px; top: 48%; transform: translateY(-50%); text-align: center; font-size: 38px; font-weight: 700; line-height: 1.35; }
+.service-title { position: absolute; left: 40px; right: 40px; top: 48%; transform: translateY(-50%); text-align: center; font-size: 38px; font-weight: 600; line-height: 1.35; }
 .slide-communion .slide-content { display: grid; grid-template-columns: 1fr 1fr; bottom: 20px; font-size: calc(23px * var(--text-scale)); }
 .communion-hymns { border-right: 1px solid var(--accent); padding-right: 12px; }
 .communion-hymns .hymn-number { font-size: 1.45em; margin-top: 20px; }
@@ -88,7 +88,7 @@
 .silence-icons svg { width: 44px; height: 42px; }
 .welcome-reminder .silence-icons { margin-bottom: 10px; }
 .welcome-clock { position: absolute; top: 0; left: 245px; right: 0; bottom: 0; background: linear-gradient(125deg, #23356f, #007da4); color: white; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 18px; }
-.clock-time { width: 100%; text-align: center; font-size: calc(86px * var(--field-scale, 1)); font-weight: 700; white-space: nowrap; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.clock-time { width: 100%; text-align: center; font-size: calc(86px * var(--field-scale, 1)); font-weight: 600; white-space: nowrap; line-height: 1.3; font-variant-numeric: tabular-nums; }
 .clock-date { width: 100%; text-align: center; font-size: calc(29px * var(--field-scale, 1)); margin-top: 4px; }
 .slide-devices .slide-logo { top: 28px; left: 32px; bottom: auto; }
 .device-banner { position: absolute; top: 19.5%; left: 0; width: 720px; padding: 14px 22px; background: linear-gradient(100deg, #23356f, #007da4); color: white; text-align: center; font-size: 30px; font-weight: 600; }
@@ -133,7 +133,7 @@
 .slide-picker-card:has(input:checked) { border-color: #2b3b76; color: #2b3b76; background: #eef2ff; }
 .slide-picker-card:has(input:focus-visible) { outline: 3px solid #2b3b76; outline-offset: 3px; }
 .slide-picker-card { position: relative; }
-.slide-delete { position: absolute; top: -8px; left: -8px; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 2px solid #fff; border-radius: 999px; background: #dc2626; color: #fff; font-size: 14px; font-weight: 700; line-height: 1; cursor: pointer; box-shadow: 0 1px 2px rgb(0 0 0 / .25); }
+.slide-delete { position: absolute; top: -8px; left: -8px; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 2px solid #fff; border-radius: 999px; background: #dc2626; color: #fff; font-size: 14px; font-weight: 600; line-height: 1; cursor: pointer; box-shadow: 0 1px 2px rgb(0 0 0 / .25); }
 .slide-delete:hover { background: #b91c1c; }
 .slide-delete:focus-visible { outline: 3px solid #b91c1c; outline-offset: 2px; }
 .slide-add { min-height: 48px; border: 2px dashed #94a3b8; border-radius: 8px; background: transparent; color: #475569; font-size: 24px; font-weight: 400; line-height: 1; cursor: pointer; }
@@ -143,8 +143,8 @@
 .output-slide-card[aria-pressed=true] { border-color: #166534; color: #166534; background: #f0fdf4; }
 .output-slide-card:focus-visible { outline: 3px solid #2b3b76; outline-offset: 3px; }
 .output-slide-card:disabled { cursor: wait; opacity: .65; }
-.output-slide-card .output-slide-state { grid-column: 1 / -1; grid-row: 2; font-size: 10px; font-weight: 700; letter-spacing: .04em; }
-.live-summary { margin-top: 12px; font-size: 16px; font-weight: 700; color: #166534; }
+.output-slide-card .output-slide-state { grid-column: 1 / -1; grid-row: 2; font-size: 10px; font-weight: 600; letter-spacing: .04em; }
+.live-summary { margin-top: 12px; font-size: 16px; font-weight: 600; color: #166534; }
 .projector-controls .control-actions button { width: 100%; }
 .editor-content { display: grid; gap: 16px; }
 .draft-preview { display: grid; align-content: start; gap: 16px; min-width: 0; margin-bottom: 4px; }
@@ -204,7 +204,7 @@
 .admin-page .nav-tab[aria-pressed=true] { border-color: rgb(255 255 255 / .25); background: rgb(255 255 255 / .16); color: white; }
 .admin-page .nav-tab:focus-visible, .admin-page #sidebar-toggle:focus-visible { outline: 2px solid white; outline-offset: 3px; }
 .admin-page main header { border-bottom: 1px solid #d5e0e7; padding-bottom: 18px; }
-.admin-page main header p { color: #466172; font-weight: 700; }
+.admin-page main header p { color: #466172; font-weight: 600; }
 .admin-page #admin-panel-title { color: var(--identity-navy); font-family: 'Playfair Display', 'Noto Serif CJK TC', Georgia, serif; }
 .admin-page .control-card, .admin-page [data-tab-panel="Settings"] > div, .admin-page [data-tab-panel="Personalisation"] > div { border-color: #d7e2e8; border-radius: 10px; box-shadow: 0 2px 10px rgb(35 53 111 / .04); }
 .admin-page .control-card h2, .admin-page [data-tab-panel="Settings"] h2, .admin-page [data-tab-panel="Personalisation"] h2 { color: var(--identity-navy); }

@@ -26,13 +26,14 @@ test('identity fonts are bundled and loaded by both admin and projector pages', 
   for (const font of [
     'source-sans-pro/SourceSansPro-Regular.otf',
     'source-sans-pro/SourceSansPro-Semibold.otf',
-    'source-sans-pro/SourceSansPro-Bold.otf',
     'playfair-display/PlayfairDisplay-Regular.otf',
     'playfair-display/PlayfairDisplay-Bold.otf'
   ]) {
     assert.ok(fs.existsSync(path.join(root, 'fonts', font)), font)
     assert.ok(identityStyles.includes(font), font)
   }
+  assert.match(identityStyles, /SourceSansPro-Semibold\.otf[\s\S]*?font-weight: 600 900;/)
+  assert.doesNotMatch(identityStyles, /SourceSansPro-Bold\.otf/)
   for (const page of ['admin.html', 'projector.html']) {
     assert.match(fs.readFileSync(path.join(root, page), 'utf8'), /styles\/identity\.css/)
   }
@@ -356,6 +357,9 @@ test('Communion renderer applies independent font styles to text and hymn number
   assert.equal(text[1].style.fontStyle, 'italic')
   assert.equal(text[1].style.textDecoration, 'underline')
   assert.equal(nodes.find(node => node.className === 'communion-hymn-lines').style['--hymn-color'], '#334455')
+  presentation.render(host, { type: 'communion', breadBold: true, communionHymnsBold: true })
+  assert.equal(nodes.filter(node => node.className === 'communion-text').at(-2).style.fontWeight, '600')
+  assert.equal(nodes.filter(node => node.className === 'communion-hymn-lines').at(-1).style.fontWeight, '600')
 })
 
 test('welcome uses local current date or the selected fixed date and clock format', () => {
