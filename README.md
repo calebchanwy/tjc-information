@@ -1,7 +1,9 @@
 # True Jesus Church Information
 
-[![Build, test and release](https://github.com/calebchanwy/tjc-information/actions/workflows/build-release.yml/badge.svg)](https://github.com/calebchanwy/tjc-information/actions/workflows/build-release.yml)
-[![Lint](https://github.com/calebchanwy/tjc-information/actions/workflows/build-release.yml/badge.svg?job=lint)](https://github.com/calebchanwy/tjc-information/actions/workflows/build-release.yml)
+[![Build](https://github.com/calebchanwy/tjc-information/actions/workflows/build.yml/badge.svg)](https://github.com/calebchanwy/tjc-information/actions/workflows/build.yml)
+[![Test](https://github.com/calebchanwy/tjc-information/actions/workflows/test.yml/badge.svg)](https://github.com/calebchanwy/tjc-information/actions/workflows/test.yml)
+[![Lint](https://github.com/calebchanwy/tjc-information/actions/workflows/lint.yml/badge.svg)](https://github.com/calebchanwy/tjc-information/actions/workflows/lint.yml)
+[![Release](https://img.shields.io/github/v/release/calebchanwy/tjc-information?label=release)](https://github.com/calebchanwy/tjc-information/releases/latest)
 
 ## Download and install
 
@@ -116,10 +118,10 @@ npm test
 ```
 
 The Node.js test suite covers slide rendering and normalisation, projector
-communication, display preferences and service-type presets. The
-[build workflow](.github/workflows/build-release.yml) runs lint and tests on
-pushes, pull requests and manual runs, then packages each supported platform.
-Workflow artifacts are retained for 14 days.
+communication, display preferences and service-type presets. Separate
+[lint](.github/workflows/lint.yml), [test](.github/workflows/test.yml), and
+[build](.github/workflows/build.yml) workflows run on pushes, pull requests
+and manual runs. Build artifacts are retained for 14 days.
 
 ## Release
 
@@ -133,8 +135,9 @@ git push origin v1.1.0-rc.1
 ```
 
 Use `vX.Y.Z-rc.N` for a release candidate or `vX.Y.Z` for a stable release.
-The tag must match `package.json`. Once every build succeeds, GitHub Actions
-publishes the installers and checksums; release candidates are marked
-**Pre-release**. Rerunning the workflow replaces existing release assets.
+The tag must match `package.json`. The [release workflow](.github/workflows/release.yml)
+reruns lint, tests and platform builds for the tag, then publishes installers
+and checksums if they all pass. Release candidates are marked **Pre-release**.
+Rerunning the workflow replaces existing release assets.
 
 Licensed under [MIT](LICENSE).
