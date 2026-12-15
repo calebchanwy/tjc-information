@@ -475,9 +475,15 @@ window.initServiceControls = function () {
       label.style.position = 'relative'
       const suggestions = document.createElement('div')
       suggestions.id = `${key === 'englishBook' ? 'english' : 'chinese'}-book-suggestions`
-      suggestions.className = 'absolute left-0 right-0 top-full z-20 mt-2 hidden max-h-56 overflow-y-auto rounded-md border border-slate-200 bg-white shadow-lg'
+      suggestions.className = 'book-suggestions absolute left-0 right-0 top-full z-20 mt-2 hidden max-h-56 overflow-y-auto rounded-md border border-slate-200 bg-white shadow-lg'
+      suggestions.setAttribute('role', 'listbox')
+      suggestions.setAttribute('aria-label', `${caption} suggestions`)
       label.appendChild(suggestions)
       input.autocomplete = 'off'
+      input.setAttribute('role', 'combobox')
+      input.setAttribute('aria-autocomplete', 'list')
+      input.setAttribute('aria-controls', suggestions.id)
+      input.setAttribute('aria-expanded', 'false')
     }
     if (sharedKeys.includes(key)) get('service-type-row').before(label)
     else get(key === 'textSize' ? 'draft-formatting' : 'slide-fields').appendChild(label)
@@ -1169,7 +1175,6 @@ window.initServiceControls = function () {
       }
       if (event.key === 'Tab') {
         event.preventDefault()
-        for (const id of ['english-book-suggestions', 'chinese-book-suggestions']) get(id).classList.add('hidden')
         const fields = [bibleBookInput, get('chapter'), verseInput]
         const index = fields.indexOf(event.target)
         fields[(index + (event.shiftKey ? 2 : 1)) % fields.length].focus()
@@ -1177,7 +1182,6 @@ window.initServiceControls = function () {
       }
       if (event.key === 'Escape') {
         event.preventDefault()
-        for (const id of ['english-book-suggestions', 'chinese-book-suggestions']) get(id).classList.add('hidden')
         get('slideType').querySelector('input:checked').focus()
         return
       }

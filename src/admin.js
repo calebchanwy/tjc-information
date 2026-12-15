@@ -105,6 +105,7 @@ function bindServiceInputHandlers() {
     if (!el) return
     const isEnglish = id === 'englishBook'
     const listId = `${isEnglish ? 'english' : 'chinese'}-book-suggestions`
+    const list = $(listId)
 
     el.oninput = () => {
       renderBookSuggestions(id, listId, isEnglish)
@@ -124,14 +125,29 @@ function bindServiceInputHandlers() {
     }
 
     el.addEventListener('focus', () => renderBookSuggestions(id, listId, isEnglish))
+    el.addEventListener('blur', () => closeBookSuggestions(el, list))
     el.addEventListener('keydown', event => {
       if (event.isComposing || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return
-      if (event.key !== 'Enter') return
-      const first = document.querySelector(`#${listId}:not(.hidden) button`)
-      if (!first) return
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        if (list.classList.contains('hidden')) renderBookSuggestions(id, listId, isEnglish)
+        if (!list.firstElementChild) return
+        event.preventDefault()
+        const active = list.querySelector('[aria-selected="true"]')
+        const next = event.key === 'ArrowDown'
+          ? active?.nextElementSibling || list.firstElementChild
+          : active?.previousElementSibling || list.lastElementChild
+        active?.setAttribute('aria-selected', 'false')
+        next.setAttribute('aria-selected', 'true')
+        el.setAttribute('aria-activedescendant', next.id)
+        next.scrollIntoView({ block: 'nearest' })
+        return
+      }
+      if (event.key !== 'Enter' || list.classList.contains('hidden')) return
+      const option = list.querySelector('[aria-selected="true"]') || list.firstElementChild
+      if (!option) return
       event.preventDefault()
       if (event.repeat) return
-      first.click()
+      option.click()
     })
   })
 
@@ -142,17 +158,8 @@ function bindServiceInputHandlers() {
 
       const inputId = button.dataset.bookTrigger
       const listId = inputId === 'englishBook' ? 'english-book-suggestions' : 'chinese-book-suggestions'
-      const input = document.getElementById(inputId)
-      const list = document.getElementById(listId)
-
-      if (input) {
-        input.focus()
-      }
-
-      if (list) {
-        renderBookSuggestions(inputId, listId, inputId === 'englishBook')
-        list.classList.remove('hidden')
-      }
+      $(inputId)?.focus()
+      renderBookSuggestions(inputId, listId, inputId === 'englishBook')
     })
   })
 }
@@ -247,6 +254,13 @@ function setBookPair(englishValue, chineseValue) {
 
 }
 
+function closeBookSuggestions(input, list) {
+  list.classList.add('hidden')
+  list.querySelector('[aria-selected="true"]')?.setAttribute('aria-selected', 'false')
+  input.setAttribute('aria-expanded', 'false')
+  input.removeAttribute('aria-activedescendant')
+}
+
 function renderBookSuggestions(inputId, listId, isEnglish) {
   const input = document.getElementById(inputId)
   const list = document.getElementById(listId)
@@ -254,7 +268,8 @@ function renderBookSuggestions(inputId, listId, isEnglish) {
 
   const bookData = getBookMaps()
   const typed = input.value.trim()
-  list.innerHTML = ''
+  closeBookSuggestions(input, list)
+  list.replaceChildren()
 
   const options = isEnglish ? bookData.englishBookOptions : bookData.chineseBookOptions
   const normalized = normalizeBookSuggestion(typed)
@@ -262,14 +277,15 @@ function renderBookSuggestions(inputId, listId, isEnglish) {
     ? options.filter((option) => normalizeBookSuggestion(option).includes(normalized)).slice(0, 30)
     : options.slice(0, 20)
 
-  if (!matches.length) {
-    list.classList.add('hidden')
-    return
-  }
+  if (!matches.length) return
 
-  matches.forEach((option) => {
+  matches.forEach((option, index) => {
     const suggestion = document.createElement('button')
     suggestion.type = 'button'
+    suggestion.id = `${listId}-${index}`
+    suggestion.tabIndex = -1
+    suggestion.setAttribute('role', 'option')
+    suggestion.setAttribute('aria-selected', 'false')
     suggestion.className = 'block w-full border-b border-slate-100 px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-100 focus:bg-slate-100 focus:outline-none'
     suggestion.textContent = option
 
@@ -290,13 +306,14 @@ function renderBookSuggestions(inputId, listId, isEnglish) {
       }
 
       input.value = isEnglish ? (getTranslatedEnglishBook(option) || option) : option
-      list.classList.add('hidden')
+      closeBookSuggestions(input, list)
     })
 
     list.appendChild(suggestion)
   })
 
   list.classList.remove('hidden')
+  input.setAttribute('aria-expanded', 'true')
 }
 
 function autofillBookCounterpart(inputId, isEnglish) {
@@ -332,10 +349,10 @@ document.addEventListener('click', (event) => {
   const chineseSuggestions = document.getElementById('chinese-book-suggestions')
 
   if (englishInput && englishSuggestions && !englishInput.contains(event.target) && !englishSuggestions.contains(event.target)) {
-    englishSuggestions.classList.add('hidden')
+    closeBookSuggestions(englishInput, englishSuggestions)
   }
 
   if (chineseInput && chineseSuggestions && !chineseInput.contains(event.target) && !chineseSuggestions.contains(event.target)) {
-    chineseSuggestions.classList.add('hidden')
+    closeBookSuggestions(chineseInput, chineseSuggestions)
   }
 })

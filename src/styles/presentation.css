@@ -221,7 +221,7 @@
 .workspace-details .control-fields { margin-top: 12px; }
 .hymn-plan { margin-top: 16px; padding-top: 14px; border-top: 1px solid #e2e8f0; }
 .hymn-plan h3 { font-size: 14px; font-weight: 600; }
-#hymn-suggestions [aria-selected=true] { background: #edf3f7; color: #23356f; }
+:is(#hymn-suggestions, .book-suggestions) [aria-selected=true] { background: #edf3f7; color: #23356f; }
 .hymn-plan[hidden] { display: none; }
 .editor-update { position: sticky; bottom: 0; background: #fff; padding: 12px 0 4px; margin-top: 12px; border-top: 1px solid #e2e8f0; z-index: 10; }
 .editor-update .control-actions { margin-top: 0; align-items: center; justify-content: space-between; }
