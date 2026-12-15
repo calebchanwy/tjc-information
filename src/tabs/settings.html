@@ -2,7 +2,15 @@
   <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
     <h2 class="text-xl font-semibold text-slate-900">Settings</h2>
     <p class="mt-2 text-sm text-slate-600">Adjust the default behaviour for your admin tools.</p>
-    <p class="control-help">App version: <span id="app-version" aria-live="polite">Loading…</span></p>
+    <section class="mt-6 rounded-xl border border-slate-200 p-4" aria-labelledby="app-updates-title">
+      <h3 id="app-updates-title" class="text-lg font-semibold">App updates</h3>
+      <p class="control-help">App version: <span id="app-version" aria-live="polite">Loading…</span></p>
+      <div class="control-actions">
+        <button id="check-app-update" type="button" class="primary" disabled>Check for updates</button>
+        <button id="download-app-update" type="button" class="primary" hidden>Download from GitHub</button>
+      </div>
+      <p id="app-update-status" class="control-status" role="status"></p>
+    </section>
     <section class="mt-6 rounded-xl border border-slate-200 p-4" aria-labelledby="welcome-date-time-title">
       <h3 id="welcome-date-time-title" class="text-lg font-semibold">Welcome slide date and time</h3>
       <div class="control-fields">

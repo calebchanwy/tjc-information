@@ -739,6 +739,9 @@ test('preload receives latest live slide without overwriting a newer update', as
   assert.deepEqual(invokes.at(-1), ['verse:update', { type: 'hymnal' }, options])
   await api.getAppVersion()
   assert.deepEqual(invokes.at(-1), ['app:version'])
+  await api.checkForAppUpdate()
+  await api.downloadAppUpdate()
+  assert.deepEqual(invokes.slice(-2), [['app:check-for-update'], ['app:download-update']])
 })
 
 test('main process restores monitor, saves changes, acknowledges sends and reports a closed projector', async () => {
@@ -746,6 +749,9 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
   const windows = []
   let storedDisplayId = 2
   let storedAspectRatio = '16/10'
+  const openedUpdates = []
+  const updatePrompts = []
+  const downloadUrl = 'https://github.com/calebchanwy/tjc-information/releases/download/v1.2.3/TJC-Information-1.2.3-mac-arm64.dmg'
   const displays = [
     { id: 1, label: 'Built-in', bounds: { x: 0, y: 0, width: 1024, height: 768 } },
     { id: 2, label: 'Projector', bounds: { x: 1024, y: 0, width: 1920, height: 1080 } }
@@ -757,7 +763,11 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
       this.closed = false
       this.events = {}
       this.sent = []
-      this.webContents = { send: (...args) => this.sent.push(args), on: () => {}, mainFrame: { frames: [] } }
+      this.loadHandlers = []
+      this.webContents = {
+        send: (...args) => this.sent.push(args), on: () => {}, mainFrame: { frames: [] },
+        once: (name, callback) => { if (name === 'did-finish-load') this.loadHandlers.push(callback) }
+      }
       windows.push(this)
     }
     loadFile() {}
@@ -774,9 +784,11 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
     BrowserWindow,
     app: {
       whenReady: () => ({ then: callback => callback() }), on: () => {},
-      getVersion: () => '1.2.3-rc.1',
+      getVersion: () => '1.2.3-rc.1', isPackaged: true, runningUnderARM64Translation: true,
       getPath: () => '/test/device-settings', dock: { setIcon: () => {} }
     },
+    shell: { openExternal: async url => { openedUpdates.push(url) } },
+    dialog: { showMessageBox: async (window, options) => { updatePrompts.push([window, options]); return { response: 0 } } },
     screen: {
       getAllDisplays: () => displays, getPrimaryDisplay: () => displays[0],
       getDisplayMatching: bounds => displays.find(display => display.bounds.x === bounds.x) || displays[0],
@@ -793,14 +805,38 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
           storedAspectRatio = data.projectorAspectRatio
         },
         selectDisplay: require('../src/device-settings').selectDisplay
+      } : name === './app-updates' ? {
+        checkForUpdate: async (version, device) => {
+          assert.equal(version, '1.2.3-rc.1')
+          assert.equal(device.arch, 'arm64')
+          return { version: '1.2.3', downloadUrl }
+        }
       } : require(name),
-    __dirname: path.join(__dirname, '../src'), process: { platform: 'darwin' }, setTimeout, clearTimeout, URL,
+    __dirname: path.join(__dirname, '../src'), process: { platform: 'darwin', arch: 'x64' }, setTimeout, clearTimeout, URL,
     console: { log: () => {}, error: console.error }
   })
   assert.equal(handlers['app:version'](), '1.2.3-rc.1')
   assert.equal(handlers['verse:current']().type, 'welcome')
   assert.equal(handlers['verse:update']({ sender: {} }, { type: 'hymnal' }).ok, false)
   const [admin, projector] = windows
+  const updateEvent = { sender: admin.webContents, senderFrame: admin.webContents.mainFrame }
+  const checkUpdate = handlers['app:check-for-update']
+  const downloadUpdate = handlers['app:download-update']
+  await assert.rejects(checkUpdate({ ...updateEvent, senderFrame: {} }), /Only the admin window/)
+  assert.equal((await downloadUpdate(updateEvent)).ok, false)
+  assert.equal((await checkUpdate(updateEvent)).version, '1.2.3')
+  assert.deepEqual(openedUpdates, [])
+  await assert.rejects(downloadUpdate({ sender: projector.webContents }), /Only the admin window/)
+  assert.equal((await downloadUpdate(updateEvent, 'https://untrusted.example/file')).ok, true)
+  assert.deepEqual(openedUpdates, [downloadUrl])
+  assert.equal(admin.loadHandlers.length, 1)
+  assert.equal(projector.loadHandlers.length, 0)
+  admin.loadHandlers[0]()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(updatePrompts.length, 1)
+  assert.equal(updatePrompts[0][0], admin)
+  assert.match(updatePrompts[0][1].message, /1\.2\.3 is available/)
+  assert.deepEqual(openedUpdates, [downloadUrl, downloadUrl])
   assert.equal(admin.options.minWidth, 1000)
   assert.equal(admin.options.minHeight, 700)
   assert.ok(admin.options.width >= admin.options.minWidth)

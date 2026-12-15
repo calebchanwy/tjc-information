@@ -23,9 +23,19 @@ your organisation allows it. On macOS, the approval option is in **System
 Settings → Privacy & Security** after you first try to open the app.
 
 After launch, go to **Settings → Projector monitor** to select your display.
-To update, download the latest installer from the same release page. Check
-your installed version in **Settings**. Release assets include `SHA256SUMS.txt`
-for verifying downloads.
+
+## Updating
+
+The desktop app checks GitHub Releases on launch and offers to open the
+installer when a newer stable version is available. You can also check from
+**Settings → App updates → Check for updates**. **Download from GitHub** opens
+the installer for your device in your browser. When ready, close the app and run
+the installer, replace the app in **Applications** on macOS, or replace your
+old AppImage on Linux. Nothing installs or restarts automatically.
+
+If your version does not have an update checker, download the latest installer
+from the [release page](https://github.com/calebchanwy/tjc-information/releases/latest).
+Release assets include `SHA256SUMS.txt` for verifying downloads.
 
 ## Features
 

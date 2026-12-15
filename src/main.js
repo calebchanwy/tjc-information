@@ -1,7 +1,8 @@
-const { app, BrowserWindow, screen, ipcMain } = require('electron')
+const { app, BrowserWindow, screen, ipcMain, shell, dialog } = require('electron')
 const path = require('path')
 const presentation = require('./presentation')
 const deviceSettings = require('./device-settings')
+const { checkForUpdate } = require('./app-updates')
 
 const iconFile = { darwin: 'tjcbird-mac.png', win32: 'tjcbird.ico' }
 const iconPath = path.join(__dirname, '..', 'assets', iconFile[process.platform] || 'tjcbird.png')
@@ -13,6 +14,9 @@ let projectorDisplayId = null
 let projectorAspectRatio = 'auto'
 let deviceSettingsError = ''
 let movingProjector = false
+let availableUpdate = null
+let checkingForUpdate = false
+let checkedUpdateOnLaunch = false
 
 function monitorState() {
   const displays = screen.getAllDisplays()
@@ -87,6 +91,11 @@ function createWindows() {
     icon: iconPath
   })
   adminWindow.loadFile(path.join(__dirname, 'admin.html'))
+  adminWindow.webContents.once('did-finish-load', () => {
+    if (checkedUpdateOnLaunch) return
+    checkedUpdateOnLaunch = true
+    promptForUpdateOnLaunch()
+  })
 
   const targetDisplay = deviceSettings.selectDisplay(displays, projectorDisplayId)
   const bounds = targetDisplay.bounds
@@ -161,6 +170,67 @@ app.whenReady().then(() => {
 })
 
 ipcMain.handle('app:version', () => app.getVersion())
+
+function isAdminFrame(event) {
+  return adminWindow && event.sender === adminWindow.webContents && event.senderFrame === adminWindow.webContents.mainFrame
+}
+
+async function runUpdateCheck() {
+  if (!app.isPackaged) return { ok: false, error: 'Update checks are available in the packaged desktop app.' }
+  if (checkingForUpdate) return { ok: false, error: 'An update check is already in progress.' }
+  checkingForUpdate = true
+  availableUpdate = null
+  try {
+    availableUpdate = await checkForUpdate(app.getVersion(), {
+      platform: process.platform,
+      arch: process.platform === 'darwin' && app.runningUnderARM64Translation ? 'arm64' : process.arch,
+      appImage: process.platform === 'linux' && Boolean(process.env.APPIMAGE)
+    })
+    return { ok: true, version: availableUpdate?.version ?? null }
+  } catch (error) {
+    console.error('Unable to check GitHub for updates', error)
+    return { ok: false, error: 'Unable to check for updates. Check your connection and try again, or visit GitHub Releases.' }
+  } finally {
+    checkingForUpdate = false
+  }
+}
+
+async function openUpdateDownload() {
+  if (!availableUpdate) return { ok: false, error: 'Check for updates before downloading.' }
+  try {
+    await shell.openExternal(availableUpdate.downloadUrl)
+    return { ok: true }
+  } catch (error) {
+    console.error('Unable to open the update in the browser', error)
+    return { ok: false, error: 'Unable to open the browser. Try again or visit GitHub Releases.' }
+  }
+}
+
+// Launch checks fail silently; users can retry from Settings.
+async function promptForUpdateOnLaunch() {
+  const result = await runUpdateCheck()
+  if (!result.ok || !result.version || !adminWindow || adminWindow.isDestroyed()) return
+  const { response } = await dialog.showMessageBox(adminWindow, {
+    type: 'info',
+    buttons: ['Download from GitHub', 'Later'],
+    defaultId: 0,
+    cancelId: 1,
+    title: 'Update available',
+    message: `Version ${result.version} is available.`,
+    detail: `You have version ${app.getVersion()}. Download the installer in your browser, then close the app and install it when convenient. You can also update later from Settings → App updates.`
+  })
+  if (response === 0) await openUpdateDownload()
+}
+
+ipcMain.handle('app:check-for-update', async event => {
+  if (!isAdminFrame(event)) throw new Error('Only the admin window can check for updates.')
+  return runUpdateCheck()
+})
+
+ipcMain.handle('app:download-update', async event => {
+  if (!isAdminFrame(event)) throw new Error('Only the admin window can open the update download.')
+  return openUpdateDownload()
+})
 
 ipcMain.handle('verse:update', (event, data, options) => {
   if (!adminWindow || event.sender !== adminWindow.webContents) {

@@ -4,10 +4,18 @@ window.adminTabModules.Settings = {
   file: 'tabs/settings.html'
 }
 
-window.initSettings = function () {
+function initAppUpdates() {
+  const api = window.electronAPI
   const version = document.getElementById('app-version')
-  if (window.electronAPI?.getAppVersion) {
-    window.electronAPI.getAppVersion().then(value => {
+  const check = document.getElementById('check-app-update')
+  const download = document.getElementById('download-app-update')
+  const status = document.getElementById('app-update-status')
+  function message(text, error = false) {
+    status.textContent = text
+    status.classList.toggle('error', error)
+  }
+  if (api?.getAppVersion) {
+    api.getAppVersion().then(value => {
       version.textContent = value
     }).catch(error => {
       console.error('Unable to load application version', error)
@@ -16,7 +24,47 @@ window.initSettings = function () {
   } else {
     version.textContent = 'Available in the desktop app'
   }
+  if (!api?.checkForAppUpdate || !api?.downloadAppUpdate) {
+    message('Update checks are available in the desktop app.')
+    return
+  }
 
+  check.disabled = false
+  check.addEventListener('click', async () => {
+    check.disabled = true
+    download.hidden = true
+    message('Checking GitHub for updates…')
+    try {
+      const result = await api.checkForAppUpdate()
+      if (!result.ok) throw new Error(result.error)
+      download.hidden = !result.version
+      message(result.version ? `Version ${result.version} is available.` : 'No newer stable version is available.')
+    } catch (error) {
+      console.error('Unable to check for app updates', error)
+      message(error.message, true)
+    } finally {
+      check.disabled = false
+    }
+  })
+  download.addEventListener('click', async () => {
+    check.disabled = true
+    download.disabled = true
+    try {
+      const result = await api.downloadAppUpdate()
+      if (!result.ok) throw new Error(result.error)
+      message('Download opened in your browser. When ready, close the app and install the update.')
+    } catch (error) {
+      console.error('Unable to open app update', error)
+      message(error.message, true)
+    } finally {
+      check.disabled = false
+      download.disabled = false
+    }
+  })
+}
+
+window.initSettings = function () {
+  initAppUpdates()
   const select = document.getElementById('projector-monitor')
   const apply = document.getElementById('apply-projector-monitor')
   const status = document.getElementById('projector-monitor-status')
