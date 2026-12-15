@@ -511,6 +511,18 @@ test('welcome uses local current date or the selected fixed date and clock forma
   assert.equal(presentation.clock({ ...defaults, clock24: true }, now).time, '15:07:09')
   assert.equal(presentation.clock({ ...defaults, clock24: true }, new Date(2026, 11, 13, 15, 7, 10)).time, '15:07:10')
   assert.equal(presentation.clock({ ...defaults, useToday: false, date: '2026-12-12' }, now).date, 'Saturday, December 12, 2026')
+  const fixed = { ...defaults, useToday: false, date: '2026-12-13' }
+  for (const [dateFormat, expected] of [
+    ['weekday-long-day-first', 'Sunday, 13 December 2026'],
+    ['dd/mm/yyyy', '13/12/2026'],
+    ['mm/dd/yyyy', '12/13/2026'],
+    ['dd/mm/yy', '13/12/26'],
+    ['mm/dd/yy', '12/13/26'],
+    ['yyyy-mm-dd', '2026-12-13']
+  ]) {
+    assert.equal(presentation.clock({ ...fixed, dateFormat }, now).date, expected)
+  }
+  assert.equal(presentation.clock({ ...fixed, dateFormat: 'invalid' }, now).date, current.date)
   assert.equal(presentation.clock(defaults, new Date(2026, 11, 14, 0, 0)).date, 'Monday, December 14, 2026')
 })
 

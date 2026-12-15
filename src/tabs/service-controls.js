@@ -60,7 +60,8 @@ window.initServiceControls = function () {
   const welcomeDefaults = presentation.defaults('welcome')
   const settings = {
     autofill: true, enter: false, maxHymns: 2, maxHymnal: 3, maxCommunion: 3,
-    useToday: welcomeDefaults.useToday, date: welcomeDefaults.date, clock24: welcomeDefaults.clock24
+    useToday: welcomeDefaults.useToday, date: welcomeDefaults.date, clock24: welcomeDefaults.clock24,
+    dateFormat: welcomeDefaults.dateFormat
   }
   let savedSettings = { ...settings }
   const hymnLimits = { hymns: 'maxHymns', hymnal: 'maxHymnal', communion: 'maxCommunion' }
@@ -92,8 +93,8 @@ window.initServiceControls = function () {
     const baseline = { ...(stored || presentation.defaults(currentType)), ...savedShared }
     if (hymnLimits[currentType]) baseline.maxHymns = savedSettings[hymnLimits[currentType]]
     if (currentType === 'welcome') {
-      const { useToday, date, clock24 } = savedSettings
-      Object.assign(baseline, { useToday, date, clock24 })
+      const { useToday, date, clock24, dateFormat } = savedSettings
+      Object.assign(baseline, { useToday, date, clock24, dateFormat })
     }
     const unchanged = (stored || !presentation.isCustomSlide(currentType)) &&
       Object.entries(presentation.normalize(baseline)).every(([key, value]) => current[key] === value)
@@ -253,6 +254,8 @@ window.initServiceControls = function () {
         const value = saved.settings?.[key]
         settings[key] = typeof value === typeof settings[key] ? value : legacyWelcome[key]
       }
+      const savedDateFormat = saved.settings?.dateFormat ?? legacyWelcome.dateFormat
+      if (presentation.dateFormats.includes(savedDateFormat)) settings.dateFormat = savedDateFormat
       savedDrafts = { ...drafts }
       savedShared = { ...shared }
       savedSettings = { ...settings }
@@ -549,6 +552,7 @@ window.initServiceControls = function () {
   get('showReminder').checked = shared.showReminder
   get('welcome-use-today').checked = settings.useToday
   get('welcome-date').value = settings.date
+  get('welcome-date-format').value = settings.dateFormat
   get('welcome-clock24').checked = settings.clock24
   configureWelcomeDate()
 
@@ -577,6 +581,7 @@ window.initServiceControls = function () {
       data.useToday = settings.useToday
       data.date = settings.date
       data.clock24 = settings.clock24
+      data.dateFormat = settings.dateFormat
     }
     data.service = get('serviceType').value
     data.embedWebsite = presentation.websiteSlides.includes(currentType) && get('embedWebsite').checked
@@ -833,6 +838,7 @@ window.initServiceControls = function () {
     if (choice) choice.checked = true
     get('editor-title').textContent = `Edit content: ${labelFor(currentType)}`
     const data = { ...(drafts[currentType] || presentation.defaults(currentType)), ...shared }
+    if (currentType === 'welcome') data.dateFormat = settings.dateFormat
     const custom = presentation.isCustomSlide(currentType)
     for (const [key, [caption, kind]] of Object.entries(definitions)) {
       if (key === 'textSize') continue
@@ -1102,6 +1108,7 @@ window.initServiceControls = function () {
     settings.useToday = get('welcome-use-today').checked
     settings.date = get('welcome-date').value
     settings.clock24 = get('welcome-clock24').checked
+    settings.dateFormat = get('welcome-date-format').value
     if (currentType === 'welcome') {
       readEditorDraft()
     } else {
@@ -1110,12 +1117,13 @@ window.initServiceControls = function () {
         type: 'welcome',
         useToday: settings.useToday,
         date: settings.date,
-        clock24: settings.clock24
+        clock24: settings.clock24,
+        dateFormat: settings.dateFormat
       })
     }
-    const { useToday, date, clock24 } = settings
+    const { useToday, date, clock24, dateFormat } = settings
     save(savedDrafts.welcome
-      ? { ...savedDrafts, welcome: { ...savedDrafts.welcome, useToday, date, clock24 } }
+      ? { ...savedDrafts, welcome: { ...savedDrafts.welcome, useToday, date, clock24, dateFormat } }
       : savedDrafts)
   }
   get('welcome-use-today').addEventListener('change', () => {
@@ -1123,6 +1131,7 @@ window.initServiceControls = function () {
     updateWelcomeSettings()
   })
   get('welcome-date').addEventListener('change', updateWelcomeSettings)
+  get('welcome-date-format').addEventListener('change', updateWelcomeSettings)
   get('welcome-clock24').addEventListener('change', updateWelcomeSettings)
   for (const [type, key] of Object.entries(hymnLimits)) {
     const input = get(`max-${type}`)
