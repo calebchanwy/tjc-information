@@ -19,7 +19,8 @@ window.initServiceControls = function () {
     welcomeZh: ['Chinese welcome', 'textarea'],
     textSize: ['Body text size (70–120%)', 'number']
   }
-  const sharedKeys = ['englishTitle', 'chineseTitle', 'service', 'showReminder']
+  const titleKeys = ['englishTitle', 'chineseTitle']
+  const sharedKeys = [...titleKeys, 'service', 'showReminder']
   const textAppearanceFields = [
     ['Font', 'Font', 'select'], ['Size', 'Size (50–200%)', 'number'], ['Color', 'Colour', 'color']
   ]
@@ -57,14 +58,18 @@ window.initServiceControls = function () {
   }
   const hymnLimits = { hymns: 'maxHymns', hymnal: 'maxHymnal', communion: 'maxCommunion' }
   let pending = false
+  let queuedHymnal = null
   let steppingGoogleSlides = false
   let readingGoogleSlidesPreview = false
+  let previewTimer
   let previewRetryAt = 0
   let previewNextFrameAt = 0
   let previewBurstUntil = 0
   let revision = 0
   let projectorShape = '16/9'
   let liveSlide = null
+  let liveType = null
+  let committedVerse = ''
 
   function status(message, isError = false) {
     get('slide-status').textContent = message
@@ -74,8 +79,10 @@ window.initServiceControls = function () {
     get('output-status').textContent = message
     get('output-status').classList.toggle('error', isError)
   }
-  function markLive(data) {
-    liveSlide = presentation.normalize(data)
+  function markLive(data, selectedType = data?.type) {
+    liveSlide = data ? presentation.normalize(data) : null
+    // An empty Bible or hymns slide projects the Service title but stays selected as sent.
+    liveType = selectedType || liveSlide?.type
     outputStatus('')
     get('google-slides-status').textContent = ''
     const image = get('google-slides-preview')
@@ -87,19 +94,19 @@ window.initServiceControls = function () {
     googleSlidesPreviewStatus(googleSlidesDeck(liveSlide) ? 'Waiting for the live projector preview…' : '')
     updateGoogleSlidesPanel()
     paintLive()
-    refreshGoogleSlidesPreview()
+    scheduleGoogleSlidesPreview()
   }
   function paintSummaries() {
     const visible = slides.filter(slide => !hiddenSlides.has(slide.id))
-    const live = liveSlide && liveSlide.type !== 'blank' ? ` · live: ${labelFor(liveSlide.type) || 'Custom slide'}` : ''
+    const live = liveSlide && liveType !== 'blank' ? ` · live: ${labelFor(liveType) || 'Custom slide'}` : ''
     get('output-slides-summary').textContent = `Slides (${visible.length + 1})${live}`
   }
   function paintLive() {
     paintSummaries()
-    const label = labelFor(liveSlide.type) || liveSlide.customTitle?.trim() || 'Custom slide'
-    get('live-summary').textContent = liveSlide.type === 'blank' ? 'Projector is blank' : `Live: ${label}`
+    const label = labelFor(liveType) || liveSlide?.customTitle?.trim() || 'Custom slide'
+    get('live-summary').textContent = !liveSlide ? 'Projector is closed' : liveType === 'blank' ? 'Projector is blank' : `Live: ${label}`
     get('output-slides').querySelectorAll('button').forEach(button => {
-      const active = button.dataset.slide === liveSlide.type
+      const active = button.dataset.slide === liveType
       button.setAttribute('aria-pressed', String(active))
       button.querySelector('.output-slide-state').textContent = active ? 'LIVE' : 'Show slide'
     })
@@ -112,17 +119,25 @@ window.initServiceControls = function () {
     if (notice.textContent !== message) notice.textContent = message
     notice.hidden = !message
   }
-  async function refreshGoogleSlidesPreview() {
-    const now = Date.now()
-    if (readingGoogleSlidesPreview || now < Math.max(previewNextFrameAt, previewRetryAt) || document.hidden ||
-        !get('google-slides-controls').getClientRects().length || !googleSlidesDeck(liveSlide)) return
+  function canPreviewGoogleSlides() {
+    const panel = get('google-slides-controls')
+    return !document.hidden && !panel.hidden && !panel.closest('[data-tab-panel]').classList.contains('hidden')
+  }
+  function scheduleGoogleSlidesPreview() {
+    clearTimeout(previewTimer)
+    if (readingGoogleSlidesPreview || !canPreviewGoogleSlides()) return
     if (!window.electronAPI?.getGoogleSlidesPreview) {
       googleSlidesPreviewStatus('Open or restart the desktop app to view the live projector preview.')
       return
     }
+    previewTimer = setTimeout(refreshGoogleSlidesPreview, Math.max(0, previewNextFrameAt - Date.now(), previewRetryAt - Date.now()))
+  }
+  async function refreshGoogleSlidesPreview() {
+    if (!canPreviewGoogleSlides()) return
     const slide = liveSlide
     readingGoogleSlidesPreview = true
-    previewNextFrameAt = now + (now < previewBurstUntil ? 100 : 500)
+    const now = Date.now()
+    previewNextFrameAt = now + (now < previewBurstUntil ? 100 : 1000)
     try {
       const result = await window.electronAPI.getGoogleSlidesPreview()
       if (slide !== liveSlide) return
@@ -138,16 +153,15 @@ window.initServiceControls = function () {
       previewRetryAt = Date.now() + 5000
     } finally {
       readingGoogleSlidesPreview = false
+      scheduleGoogleSlidesPreview()
     }
   }
-  function updateGoogleSlidesPanel(editingDeck = googleSlidesDeck(drafts[currentType])) {
+  function updateGoogleSlidesPanel() {
     const liveDeck = googleSlidesDeck(liveSlide)
-    get('google-slides-controls').hidden = !editingDeck && !liveDeck
-    const help = liveDeck
-      ? `Controls the Google Slides deck currently on the projector (${labelFor(liveSlide.type)}).`
-      : 'Show the deck on the projector to enable navigation.'
-    const helpElement = get('google-slides-help')
-    if (helpElement.textContent !== help) helpElement.textContent = help
+    get('google-slides-controls').hidden = !liveDeck
+    if (liveDeck) {
+      get('google-slides-help').textContent = `Controls the Google Slides deck currently on the projector (${labelFor(liveSlide.type)}).`
+    }
     updateGoogleSlidesButtons()
   }
   function updateGoogleSlidesButtons() {
@@ -172,8 +186,10 @@ window.initServiceControls = function () {
         if (!result?.ok) throw new Error(result?.error || 'The projector did not accept the command.')
         // Give the projector a paint before sampling the new slide.
         const now = Date.now()
+        previewRetryAt = 0
         previewNextFrameAt = now + 60
         previewBurstUntil = now + 500
+        scheduleGoogleSlidesPreview()
       } catch (error) {
         notice.textContent = `Unable to navigate Google Slides: ${error.message}`
       } finally {
@@ -433,9 +449,10 @@ window.initServiceControls = function () {
       label.appendChild(suggestions)
       input.autocomplete = 'off'
     }
-    get(key === 'textSize' ? 'draft-formatting' : sharedKeys.includes(key) ? 'shared-fields' : 'slide-fields').appendChild(label)
+    if (sharedKeys.includes(key)) get('service-type-row').before(label)
+    else get(key === 'textSize' ? 'draft-formatting' : 'slide-fields').appendChild(label)
     if (key === 'textSize') input.addEventListener('input', () => updateAppearance(get('style-slide').value, key, input))
-    else input.addEventListener('input', update)
+    else if (!['englishBook', 'chineseBook'].includes(key)) input.addEventListener('input', update)
   }
   const serviceLabel = document.createElement('div')
   serviceLabel.className = 'control-field'
@@ -496,7 +513,7 @@ window.initServiceControls = function () {
   }
   serviceLabel.appendChild(serviceInput)
   serviceLabel.appendChild(options)
-  get('shared-fields').appendChild(serviceLabel)
+  get('service-type-row').prepend(serviceLabel)
   get('autofill-books').checked = settings.autofill
   get('send-on-enter').checked = settings.enter
   get('showReminder').checked = shared.showReminder
@@ -630,11 +647,11 @@ window.initServiceControls = function () {
   get('style-slide').addEventListener('change', event => selectStyleSlide(event.target.value))
   get('style-element').addEventListener('change', showTextFormatting)
   function preview() {
-    const data = gather()
+    const data = presentation.slideForOutput(gather(), drafts.service)
     const deck = googleSlidesDeck(data)
     const previewSection = get('draft-preview')
     const canvas = get('preview-slide')
-    updateGoogleSlidesPanel(deck)
+    get('draft-preview-title').textContent = currentType === 'hymnal' ? 'Hymnal preview · auto-publishes changes' : 'Draft preview · not live'
     if (previewSection.hidden !== Boolean(deck)) {
       previewSection.hidden = Boolean(deck)
       get('send').textContent = deck ? 'Show Google Slides on projector' : 'Publish this draft to projector'
@@ -678,16 +695,50 @@ window.initServiceControls = function () {
       get('editor-title').textContent = `Edit content: ${labelFor(currentType)}`
     }
     preview()
+    if (currentType === 'hymnal') {
+      status('Updating Hymnal on projector…')
+      if (pending) queuedHymnal = data
+      else broadcast(data, true)
+      return
+    }
     status(storageError || (googleSlidesDeck(data)
       ? 'Google Slides link changed — not sent to projector.'
       : 'Draft changed — not sent to projector.'), Boolean(storageError))
   }
+  get('reset-sermon').addEventListener('click', () => {
+    if (!window.confirm('Reset sermon and hymns? This clears the English and Chinese titles, service type, Bible reference, and Service hymns plan. The live projector stays unchanged.')) return
+
+    for (const key of titleKeys) get(key).value = ''
+    serviceInput.value = ''
+    closeServiceSuggestions()
+    for (const draft of Object.values(drafts)) {
+      for (const key of titleKeys) draft[key] = ''
+      draft.service = ''
+    }
+    for (const [type, fields] of [
+      ['bible', ['englishBook', 'chineseBook', 'chapter', 'verse']],
+      ['hymns', ['hymnNumbers', 'selectedHymn']]
+    ]) {
+      for (const field of fields) {
+        if (drafts[type]) drafts[type][field] = ''
+        if (currentType === type) get(field).value = ''
+      }
+    }
+    if (currentType === 'hymns') window.hymnPlanController.setPlan('', labelFor('hymns'), '')
+    if (currentType === 'bible') committedVerse = ''
+    update()
+    if (!storageError) status('Sermon details and Service hymns cleared. Projector unchanged.')
+  })
   function selectSlide() {
     revision++
     const slide = slides.find(item => item.id === currentType)
     const choice = get('slideType').querySelector(`input[value="${currentType}"]`)
     if (choice) choice.checked = true
     get('editor-title').textContent = `Edit content: ${labelFor(currentType)}`
+    get('slide-picker-help').textContent = currentType === 'hymnal'
+      ? 'Hymnal changes publish to the projector immediately.'
+      : 'Draft only. Tab focuses the choices; arrow keys switch slides.'
+    get('send').hidden = currentType === 'hymnal'
     paintSummaries()
     const data = { ...(drafts[currentType] || presentation.defaults(currentType)), ...shared }
     const custom = presentation.isCustomSlide(currentType)
@@ -706,6 +757,7 @@ window.initServiceControls = function () {
           : caption
       }
     }
+    if (currentType === 'bible') committedVerse = get('verse').value
     syncContentFields()
     get('serviceType').value = data.service
     get('embedWebsite').checked = data.embedWebsite
@@ -719,7 +771,9 @@ window.initServiceControls = function () {
     save()
     selectStyleSlide(currentType)
     preview()
-    status(storageError || (googleSlidesDeck(drafts[currentType])
+    status(storageError || (currentType === 'hymnal'
+      ? 'Hymnal changes publish to the projector immediately.'
+      : googleSlidesDeck(drafts[currentType])
       ? 'Show the Google Slides deck when ready.'
       : 'Draft preview only — send when ready.'), Boolean(storageError))
   }
@@ -738,8 +792,9 @@ window.initServiceControls = function () {
       frame.remove()
     }
   }
-  async function broadcast(data, fromEditor = false) {
+  async function broadcast(payload, fromEditor = false) {
     if (pending) return
+    const data = presentation.slideForOutput(payload, drafts.service)
     const report = fromEditor ? status : outputStatus
     const isGoogleSlides = Boolean(googleSlidesDeck(data))
     if (data.embedWebsite && presentation.websiteSlides.includes(data.type)) {
@@ -770,7 +825,7 @@ window.initServiceControls = function () {
     try {
       const result = await window.electronAPI.sendVerse(data)
       if (!result?.ok) throw new Error(result?.error || 'Projector did not accept the slide.')
-      markLive(data)
+      markLive(data, presentation.normalize(payload).type)
       const draftChanged = revision !== sentRevision
       if (!fromEditor && isGoogleSlides && !draftChanged && !hiddenSlides.has(data.type)) {
         if (currentType !== data.type) {
@@ -779,10 +834,12 @@ window.initServiceControls = function () {
         }
         get('google-slides-title').focus()
       }
-      const label = labelFor(data.type) || 'Custom slide'
-      report(data.type === 'blank'
-        ? 'Projector is blank. Your drafts are unchanged.'
-        : `Sent ${label} to projector.${draftChanged ? ' Current draft changes have not been sent.' : ''}`)
+      if (fromEditor) {
+        const label = labelFor(liveType) || 'Custom slide'
+        report(liveType === 'blank'
+          ? 'Projector is blank. Your drafts are unchanged.'
+          : `Sent ${label} to projector.${draftChanged ? ' Current draft changes have not been sent.' : ''}`)
+      }
     } catch (error) {
       console.error('Unable to update projector', error)
       report(`Unable to send: ${error.message}`, true)
@@ -791,6 +848,11 @@ window.initServiceControls = function () {
       updateGoogleSlidesButtons()
       get('send').disabled = false
       get('output-slides').querySelectorAll('button').forEach(button => { button.disabled = false })
+      if (queuedHymnal) {
+        const latestHymnal = queuedHymnal
+        queuedHymnal = null
+        broadcast(latestHymnal, true)
+      }
     }
   }
   get('send').addEventListener('click', () => {
@@ -971,8 +1033,49 @@ window.initServiceControls = function () {
       save()
     })
   }
+  const verseInput = get('verse')
+  let bibleBookInput = get('englishBook')
+  get('slide-fields').addEventListener('focusin', event => {
+    if (['englishBook', 'chineseBook'].includes(event.target.id)) bibleBookInput = event.target
+  })
+  function publishVerse(nextFocus) {
+    if (currentType !== 'bible' || verseInput.value === committedVerse) return
+    committedVerse = verseInput.value
+    if (!committedVerse.trim()) return
+    if (nextFocus instanceof Element && nextFocus.closest('#send:active, #reset-sermon, #output-slides button')) return
+    if (pending) {
+      status('Projector is busy. Use Publish to send this verse when ready.', true)
+      return
+    }
+    get('send').click()
+  }
+  verseInput.addEventListener('blur', event => publishVerse(event.relatedTarget))
   get('slide-fields').addEventListener('keydown', event => {
-    if (settings.enter && event.key === 'Enter' && event.target.tagName === 'INPUT' && !['englishBook', 'chineseBook'].includes(event.target.id)) {
+    if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return
+    if (currentType === 'bible' && ['englishBook', 'chineseBook', 'chapter', 'verse'].includes(event.target.id)) {
+      if (event.key === 'Tab') {
+        event.preventDefault()
+        for (const id of ['english-book-suggestions', 'chinese-book-suggestions']) get(id).classList.add('hidden')
+        const fields = [bibleBookInput, get('chapter'), verseInput]
+        const index = fields.indexOf(event.target)
+        fields[(index + (event.shiftKey ? 2 : 1)) % fields.length].focus()
+        return
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        for (const id of ['english-book-suggestions', 'chinese-book-suggestions']) get(id).classList.add('hidden')
+        get('slideType').querySelector('input:checked').focus()
+        return
+      }
+    }
+    if (event.key !== 'Enter' || event.isComposing || event.target.tagName !== 'INPUT') return
+    if (event.target.id === 'chapter') {
+      event.preventDefault()
+      if (!event.repeat) verseInput.focus()
+    } else if (event.target === verseInput) {
+      event.preventDefault()
+      publishVerse()
+    } else if (settings.enter && !['englishBook', 'chineseBook'].includes(event.target.id)) {
       event.preventDefault()
       get('send').click()
     }
@@ -1042,10 +1145,12 @@ window.initServiceControls = function () {
   new ResizeObserver(preview).observe(get('preview-slide').parentElement)
   new ResizeObserver(previewAppearance).observe(get('appearance-frame'))
   setInterval(() => {
-    if (currentType === 'welcome') preview()
+    if (document.hidden) return
+    if (currentType === 'welcome' && get('preview-slide').getClientRects().length) preview()
     if (get('style-slide').value === 'welcome') previewAppearance()
   }, 1000)
-  setInterval(refreshGoogleSlidesPreview, 100)
+  document.addEventListener('visibilitychange', scheduleGoogleSlidesPreview)
+  document.addEventListener('admin-tab-change', scheduleGoogleSlidesPreview)
   document.fonts.ready.then(preview)
   document.fonts.addEventListener('loadingdone', preview)
   document.fonts.addEventListener('loadingdone', previewAppearance)

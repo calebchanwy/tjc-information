@@ -13,6 +13,7 @@ window.initHymnPanel = function () {
   let selected = []
   const current = document.getElementById('selectedHymn')
   let draggedIndex = null
+  let activeSuggestion = -1
   function icon(paths) {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
     svg.setAttribute('viewBox', '0 0 24 24')
@@ -121,9 +122,9 @@ window.initHymnPanel = function () {
         if (draggedIndex === null) return
         event.preventDefault()
         if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
-        item.classList.add('border-[#2b3b76]', 'bg-[#eef2ff]')
+        item.classList.add('hymn-drop-target')
       })
-      item.addEventListener('dragleave', () => item.classList.remove('border-[#2b3b76]', 'bg-[#eef2ff]'))
+      item.addEventListener('dragleave', () => item.classList.remove('hymn-drop-target'))
       item.addEventListener('drop', event => {
         event.preventDefault()
         document.body.classList.remove('hymn-dragging')
@@ -146,28 +147,69 @@ window.initHymnPanel = function () {
     if (!selected.length) current.value = entry[0]
     if (!selected.some(([number]) => number === entry[0])) selected.push(entry)
     search.value = ''
-    suggestions.classList.add('hidden')
+    closeSuggestions()
     commitPlan()
+  }
+  function closeSuggestions() {
+    suggestions.classList.add('hidden')
+    suggestions.children[activeSuggestion]?.setAttribute('aria-selected', 'false')
+    activeSuggestion = -1
+    search.setAttribute('aria-expanded', 'false')
+    search.removeAttribute('aria-activedescendant')
   }
   function renderSuggestions() {
     const value = search.value.trim().toLowerCase()
+    closeSuggestions()
     suggestions.replaceChildren()
     const matches = value ? entries.filter(([number, title]) => `${number} - ${title}`.toLowerCase().includes(value)).slice(0, 80) : []
-    suggestions.classList.toggle('hidden', !matches.length)
-    matches.forEach(entry => {
+    if (!matches.length) return
+    suggestions.classList.remove('hidden')
+    search.setAttribute('aria-expanded', 'true')
+    matches.forEach((entry, index) => {
       const button = document.createElement('button')
       button.type = 'button'
+      button.id = `hymn-suggestion-${index}`
+      button.tabIndex = -1
+      button.setAttribute('role', 'option')
+      button.setAttribute('aria-selected', 'false')
       button.className = 'block w-full border-b border-slate-100 px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-100'
       button.textContent = `${entry[0]} - ${entry[1]}`
+      button.addEventListener('mousedown', event => event.preventDefault())
       button.addEventListener('click', () => add(entry))
       suggestions.appendChild(button)
     })
   }
   search.addEventListener('input', renderSuggestions)
   search.addEventListener('focus', renderSuggestions)
+  search.addEventListener('blur', closeSuggestions)
   search.addEventListener('keydown', event => {
+    if (event.isComposing) return
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      if (suggestions.classList.contains('hidden')) renderSuggestions()
+      const count = suggestions.children.length
+      if (!count) return
+      event.preventDefault()
+      const down = event.key === 'ArrowDown'
+      suggestions.children[activeSuggestion]?.setAttribute('aria-selected', 'false')
+      activeSuggestion = activeSuggestion === -1 ? (down ? 0 : count - 1)
+        : (activeSuggestion + (down ? 1 : count - 1)) % count
+      const option = suggestions.children[activeSuggestion]
+      option.setAttribute('aria-selected', 'true')
+      search.setAttribute('aria-activedescendant', option.id)
+      option.scrollIntoView({ block: 'nearest' })
+      return
+    }
+    if (event.key === 'Escape' && !suggestions.classList.contains('hidden')) {
+      event.preventDefault()
+      closeSuggestions()
+      return
+    }
     if (event.key !== 'Enter') return
     event.preventDefault()
+    if (activeSuggestion !== -1) {
+      suggestions.children[activeSuggestion].click()
+      return
+    }
     const value = search.value.trim().toLowerCase()
     const match = entries.find(([number, title]) => [number, title, `${number} - ${title}`].some(label => label.toLowerCase() === value))
     if (match) add(match)
@@ -176,9 +218,6 @@ window.initHymnPanel = function () {
       document.getElementById('slide-status').classList.add('error')
     }
   })
-  document.addEventListener('click', event => {
-    if (!search.contains(event.target) && !suggestions.contains(event.target)) suggestions.classList.add('hidden')
-  })
   window.hymnPlanController = {
     setPlan(numbers, label, selectedHymn) {
       selected = window.Presentation.hymnNumbers(numbers)
@@ -186,7 +225,7 @@ window.initHymnPanel = function () {
       current.value = selectedHymn === '' || selected.some(([number]) => number === selectedHymn) ? selectedHymn : selected[0]?.[0] || ''
       draggedIndex = null
       search.value = ''
-      suggestions.classList.add('hidden')
+      closeSuggestions()
       document.getElementById('hymn-plan-title').textContent = `${label} · hymn plan`
       renderPlan()
     }

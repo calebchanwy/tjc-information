@@ -217,6 +217,19 @@
     return value.split(/[,\r\n]+/).map(number => number.trim()).filter(Boolean)
   }
 
+  function slideForOutput(payload, serviceDraft) {
+    const data = normalize(payload)
+    const emptyBible = data.type === 'bible' &&
+      ![data.englishBook, data.chineseBook, data.chapter, data.verse].some(part => part.trim())
+    const emptyHymns = data.type === 'hymns' && !hymnNumbers(data.hymnNumbers).length
+    if (!emptyBible && !emptyHymns) return data
+    return normalize({
+      ...serviceDraft, type: 'service',
+      englishTitle: data.englishTitle, chineseTitle: data.chineseTitle,
+      service: data.service, showReminder: data.showReminder
+    })
+  }
+
   function visibleHymns(payload) {
     const data = normalize(payload)
     const numbers = hymnNumbers(data.hymnNumbers)
@@ -314,7 +327,7 @@
     }
     function stylePart(node, part) {
       node.style.fontFamily = data[`${part}Font`]
-      node.style.fontSize = `${data[`${part}Size`] / 100}em`
+      node.style.setProperty('--communion-part-size', `${data[`${part}Size`] / 100}em`)
       node.style.color = data[`${part}Color`]
       node.style.fontWeight = data[`${part}Bold`]
         ? data[`${part}Font`] === 'Source Sans Pro' ? '600' : '700'
@@ -441,6 +454,19 @@
     })
   }
 
+  function overflows(node) {
+    return node.scrollWidth > node.clientWidth + 1 || node.scrollHeight > node.clientHeight + 1
+  }
+
+  function fitContentFont(node) {
+    node.style.fontSize = ''
+    let size = parseFloat(getComputedStyle(node).fontSize)
+    while (overflows(node) && size > 12) {
+      size = Math.max(12, size - 1)
+      node.style.fontSize = `${size}px`
+    }
+  }
+
   function fit(host) {
     const frame = host.parentElement
     if (!frame.clientWidth || !frame.clientHeight) return true
@@ -488,13 +514,9 @@
         content.style.top = `${ruleTop + 14}px`
       }
     }
-    if (content) {
-      content.style.fontSize = ''
-      let size = parseFloat(getComputedStyle(content).fontSize)
-      while ((content.scrollHeight > content.clientHeight + 1 || content.scrollWidth > content.clientWidth + 1) && size > 12) {
-        content.style.fontSize = `${--size}px`
-      }
-    }
+    const communionBodies = Array.from(host.querySelectorAll('.communion-text, .communion-hymn-lines'))
+    if (communionBodies.length) communionBodies.forEach(fitContentFont)
+    else if (content) fitContentFont(content)
     for (const selector of ['.welcome-message', '.welcome-reminder', '.device-banner', '.slide-reminder', '.slide-service-label']) {
       const node = host.querySelector(selector)
       if (!node) continue
@@ -521,11 +543,11 @@
         return titleBounds.left >= canvasBounds.left && titleBounds.right <= canvasBounds.right
           && titleBounds.top >= canvasBounds.top && titleBounds.bottom <= canvasBounds.bottom
       })())
-    return titleFits && !Array.from(host.querySelectorAll('.slide-content, .bilingual, .bible-numbers, .slide-reminder, .clock-date, .slide-service-label, .clock-time'))
-      .some(node => node.scrollWidth > node.clientWidth + 1 || node.scrollHeight > node.clientHeight + 1)
+    return titleFits && !communionBodies.some(overflows) &&
+      !Array.from(host.querySelectorAll('.slide-content, .bilingual, .bible-numbers, .slide-reminder, .clock-date, .slide-service-label, .clock-time')).some(overflows)
   }
 
-  const api = { slides, optionalSlides, projectorRatios, projectorFrameSize, layouts, isCustomSlide, textStyleFields, styleFieldsFor, defaults, normalize, hymnNumbers, visibleHymns, communionParts, communionStyles, fontFamilies, websiteSlides, websiteURL, googleSlidesEmbedURL, clock, render, fit }
+  const api = { slides, optionalSlides, projectorRatios, projectorFrameSize, layouts, isCustomSlide, textStyleFields, styleFieldsFor, defaults, normalize, slideForOutput, hymnNumbers, visibleHymns, communionParts, communionStyles, fontFamilies, websiteSlides, websiteURL, googleSlidesEmbedURL, clock, render, fit }
   if (typeof module !== 'undefined' && module.exports) module.exports = api
   else root.Presentation = api
 })(typeof window !== 'undefined' ? window : globalThis)

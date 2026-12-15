@@ -7,7 +7,7 @@ const { prepare } = require('../scripts/prepare-signing-config.cjs')
 
 test('packaged applications use the bird icon for each platform', () => {
   for (const [platform, expected] of [
-    ['mac', 'assets/tjcbird.icns'],
+    ['mac', 'assets/tjcbird-mac.png'],
     ['win', 'assets/tjcbird.ico'],
     ['linux', 'assets/tjcbird.png']
   ]) {

@@ -8,10 +8,6 @@ let tabPanels = []
 const adminPanelTitle = document.getElementById('admin-panel-title')
 const sidebar = document.getElementById('sidebar')
 const sidebarToggle = document.getElementById('sidebar-toggle')
-const sidebarToggleLabel = document.getElementById('sidebar-toggle-label')
-const sidebarLogo = document.getElementById('sidebar-logo')
-const navLabels = Array.from(document.querySelectorAll('.nav-label'))
-const broadcastCard = document.getElementById('broadcast-card')
 
 async function loadJsonFile(path) {
   try {
@@ -47,20 +43,20 @@ async function renderTabModules() {
 
   target.innerHTML = ''
 
-  for (const tabName of tabOrder) {
+  const panels = await Promise.all(tabOrder.map(async tabName => {
     const module = moduleRegistry[tabName]
-    if (!module || !module.file) continue
+    if (!module?.file) return ''
 
     try {
       const response = await fetch(module.file)
       if (!response.ok) throw new Error(`Failed to load ${module.file}`)
-      const html = await response.text()
-      target.insertAdjacentHTML('beforeend', html)
+      return await response.text()
     } catch (error) {
       console.error(error)
-      target.insertAdjacentHTML('beforeend', `<section class="tab-panel hidden" data-tab-panel="${tabName}"><div class="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">Unable to load ${tabName} tab.</div></section>`)
+      return `<section class="tab-panel hidden" data-tab-panel="${tabName}"><div class="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">Unable to load ${tabName} tab.</div></section>`
     }
-  }
+  }))
+  target.innerHTML = panels.join('')
 
   navTabs = Array.from(document.querySelectorAll('.nav-tab'))
   tabPanels = Array.from(document.querySelectorAll('.tab-panel'))
@@ -71,59 +67,10 @@ async function renderTabModules() {
   }
 }
 
-function setSidebarCollapsed(isCollapsed) {
-  if (!sidebar || !sidebarToggle) return
-
-  sidebar.classList.toggle('w-20', isCollapsed)
-  sidebar.classList.toggle('w-64', !isCollapsed)
-  sidebar.classList.toggle('p-3', isCollapsed)
-  sidebar.classList.toggle('p-6', !isCollapsed)
-
-  if (sidebarLogo) {
-    sidebarLogo.classList.toggle('hidden', isCollapsed)
-  }
-
-  navTabs.forEach((button) => {
-    button.classList.toggle('justify-center', isCollapsed)
-    button.classList.toggle('px-3', isCollapsed)
-    button.classList.toggle('px-4', !isCollapsed)
-    button.classList.toggle('w-full', !isCollapsed)
-    button.classList.toggle('w-fit', isCollapsed)
-  })
-
-  navLabels.forEach((label) => {
-    label.classList.toggle('hidden', isCollapsed)
-  })
-
-  if (sidebarToggleLabel) {
-    sidebarToggleLabel.classList.toggle('hidden', isCollapsed)
-    sidebarToggleLabel.textContent = isCollapsed ? '' : 'Collapse'
-  }
-
-  if (broadcastCard) {
-    const textNodes = broadcastCard.querySelectorAll('div')
-    textNodes.forEach((node, index) => {
-      if (index === 0) return
-      node.classList.toggle('hidden', isCollapsed)
-    })
-  }
-
-  const chevron = sidebarToggle.querySelector('svg')
-  if (chevron) {
-    chevron.style.transform = isCollapsed ? 'rotate(180deg)' : 'rotate(0deg)'
-  }
-
-  sidebarToggle.style.justifyContent = 'center'
-  sidebarToggle.style.gap = isCollapsed ? '0' : '0.5rem'
-  sidebarToggle.classList.toggle('justify-center', isCollapsed)
-  sidebarToggle.classList.toggle('gap-2', !isCollapsed)
-  sidebarToggle.classList.toggle('gap-0', isCollapsed)
-  sidebarToggle.setAttribute('aria-label', isCollapsed ? 'Expand sidebar' : 'Collapse sidebar')
-}
-
 sidebarToggle?.addEventListener('click', () => {
-  const collapsed = sidebar?.classList.contains('w-20')
-  setSidebarCollapsed(!collapsed)
+  const collapsed = sidebar.toggleAttribute('data-collapsed')
+  sidebarToggle.setAttribute('aria-expanded', String(!collapsed))
+  sidebarToggle.setAttribute('aria-label', collapsed ? 'Expand sidebar' : 'Collapse sidebar')
 })
 
 function setActiveTab(tabName) {
@@ -147,6 +94,7 @@ function setActiveTab(tabName) {
   if (adminPanelTitle) {
     adminPanelTitle.textContent = tabName
   }
+  document.dispatchEvent(new Event('admin-tab-change'))
 }
 
 function bindServiceInputHandlers() {
@@ -155,18 +103,19 @@ function bindServiceInputHandlers() {
   ids.forEach(id => {
     const el = document.getElementById(id)
     if (!el) return
+    const isEnglish = id === 'englishBook'
+    const listId = `${isEnglish ? 'english' : 'chinese'}-book-suggestions`
 
     el.oninput = () => {
-      if (id === 'englishBook' && $('autofill-books')?.checked) {
-        renderBookSuggestions('englishBook', 'english-book-suggestions', true)
+      renderBookSuggestions(id, listId, isEnglish)
+      if (isEnglish && $('autofill-books')?.checked) {
         const english = getTranslatedEnglishBook(el.value)
         if (english && normalizeBookKey(el.value) === normalizeBookKey(english)) {
           autofillBookCounterpart('englishBook', true)
         }
       }
 
-      if (id === 'chineseBook' && $('autofill-books')?.checked) {
-        renderBookSuggestions('chineseBook', 'chinese-book-suggestions', false)
+      if (!isEnglish && $('autofill-books')?.checked) {
         const chinese = getTranslatedChineseBook(el.value)
         if (chinese && normalizeBookKey(el.value) === normalizeBookKey(chinese)) {
           autofillBookCounterpart('chineseBook', false)
@@ -176,11 +125,17 @@ function bindServiceInputHandlers() {
       updatePreview()
     }
 
-    if (id === 'englishBook' || id === 'chineseBook') {
-      el.addEventListener('focus', () => {
-        renderBookSuggestions(id, `${id === 'englishBook' ? 'english' : 'chinese'}-book-suggestions`, id === 'englishBook')
-      })
-    }
+    el.addEventListener('focus', () => renderBookSuggestions(id, listId, isEnglish))
+    el.addEventListener('keydown', event => {
+      if (event.isComposing || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return
+      if (event.key !== 'Enter') return
+      const first = document.querySelector(`#${listId}:not(.hidden) button`)
+      if (!first) return
+      event.preventDefault()
+      if (event.repeat) return
+      first.click()
+      $('chapter').focus()
+    })
   })
 
   document.querySelectorAll('[data-book-trigger]').forEach((button) => {
@@ -207,7 +162,6 @@ function bindServiceInputHandlers() {
 
 Promise.all([loadHymnLibrary(), loadBookData(), window.ServiceTypesReady]).then(() => {
   return renderTabModules().then(() => {
-    setSidebarCollapsed(false)
     setActiveTab('Service')
     if (typeof window.initHymnPanel === 'function') {
       window.initHymnPanel()
@@ -229,9 +183,11 @@ function updatePreview() {
   window.serviceController?.update()
 }
 
-let bookMap = window.bookMap || {}
+let bookMap
+let bookMaps
 
-function rebuildBookMaps() {
+function getBookMaps() {
+  if (bookMaps && bookMap === window.bookMap) return bookMaps
   bookMap = window.bookMap || {}
   const englishBookOptions = Object.keys(bookMap).map((key) => capitalizeWords(key))
   const chineseBookOptions = [...new Set(Object.values(bookMap))]
@@ -242,7 +198,8 @@ function rebuildBookMaps() {
     Object.entries(bookMap).map(([english, chinese]) => [normalizeBookKey(chinese), capitalizeWords(english)])
   )
 
-  return { englishBookOptions, chineseBookOptions, englishToChineseMap, chineseToEnglishMap }
+  bookMaps = { englishBookOptions, chineseBookOptions, englishToChineseMap, chineseToEnglishMap }
+  return bookMaps
 }
 
 function normalizeBookKey(value) {
@@ -295,7 +252,6 @@ function setBookPair(englishValue, chineseValue) {
     chineseInput.value = nextChinese
   }
 
-  updatePreview()
 }
 
 function renderBookSuggestions(inputId, listId, isEnglish) {
@@ -303,7 +259,7 @@ function renderBookSuggestions(inputId, listId, isEnglish) {
   const list = document.getElementById(listId)
   if (!input || !list) return
 
-  const bookData = rebuildBookMaps()
+  const bookData = getBookMaps()
   const typed = input.value.trim()
   list.innerHTML = ''
 
@@ -329,7 +285,7 @@ function renderBookSuggestions(inputId, listId, isEnglish) {
     })
 
     suggestion.addEventListener('click', () => {
-      const mapData = rebuildBookMaps()
+      const mapData = getBookMaps()
       if (isEnglish) {
         const english = getTranslatedEnglishBook(option) || option
         const chinese = mapData.englishToChineseMap[normalizeBookKey(english)] || getTranslatedChineseBook(option) || bookMap[normalizeBookKey(english)] || ''
@@ -358,7 +314,7 @@ function autofillBookCounterpart(inputId, isEnglish) {
   const value = input.value.trim()
   if (!value) return
 
-  const mapData = rebuildBookMaps()
+  const mapData = getBookMaps()
 
   if (isEnglish) {
     const english = getTranslatedEnglishBook(value)

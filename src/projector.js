@@ -24,7 +24,7 @@ function showSlide(data) {
   window.Presentation.fit(projectorSlide)
 }
 
-window.electronAPI?.onVerse?.(showSlide)
+window.electronAPI?.onVerse?.(data => { if (data) showSlide(data) })
 window.electronAPI?.onProjectorSize?.(updateProjectorAspectRatio)
 window.electronAPI?.getProjectorSize?.().then(updateProjectorAspectRatio)
   .catch(error => console.error('Unable to read the projector aspect ratio', error))

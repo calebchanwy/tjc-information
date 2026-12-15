@@ -5,7 +5,7 @@
   "main": "src/main.js",
   "engines": { "node": ">=22.12.0" },
   "scripts": {
-    "start": "electron .",
+    "start": "node scripts/start.cjs",
     "test": "node --test",
     "package": "npm run build:css && electron-builder --publish never",
     "build:css": "tailwindcss -i src/styles/tailwind.css -o src/styles/output.css --minify",
@@ -30,7 +30,7 @@
   },
   "build": {
     "appId": "org.tjc.service",
-    "productName": "TJC Service",
+    "productName": "True Jesus Church Information",
     "artifactName": "TJC-Service-${version}-${os}-${arch}.${ext}",
     "publish": null,
     "fileOptions": {
@@ -40,7 +40,7 @@
     "mac": {
       "target": ["dmg", "zip"],
       "category": "public.app-category.productivity",
-      "icon": "assets/tjcbird.icns"
+      "icon": "assets/tjcbird-mac.png"
     },
     "win": { "target": ["nsis"], "icon": "assets/tjcbird.ico" },
     "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true },

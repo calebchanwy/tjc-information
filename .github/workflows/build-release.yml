@@ -63,8 +63,9 @@ jobs:
         run: |
           node scripts/prepare-signing-config.cjs mac
           npm run package -- --mac --${{ matrix.arch }} --config "$RUNNER_TEMP/tjc-signing-config.json"
-          app="dist/mac/TJC Service.app"
-          if [[ "${{ matrix.arch }}" == "arm64" ]]; then app="dist/mac-arm64/TJC Service.app"; fi
+          product_name=$(node -p "require('./package.json').build.productName")
+          app="dist/mac/$product_name.app"
+          if [[ "${{ matrix.arch }}" == "arm64" ]]; then app="dist/mac-arm64/$product_name.app"; fi
           codesign --verify --deep --strict --verbose=2 "$app"
           xcrun stapler validate "$app"
       - name: Sign Windows application
@@ -84,7 +85,8 @@ jobs:
           npm run package -- --win --${{ matrix.arch }} --config "$env:RUNNER_TEMP/tjc-signing-config.json"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $files = @(Get-ChildItem -Path dist -Filter '*.exe' -File)
-          $app = Get-Item -LiteralPath 'dist/win-unpacked/TJC Service.exe'
+          $productName = node -p "require('./package.json').build.productName"
+          $app = Get-Item -LiteralPath "dist/win-unpacked/$productName.exe"
           if ($files.Count -eq 0) { throw 'No Windows installer was produced.' }
           foreach ($file in (@($app) + $files)) {
             $signature = Get-AuthenticodeSignature -LiteralPath $file.FullName

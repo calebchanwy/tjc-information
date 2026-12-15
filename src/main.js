@@ -3,7 +3,8 @@ const path = require('path')
 const presentation = require('./presentation')
 const deviceSettings = require('./device-settings')
 
-const iconPath = path.join(__dirname, '..', 'assets', process.platform === 'win32' ? 'tjcbird.ico' : 'tjcbird.png')
+const iconFile = { darwin: 'tjcbird-mac.png', win32: 'tjcbird.ico' }
+const iconPath = path.join(__dirname, '..', 'assets', iconFile[process.platform] || 'tjcbird.png')
 let adminWindow = null
 let projectorWindow = null
 let liveSlide = presentation.defaults('welcome')
@@ -130,7 +131,10 @@ function createWindows() {
   })
 
   adminWindow.on('closed', () => { adminWindow = null })
-  projectorWindow.on('closed', () => { projectorWindow = null })
+  projectorWindow.on('closed', () => {
+    projectorWindow = null
+    if (adminWindow && !adminWindow.isDestroyed()) adminWindow.webContents.send('verse:update', null)
+  })
 }
 
 app.whenReady().then(() => {
@@ -174,7 +178,7 @@ ipcMain.handle('verse:update', (event, data) => {
   projectorWindow.webContents.send('verse:update', liveSlide)
   return { ok: true }
 })
-ipcMain.handle('verse:current', () => liveSlide)
+ipcMain.handle('verse:current', () => projectorWindow && !projectorWindow.isDestroyed() ? liveSlide : null)
 ipcMain.handle('projector:google-slides-preview', async event => {
   if (!adminWindow || event.sender !== adminWindow.webContents || event.senderFrame !== adminWindow.webContents.mainFrame) {
     return { ok: false, error: 'Only the admin window can view the live projector preview.' }

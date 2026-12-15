@@ -1,18 +1,39 @@
-# TJC Service
+# True Jesus Church Information
 
 [![Build, test and release](https://github.com/calebchanwy/tjc-information/actions/workflows/build-release.yml/badge.svg)](https://github.com/calebchanwy/tjc-information/actions/workflows/build-release.yml)
 
 ## Overview
 
-TJC Service is an Electron desktop app for preparing and projecting church
+True Jesus Church Information is an Electron desktop app for preparing and projecting church
 service slides. The control centre maintains separate drafts and a live
 projector display, with bilingual titles and Bible references, hymn plans,
 Communion, announcements and other service slides.
 
 - Edits update the draft preview; select **Show slide** or **Publish this
   draft to projector** to change the live display.
-- In a hymn plan, click the circle to highlight a hymn. Click it again to
+- Tab cycles through the chosen Bible book language, **Chapter**, and
+  **Verse / range**, then back to that book field. Shift+Tab cycles backwards;
+  Escape moves focus to the slide picker.
+  Press Enter in a book field to choose the first suggestion and move to
+  **Chapter**; press Enter again to move to **Verse / range**. An edited verse
+  publishes when you press Enter or leave the field. Clearing it does not publish.
+- Hymnal edits publish immediately instead of waiting for the Publish button.
+- An empty Bible reference or Service hymns slide shows the Service title
+  instead, while **Projector output** still marks the selected card as live.
+  The original draft remains editable.
+- Use **Reset sermon and hymns** to the right of **Service Type** to clear both
+  titles, the service type, the Bible reference, and the Service hymns plan
+  after confirmation. Other slide content, appearance, settings, and the live
+  projector are unchanged.
+- In hymn search, use Up or Down to highlight a result and Enter to add it.
+  In the plan, click the circle to highlight a hymn. Click it again to
   clear the highlight, or drag the hymn row to reorder it.
+- On the Holy Communion slide, Bread and Cup instructions fit independently
+  within their own spaces without shrinking the headings or the other section.
+- When the editor has enough room, paired text fields sit side by side,
+  and the hymn plan sits alongside other slide controls.
+- The sidebar starts collapsed with the white TJC dove. Use the arrow at
+  the bottom to show the full logo and navigation labels.
 - Use **Settings → Slide visibility** to hide or restore Prayer requests,
   Announcements, and Service times without losing their drafts. Use the **+**
   card at the end of the slide list to create a custom title and content
@@ -27,18 +48,19 @@ Communion, announcements and other service slides.
   and **Blank screen** is its last card.
 - In **Personalisation**, select a slide and then the **Text to style**.
   Change its font, size, or colour and check the draft preview without
-  affecting the projector. Choose **Slide default** to restore the original
-  font for a text field. **Settings**
+  affecting the projector. Choose **Slide default** to restore the default
+  font for a text field. English titles on Service title, Service hymns,
+  and Bible reference slides default to Source Sans Pro Semibold. **Settings**
   controls the Welcome slide date and clock format, projector monitor and
   aspect ratio, preview proportions, and hymn limits. A fixed projector ratio
   adds black bars as needed; the automatic preview follows the live ratio.
 - Some slides can display an HTTPS website instead. Published Google Slides
-  links open without the Google Slides player bar. In the editor, **Google
-  Slides controls** replace the draft preview for those links. Showing a deck
-  from **Projector output** opens its live projector preview and controls
-  below **Choose a slide to edit**. Use **Previous slide** and **Next slide**
-  there to navigate the live deck. External sites require
-  internet access and may block embedding.
+  links open without the Google Slides player bar. Use **Show Google Slides
+  on projector** or select the deck from **Projector output**. The live preview
+  and **Previous slide** and **Next slide** controls appear only while a Google
+  Slides deck is on the projector. The preview refreshes faster just after
+  navigation and pauses when the Service tab or admin window is hidden.
+  External sites require internet access and may block embedding.
 
 ## Architecture
 
@@ -65,8 +87,9 @@ flowchart LR
 
 The shared renderer in [`src/presentation.js`](src/presentation.js) is used by
 both windows. Drafts are stored locally; live output changes only when sent.
-The [TJC identity guidelines](https://identity.tjc.org/) inform the design;
-the bundled fonts include their SIL Open Font Licenses.
+The control centre uses navy and the Pantone 314 C blue accent from the
+[TJC identity guidelines](https://identity.tjc.org/). The bundled fonts
+include their SIL Open Font Licenses.
 
 ## Setup
 
@@ -79,6 +102,10 @@ npm ci
 npm run build:css
 npm start
 ```
+
+On macOS, `npm start` caches a branded copy of the Electron bundle under
+`node_modules/.cache` so the Dock shows **True Jesus Church Information**.
+It still runs the source checkout and uses the existing development data.
 
 Connect a projector and choose its display in **Settings**. For CSS
 development, use `npm run watch:css`.
@@ -97,7 +124,8 @@ SmartScreen may still warn for a newly signed application; follow your
 organisation's security policy. Releases include SHA-256 checksums.
 
 To package locally, run `npm run package`; files are written to `dist/`.
-Platform-specific packaging tools may be required.
+Platform-specific packaging tools may be required. The macOS build and Dock
+use a rounded-square dove icon; Windows and Linux use their existing artwork.
 
 The project pins an electron-builder 27 prerelease to use its patched
 packaging dependencies. The `node-gyp` override keeps its archive dependency

@@ -372,7 +372,7 @@ test('Communion renderer applies independent font styles to text and hymn number
     cupItalic: true, cupUnderline: true, communionHymnsColor: '#334455' })
   const text = nodes.filter(node => node.className === 'communion-text')
   assert.equal(text[0].style.fontFamily, 'Georgia')
-  assert.equal(text[0].style.fontSize, '1.5em')
+  assert.equal(text[0].style['--communion-part-size'], '1.5em')
   assert.equal(text[0].style.color, '#123456')
   assert.equal(text[0].style.fontWeight, '700')
   assert.equal(text[1].style.fontStyle, 'italic')
@@ -413,6 +413,33 @@ test('projector resizes the canvas to the entire frame at multiple aspect ratios
     assert.equal(parseFloat(host.style.height), 720 * height / width)
     assert.equal(host.style.transform, `translate(-50%, -50%) scale(${width / 720})`)
   }
+})
+
+test('empty Bible and service hymn drafts show the styled service title without changing the draft', () => {
+  for (const draft of [
+    { type: 'bible', englishBook: ' ', chapter: ' ', verse: '' },
+    { type: 'hymns', hymnNumbers: ', \n' }
+  ]) {
+    const output = presentation.slideForOutput({ ...draft, chineseTitle: '安息日聚會', showReminder: false }, {
+      englishTitle: 'Stale title', styleTitleZhFont: 'Georgia'
+    })
+    assert.equal(output.type, 'service')
+    assert.equal(output.englishTitle, '')
+    assert.equal(output.chineseTitle, '安息日聚會')
+    assert.equal(output.styleTitleZhFont, 'Georgia')
+    assert.equal(output.showReminder, false)
+    assert.notEqual(draft.type, output.type)
+  }
+})
+
+test('output keeps existing references, populated hymn plans and empty Hymnal slides', () => {
+  for (const draft of [
+    { type: 'bible', chineseBook: '約翰福音' },
+    { type: 'bible', verse: '16' },
+    { type: 'bible', english: 'John' },
+    { type: 'hymns', hymnNumbers: '4', selectedHymn: '' },
+    { type: 'hymnal', hymnNumbers: '' }
+  ]) assert.deepEqual(presentation.slideForOutput(draft), presentation.normalize(draft))
 })
 
 test('bilingual slide headings omit blank title lines', () => {
@@ -495,6 +522,43 @@ test('fit can reduce content to accommodate ultrawide projector layouts', () => 
   try {
     assert.equal(presentation.fit(host), true)
     assert.equal(content.style.fontSize, '12px')
+  } finally {
+    if (originalGetComputedStyle === undefined) delete global.getComputedStyle
+    else global.getComputedStyle = originalGetComputedStyle
+  }
+})
+
+test('Communion fit shrinks only the overflowing instructions and flags text that still cannot fit', () => {
+  const originalGetComputedStyle = global.getComputedStyle
+  function instruction(size, largestFit) {
+    return {
+      style: { fontSize: '' }, size, largestFit, clientWidth: 300, scrollWidth: 300, clientHeight: 100,
+      get scrollHeight() { return parseFloat(this.style.fontSize || this.size) > this.largestFit ? 150 : 100 }
+    }
+  }
+  const bread = instruction(30, 18)
+  const cup = instruction(22, 22)
+  const hymns = instruction(32, 32)
+  const content = { style: {}, size: 23, clientWidth: 676, scrollWidth: 676, clientHeight: 280, scrollHeight: 280 }
+  const host = {
+    parentElement: { clientWidth: 720, clientHeight: 405 }, style: {},
+    querySelector: selector => selector === '.slide-content' ? content : null,
+    querySelectorAll: selector => selector.includes('.communion-text') ? [bread, cup, hymns]
+      : selector.includes('.slide-content') ? [content] : []
+  }
+  global.getComputedStyle = node => ({ fontSize: node.style.fontSize || `${node.size}px` })
+  try {
+    assert.equal(presentation.fit(host), true)
+    assert.equal(bread.style.fontSize, '18px')
+    assert.equal(cup.style.fontSize, '')
+    assert.equal(hymns.style.fontSize, '')
+    assert.equal(content.style.fontSize, undefined)
+
+    bread.largestFit = 30
+    cup.largestFit = 10
+    assert.equal(presentation.fit(host), false)
+    assert.equal(bread.style.fontSize, '')
+    assert.equal(cup.style.fontSize, '12px')
   } finally {
     if (originalGetComputedStyle === undefined) delete global.getComputedStyle
     else global.getComputedStyle = originalGetComputedStyle
@@ -680,6 +744,8 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
   assert.equal((await capture(adminEvent)).image, 'data:image/jpeg;base64,cHJldmlldw==')
   assert.equal(captures, 1)
   projector.closed = true
+  projector.events.closed()
+  assert.deepEqual(admin.sent.at(-1), ['verse:update', null])
   assert.equal(handlers['verse:update']({ sender: admin.webContents }, { type: 'blank' }).ok, false)
-  assert.equal(handlers['verse:current']().type, 'announcements')
+  assert.equal(handlers['verse:current'](), null)
 })

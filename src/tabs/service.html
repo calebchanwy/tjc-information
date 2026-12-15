@@ -12,7 +12,15 @@
     </section>
 
     <div class="editor-workspace">
-      <div id="shared-fields" class="control-fields shared-slide-fields" role="group" aria-label="Shared titles and service type"></div>
+      <div id="shared-fields" class="control-fields shared-slide-fields" role="group" aria-label="Shared titles and service type">
+        <div id="service-type-row" class="service-type-row">
+          <div class="control-actions">
+            <button id="reset-sermon" type="button" aria-label="Reset sermon and hymns" title="Reset sermon and hymns">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 2v6h6" /><path d="M3.05 13A9 9 0 1 0 5.64 5.64L3 8" /></svg>
+            </button>
+          </div>
+        </div>
+      </div>
       <section class="control-card editor-controls" aria-labelledby="editor-title">
         <h2 id="editor-title">Edit content</h2>
         <fieldset id="editor-slide-picker" class="slide-picker">
@@ -30,28 +38,30 @@
         </fieldset>
 
         <div class="editor-content">
-          <div>
-            <section id="website-controls" class="website-controls" aria-label="Website embedding" hidden>
-              <label class="control-field" for="embedWebsite">
-                <input id="embedWebsite" type="checkbox" /> Embed website instead of this slide
-              </label>
-              <label class="control-field" for="websiteUrl">Website embed URL
-                <input id="websiteUrl" type="url" placeholder="https://…" />
-              </label>
-              <p class="control-help">Use an HTTPS embed link. Published Google Slides links are converted automatically; or use File → Share → Publish to web → Embed and paste the iframe URL, not the HTML. Some sites block embedding; a blank or refused frame cannot always be detected. Internet access is required.</p>
-            </section>
-            <div id="slide-fields" class="control-fields"></div>
+          <div class="editor-form">
+            <div class="editor-fields">
+              <section id="website-controls" class="website-controls" aria-label="Website embedding" hidden>
+                <label class="control-field" for="embedWebsite">
+                  <input id="embedWebsite" type="checkbox" /> Embed website instead of this slide
+                </label>
+                <label class="control-field" for="websiteUrl">Website embed URL
+                  <input id="websiteUrl" type="url" placeholder="https://…" />
+                </label>
+                <p class="control-help">Use an HTTPS embed link. Published Google Slides links are converted automatically; or use File → Share → Publish to web → Embed and paste the iframe URL, not the HTML. Some sites block embedding; a blank or refused frame cannot always be detected. Internet access is required.</p>
+              </section>
+              <div id="slide-fields" class="control-fields"></div>
+            </div>
             <section id="hymn-plan-editor" class="hymn-plan" aria-labelledby="hymn-plan-title" hidden>
               <h3 id="hymn-plan-title">Hymn plan</h3>
               <input id="selectedHymn" type="hidden" />
               <div class="control-field">
-                <input id="hymn-search" aria-label="Search hymn by number or title" placeholder="e.g. 184 or Great is Thy Faithfulness" autocomplete="off" />
+                <input id="hymn-search" role="combobox" aria-label="Search hymn by number or title" aria-autocomplete="list" aria-controls="hymn-suggestions" aria-expanded="false" placeholder="e.g. 184 or Great is Thy Faithfulness" autocomplete="off" />
               </div>
               <div class="relative">
-                <div id="hymn-suggestions" class="absolute left-0 right-0 top-full z-20 mt-2 hidden max-h-64 overflow-y-auto rounded-md border border-slate-200 bg-white shadow-lg"></div>
+                <div id="hymn-suggestions" role="listbox" aria-label="Matching hymns" class="absolute left-0 right-0 top-full z-20 mt-2 hidden max-h-64 overflow-y-auto rounded-md border border-slate-200 bg-white shadow-lg"></div>
               </div>
               <div id="selected-hymns" class="space-y-2 mt-4"></div>
-              <div id="hymn-empty-state" class="control-help">Choose a hymn and press Enter to add it. Drag or use the move buttons to reorder.</div>
+              <div id="hymn-empty-state" class="control-help">Use the arrow keys to choose a hymn and Enter to add it. Drag or use the move buttons to reorder.</div>
             </section>
           </div>
           <div class="draft-preview">
@@ -62,7 +72,7 @@
             </section>
             <section id="google-slides-controls" aria-labelledby="google-slides-title" hidden>
               <h3 id="google-slides-title" tabindex="-1">Google Slides controls</h3>
-              <p id="google-slides-help" class="control-help">Show the deck on the projector to enable navigation.</p>
+              <p id="google-slides-help" class="control-help"></p>
               <img id="google-slides-preview" alt="Live projector output" hidden />
               <p id="google-slides-preview-status" class="control-status" role="status" hidden></p>
               <div class="control-actions google-slides-navigation" role="group" aria-label="Live Google Slides navigation">
