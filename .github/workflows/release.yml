@@ -49,3 +49,4 @@ jobs:
             gh release upload "$RELEASE_TAG" release-files/* --clobber
           else
             gh release create "$RELEASE_TAG" release-files/* --verify-tag --generate-notes --title "TJC Information $RELEASE_TAG" "${flags[@]}"
+          fi
