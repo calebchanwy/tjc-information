@@ -1,5 +1,5 @@
 {
-  "name": "tjc-service",
+  "name": "tjc-information",
   "version": "1.0.0",
   "description": "A desktop application providing information for worship attendees of the True Jesus Church",
   "main": "src/main.js",
@@ -13,14 +13,14 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/calebchanwy/tjc-service.git"
+    "url": "git+https://github.com/calebchanwy/tjc-information.git"
   },
   "author": "Caleb Chan",
   "license": "MIT",
   "bugs": {
-    "url": "https://github.com/calebchanwy/tjc-service/issues"
+    "url": "https://github.com/calebchanwy/tjc-information/issues"
   },
-  "homepage": "https://github.com/calebchanwy/tjc-service#readme",
+  "homepage": "https://github.com/calebchanwy/tjc-information#readme",
   "devDependencies": {
     "autoprefixer": "^10.4.23",
     "electron": "^45.7.0",
@@ -31,7 +31,7 @@
   "build": {
     "appId": "org.tjc.service",
     "productName": "True Jesus Church Information",
-    "artifactName": "TJC-Service-${version}-${os}-${arch}.${ext}",
+    "artifactName": "TJC-Information-${version}-${os}-${arch}.${ext}",
     "publish": null,
     "fileOptions": {
       "files": ["src/**/*", "assets/**/*", "package.json"]

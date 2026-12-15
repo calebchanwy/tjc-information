@@ -5,8 +5,10 @@
 ## Download and install
 
 Open the **[latest release](https://github.com/calebchanwy/tjc-information/releases/latest)**,
-expand **Assets**, and pick the `TJC-Service` download for your computer.
+expand **Assets**, and choose the installer for your platform and processor.
 Skip the **Source code** downloads. You don't need Node.js or npm to run the app.
+Existing v1.0.0 downloads retain their original filenames; future releases will
+use `TJC-Information`.
 
 | Your computer | Download and install |
 | --- | --- |
@@ -71,8 +73,8 @@ include their SIL Open Font Licenses.
 Development requires [Node.js](https://nodejs.org/) 22.12 or later and npm.
 
 ```sh
-git clone https://github.com/calebchanwy/tjc-service.git
-cd tjc-service
+git clone https://github.com/calebchanwy/tjc-information.git
+cd tjc-information
 npm ci
 npm run build:css
 npm start

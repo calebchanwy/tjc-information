@@ -29,3 +29,7 @@ test('signed release configurations retain their platform icons', () => {
   assert.equal(prepare('mac', mac, build).mac.icon, build.mac.icon)
   assert.equal(prepare('win', win, build).win.icon, build.win.icon)
 })
+
+test('release installers use the TJC-Information name', () => {
+  assert.equal(build.artifactName, 'TJC-Information-${version}-${os}-${arch}.${ext}')
+})

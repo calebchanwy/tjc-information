@@ -52,7 +52,7 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
       - uses: actions/upload-artifact@v4
         with:
-          name: TJC-Service-${{ matrix.platform }}-${{ matrix.arch }}
+          name: TJC-Information-${{ matrix.platform }}-${{ matrix.arch }}
           if-no-files-found: error
           retention-days: 14
           path: |
@@ -71,7 +71,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          pattern: TJC-Service-*
+          pattern: TJC-Information-*
           path: release-files
           merge-multiple: true
       - name: Generate checksums
@@ -90,5 +90,5 @@ jobs:
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release upload "$RELEASE_TAG" release-files/* --clobber
           else
-            gh release create "$RELEASE_TAG" release-files/* --verify-tag --generate-notes --title "TJC Service $RELEASE_TAG" "${flags[@]}"
+            gh release create "$RELEASE_TAG" release-files/* --verify-tag --generate-notes --title "TJC Information $RELEASE_TAG" "${flags[@]}"
           fi
