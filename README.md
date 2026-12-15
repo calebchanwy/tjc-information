@@ -11,6 +11,8 @@ Communion, announcements and other service slides.
 
 - Edits update the draft preview; select **Show slide** or **Publish this
   draft to projector** to change the live display.
+- In a hymn plan, click the circle to highlight a hymn. Click it again to
+  clear the highlight, or drag the hymn row to reorder it.
 - Use **Settings → Slide visibility** to hide or restore Prayer requests,
   Announcements, and Service times without losing their drafts. Use the **+**
   card at the end of the slide list to create a custom title and content

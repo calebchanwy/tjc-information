@@ -38,11 +38,11 @@
 .hymn-plan-item { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px; }
 .hymn-plan-item, .hymn-plan-choice { cursor: grab; }
 .hymn-plan-choice * { cursor: inherit; }
-.hymn-highlight-state { pointer-events: none; }
+.hymn-plan-choice .hymn-select-target { flex: none; cursor: pointer; }
 .hymn-dragging, .hymn-dragging * { cursor: grabbing !important; }
 .hymn-plan-item .hymn-plan-choice { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .hymn-plan-choice > span { min-width: 0; overflow-wrap: anywhere; }
-.hymn-highlight-state { flex-shrink: 0; width: 22px; height: 22px; }
+.hymn-highlight-state { pointer-events: none; width: 22px; height: 22px; }
 .hymn-plan-choice[aria-pressed=true] .hymn-highlight-state path:first-child { fill: #2b3b76; }
 .hymn-plan-choice[aria-pressed=true] .hymn-highlight-state path:last-child { stroke: white; }
 .hymn-reorder-actions { display: flex; align-items: center; gap: 6px; color: #64748b; font-size: 12px; }

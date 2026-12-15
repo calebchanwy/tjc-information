@@ -41,14 +41,18 @@ window.initHymnPanel = function () {
       label.className = 'hymn-plan-choice'
       const caption = document.createElement('span')
       caption.textContent = `${number} — ${title}`
-      const selection = icon(current.value === number
+      const isSelected = current.value === number
+      const selectTarget = document.createElement('span')
+      selectTarget.className = 'hymn-select-target'
+      selectTarget.title = isSelected ? 'Clear hymn selection' : 'Select hymn'
+      const selection = icon(isSelected
         ? ['M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20', 'M7 12l3 3 7-7']
         : ['M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20'])
       selection.setAttribute('class', 'hymn-highlight-state')
-      label.append(caption, selection)
-      label.title = current.value === number ? 'Remove hymn highlight' : 'Highlight this hymn'
-      label.setAttribute('aria-label', `Highlight hymn ${number}: ${title}`)
-      label.setAttribute('aria-pressed', String(current.value === number))
+      selectTarget.appendChild(selection)
+      label.append(caption, selectTarget)
+      label.setAttribute('aria-label', `Select hymn ${number}: ${title}`)
+      label.setAttribute('aria-pressed', String(isSelected))
       label.addEventListener('click', () => {
         current.value = current.value === number ? '' : number
         commitPlan()
