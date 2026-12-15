@@ -8,6 +8,7 @@ const iconPath = path.join(__dirname, '..', 'assets', iconFile[process.platform]
 let adminWindow = null
 let projectorWindow = null
 let liveSlide = presentation.defaults('welcome')
+let liveType = liveSlide.type
 let projectorDisplayId = null
 let projectorAspectRatio = 'auto'
 let deviceSettingsError = ''
@@ -159,7 +160,7 @@ app.whenReady().then(() => {
   })
 })
 
-ipcMain.handle('verse:update', (event, data) => {
+ipcMain.handle('verse:update', (event, data, options) => {
   if (!adminWindow || event.sender !== adminWindow.webContents) {
     return { ok: false, error: 'Only the admin window can update the projector.' }
   }
@@ -167,6 +168,14 @@ ipcMain.handle('verse:update', (event, data) => {
     return { ok: false, error: 'Projector window is closed. Restart the application to reconnect.' }
   }
   const nextSlide = presentation.normalize(data)
+  const selectedType = options?.selectedType ?? nextSlide.type
+  if (selectedType !== nextSlide.type &&
+      !(nextSlide.type === 'service' && ['bible', 'hymns'].includes(selectedType))) {
+    return { ok: false, error: 'Selected card does not match the projector slide.' }
+  }
+  if (options?.onlyIfLive && selectedType !== liveType) {
+    return { ok: false, error: 'That slide is no longer live. The projector was not changed.' }
+  }
   if (nextSlide.embedWebsite) {
     try {
       presentation.websiteURL(nextSlide.websiteUrl)
@@ -175,10 +184,12 @@ ipcMain.handle('verse:update', (event, data) => {
     }
   }
   liveSlide = nextSlide
+  liveType = selectedType
   projectorWindow.webContents.send('verse:update', liveSlide)
   return { ok: true }
 })
-ipcMain.handle('verse:current', () => projectorWindow && !projectorWindow.isDestroyed() ? liveSlide : null)
+ipcMain.handle('verse:current', () => projectorWindow && !projectorWindow.isDestroyed()
+  ? { ...liveSlide, selectedType: liveType } : null)
 ipcMain.handle('projector:google-slides-preview', async event => {
   if (!adminWindow || event.sender !== adminWindow.webContents || event.senderFrame !== adminWindow.webContents.mainFrame) {
     return { ok: false, error: 'Only the admin window can view the live projector preview.' }

@@ -3,11 +3,7 @@
     <section class="control-card projector-controls" aria-labelledby="projector-controls-title">
       <h2 id="projector-controls-title">Projector output</h2>
       <p id="live-summary" class="live-summary" role="status" aria-live="polite">Projector state not yet available.</p>
-      <p id="output-help" class="control-help">Click to show a saved slide. Google Slides open their controls in the editor.</p>
-      <details id="output-slides-panel" class="slide-list-panel" open>
-        <summary id="output-slides-summary">Slides</summary>
-        <div id="output-slides" class="slide-picker-grid" role="group" aria-label="Slides to show on projector" aria-describedby="output-help"></div>
-      </details>
+      <div id="output-slides" class="slide-picker-grid" role="group" aria-label="Slides to show on projector"></div>
       <p id="output-status" class="control-status" role="status" aria-live="polite"></p>
     </section>
 
@@ -90,9 +86,9 @@
           </div>
         </div>
 
-        <div class="editor-publish">
+        <div class="editor-update">
           <div class="control-actions">
-            <button id="send" type="button" class="primary">Publish this draft to projector</button>
+            <button id="update-slide" type="button" class="primary">Update slide</button>
           </div>
           <p id="slide-status" class="control-status" role="status" aria-live="polite"></p>
         </div>

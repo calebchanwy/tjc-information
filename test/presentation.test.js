@@ -49,6 +49,9 @@ test('text style metadata and flat defaults cover visible fields without changin
     for (const field of fields) {
       assert.equal(defaults[`style${field.key}Size`], 100)
       assert.equal(defaults[`style${field.key}Color`], field.color)
+      assert.equal(defaults[`style${field.key}Bold`], '')
+      assert.equal(defaults[`style${field.key}Italic`], '')
+      assert.equal(defaults[`style${field.key}Underline`], '')
     }
   }
   assert.equal(presentation.defaults('bible').styleTitleEnColor, '#000000')
@@ -58,6 +61,7 @@ test('text style metadata and flat defaults cover visible fields without changin
     assert.equal(presentation.defaults(type).styleHeadingZhColor, '#000000')
   }
   assert.equal(presentation.defaults('welcome').styleReminderZhColor, '#000000')
+  assert.equal(presentation.defaults('welcome').styleWelcomeZhColor, '#23356f')
   assert.equal(presentation.defaults('service').styleReminderZhColor, '#ffffff')
   assert.equal(presentation.defaults('welcome').styleClockSize, 100)
   assert.equal(presentation.defaults('welcome').styleDateColor, '#ffffff')
@@ -81,6 +85,48 @@ test('text style normalization clamps sizes and restores invalid colors to slide
   assert.equal(data.styleChapterSize, 100)
   assert.deepEqual(presentation.normalize(data), data)
   assert.equal(presentation.normalize({ type: 'welcome', styleReminderEnColor: '#bad' }).styleReminderEnColor, '#000000')
+})
+
+test('text appearance controls normalize safely and render per field', () => {
+  const data = presentation.normalize({
+    type: 'custom-1', customTitle: 'Sunday gathering', bodyEn: 'Bring lunch',
+    styleHeadingEnBold: 'true', styleHeadingEnItalic: 'true', styleHeadingEnUnderline: 'true',
+    styleHeadingEnAlign: 'right', styleHeadingEnLineSpacing: '1.5', styleHeadingEnLetterSpacing: 2,
+    styleBodyEnAlign: 'center', styleBodyEnLineSpacing: '1.8', styleBodyEnLetterSpacing: -1
+  })
+  assert.equal(data.styleHeadingEnAlign, 'right')
+  assert.equal(data.styleHeadingEnLineSpacing, '1.5')
+  assert.equal(data.styleHeadingEnLetterSpacing, 2)
+  assert.equal(presentation.normalize({
+    type: 'custom-1', styleHeadingEnAlign: 'justify', styleHeadingEnLineSpacing: '9',
+    styleHeadingEnLetterSpacing: 20
+  }).styleHeadingEnAlign, '')
+  const normalized = presentation.normalize({
+    type: 'custom-1', styleHeadingEnAlign: 'justify', styleHeadingEnLineSpacing: '9',
+    styleHeadingEnLetterSpacing: 20
+  })
+  assert.equal(normalized.styleHeadingEnLineSpacing, '')
+  assert.equal(normalized.styleHeadingEnLetterSpacing, 10)
+  const regular = presentation.normalize({ type: 'custom-1', styleHeadingEnBold: 'false' })
+  assert.equal(regular.styleHeadingEnBold, 'false')
+
+  const { host, nodes } = makeHost()
+  presentation.render(host, data)
+  const heading = nodes.find(node => node.textContent === 'Sunday gathering')
+  const body = nodes.find(node => node.className.split(' ').includes('text-column'))
+  assert.equal(heading.style.fontWeight, '700')
+  assert.equal(heading.style.fontStyle, 'italic')
+  assert.equal(heading.style.textDecoration, 'underline')
+  assert.equal(heading.style.textAlign, 'right')
+  assert.equal(heading.style.lineHeight, '1.5')
+  assert.equal(heading.style.letterSpacing, '2px')
+  assert.equal(body.style.textAlign, 'center')
+  assert.equal(body.style.lineHeight, '1.8')
+  assert.equal(body.style.letterSpacing, '-1px')
+
+  const regularSlide = makeHost()
+  presentation.render(regularSlide.host, { type: 'custom-1', customTitle: 'Sunday gathering', styleHeadingEnBold: 'false' })
+  assert.equal(regularSlide.nodes.find(node => node.textContent === 'Sunday gathering').style.fontWeight, '400')
 })
 
 function makeHost() {
@@ -185,6 +231,26 @@ test('renderer styles bilingual text, fixed labels, Bible numbers and selected h
   assert.equal(find(welcome.nodes, 'clock-time').style.color, '#abcdef')
   assert.equal(find(welcome.nodes, 'clock-date').style['--field-scale'], 0.8)
   assert.equal(find(welcome.nodes, 'clock-date').style.color, '#fedcba')
+})
+
+test('Silence devices always shows both languages and shares the muted-device icons with Welcome', () => {
+  const devices = makeHost()
+  presentation.render(devices.host, {
+    type: 'devices', showReminder: false, styleReminderZhColor: '#bde9f5'
+  })
+  const panel = devices.nodes.find(node => node.className === 'device-reminder')
+  const [message, icons] = panel.children
+  const [english, chinese] = message.children[0].children
+  const { reminderEn, reminderZh } = presentation.defaults('devices')
+  assert.equal(english.textContent, reminderEn)
+  assert.equal(chinese.textContent, reminderZh)
+  assert.equal(chinese.style.color, '#bde9f5')
+  const pictograms = icons.children.map(icon => icon['aria-label'])
+  assert.deepEqual(pictograms, ['Silenced phone', 'Muted notifications'])
+
+  const welcome = makeHost()
+  presentation.render(welcome.host, { type: 'welcome', showReminder: true })
+  assert.deepEqual(welcome.nodes.filter(node => node.role === 'img').map(icon => icon['aria-label']), pictograms)
 })
 
 test('custom slides keep independent titles and both content blocks through normalization', () => {
@@ -337,12 +403,16 @@ test('Communion formatting is independent, type safe and preserved in normalized
   const data = presentation.normalize({
     type: 'communion', bread: 'Bread reading', cup: 'Cup reading',
     breadFont: 'Georgia', breadSize: 150, breadColor: '#123456', breadBold: true,
+    breadAlign: 'center', breadLineSpacing: '1.5', breadLetterSpacing: 1,
     cupItalic: true, cupUnderline: true, communionHymnsColor: '#334455'
   })
   assert.equal(data.breadFont, 'Georgia')
   assert.equal(data.breadSize, 150)
   assert.equal(data.breadColor, '#123456')
   assert.equal(data.breadBold, true)
+  assert.equal(data.breadAlign, 'center')
+  assert.equal(data.breadLineSpacing, '1.5')
+  assert.equal(data.breadLetterSpacing, 1)
   assert.equal(data.cupBold, false)
   assert.equal(data.cupItalic, true)
   assert.equal(data.cupUnderline, true)
@@ -369,12 +439,16 @@ test('Communion renderer applies independent font styles to text and hymn number
   const host = { ownerDocument: document, style: { setProperty() {} }, replaceChildren() {}, appendChild() {} }
   presentation.render(host, { type: 'communion', hymnNumbers: '1,2', selectedHymn: '1',
     breadFont: 'Georgia', breadSize: 150, breadColor: '#123456', breadBold: true,
+    breadAlign: 'center', breadLineSpacing: '1.5', breadLetterSpacing: 1,
     cupItalic: true, cupUnderline: true, communionHymnsColor: '#334455' })
   const text = nodes.filter(node => node.className === 'communion-text')
   assert.equal(text[0].style.fontFamily, 'Georgia')
   assert.equal(text[0].style['--communion-part-size'], '1.5em')
   assert.equal(text[0].style.color, '#123456')
   assert.equal(text[0].style.fontWeight, '700')
+  assert.equal(text[0].style.textAlign, 'center')
+  assert.equal(text[0].style.lineHeight, '1.5')
+  assert.equal(text[0].style.letterSpacing, '1px')
   assert.equal(text[1].style.fontStyle, 'italic')
   assert.equal(text[1].style.textDecoration, 'underline')
   assert.equal(nodes.find(node => node.className === 'communion-hymn-lines').style['--hymn-color'], '#334455')
@@ -489,8 +563,9 @@ test('fit retains clock auto-sizing for styled fields', () => {
   const originalGetComputedStyle = global.getComputedStyle
   const time = {
     classList: { contains: () => false },
-    style: { fontSize: '' }, clientWidth: 100, clientHeight: 40, scrollHeight: 40,
-    get scrollWidth() { return parseFloat(this.style.fontSize || '86') > 80 ? 150 : 100 }
+    style: { fontSize: '' }, clientWidth: 100, clientHeight: 40,
+    get scrollWidth() { return parseFloat(this.style.fontSize || '86') > 80 ? 150 : 100 },
+    get scrollHeight() { return parseFloat(this.style.fontSize || '86') > 80 ? 48 : 40 }
   }
   const host = {
     parentElement: { clientWidth: 720, clientHeight: 405 }, style: {},
@@ -501,6 +576,33 @@ test('fit retains clock auto-sizing for styled fields', () => {
   try {
     assert.equal(presentation.fit(host), true)
     assert.equal(time.style.fontSize, '80px')
+  } finally {
+    if (originalGetComputedStyle === undefined) delete global.getComputedStyle
+    else global.getComputedStyle = originalGetComputedStyle
+  }
+})
+
+test('default clock text is slightly narrower than the date without enlarging a custom clock size', () => {
+  const originalGetComputedStyle = global.getComputedStyle
+  let fieldScale = '1'
+  const time = {
+    style: { fontSize: '' }, clientHeight: 100, scrollHeight: 100,
+    get clientWidth() { return 4 * parseFloat(this.style.fontSize || 80 * Number(fieldScale)) },
+    get scrollWidth() { return this.clientWidth }
+  }
+  const date = { clientWidth: 280 }
+  const host = {
+    parentElement: { clientWidth: 720, clientHeight: 405 }, style: {},
+    querySelector: selector => ({ '.clock-time': time, '.clock-date': date })[selector],
+    querySelectorAll: () => []
+  }
+  global.getComputedStyle = () => ({ fontSize: `${80 * Number(fieldScale)}px`, getPropertyValue: () => fieldScale })
+  try {
+    assert.equal(presentation.fit(host), true)
+    assert.equal(time.clientWidth, 266)
+    fieldScale = '0.5'
+    assert.equal(presentation.fit(host), true)
+    assert.equal(time.style.fontSize, '40px')
   } finally {
     if (originalGetComputedStyle === undefined) delete global.getComputedStyle
     else global.getComputedStyle = originalGetComputedStyle
@@ -571,8 +673,8 @@ test('preload receives latest live slide without overwriting a newer update', as
   let resolveCurrent
   const invokes = []
   const ipcRenderer = {
-    invoke: (channel, data) => {
-      invokes.push([channel, data])
+    invoke: (channel, ...args) => {
+      invokes.push([channel, ...args])
       return channel === 'verse:current' ? new Promise(resolve => { resolveCurrent = resolve }) : Promise.resolve({ ok: true })
     },
     on: (channel, callback) => { listener = callback }
@@ -587,8 +689,9 @@ test('preload receives latest live slide without overwriting a newer update', as
   resolveCurrent({ type: 'blank' })
   await Promise.resolve()
   assert.deepEqual(updates, [{ type: 'announcements' }])
-  await api.sendVerse({ type: 'hymnal' })
-  assert.equal(invokes.at(-1)[0], 'verse:update')
+  const options = { selectedType: 'hymnal', onlyIfLive: true }
+  await api.sendVerse({ type: 'hymnal' }, options)
+  assert.deepEqual(invokes.at(-1), ['verse:update', { type: 'hymnal' }, options])
 })
 
 test('main process restores monitor, saves changes, acknowledges sends and reports a closed projector', async () => {
@@ -663,6 +766,14 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
   assert.equal(projector.sent.at(-1)[1].styleHymnNumbersSize, 140)
   assert.equal(projector.sent.at(-1)[1].styleHymnNumbersColor, '#334455')
   assert.equal(handlers['verse:current']().type, 'hymnal')
+  const send = handlers['verse:update']
+  const sendEvent = { sender: admin.webContents }
+  const countBeforeUpdate = projector.sent.length
+  assert.match(send(sendEvent, { type: 'bible', verse: '16' }, { onlyIfLive: true }).error, /no longer live/)
+  assert.equal(projector.sent.length, countBeforeUpdate)
+  assert.equal(handlers['verse:current']().type, 'hymnal')
+  assert.equal(send(sendEvent, { type: 'hymnal', hymnNumbers: '93' }, { onlyIfLive: true }).ok, true)
+  assert.equal(projector.sent.at(-1)[1].hymnNumbers, '93')
   const rejectedWebsite = handlers['verse:update']({ sender: admin.webContents },
     { type: 'announcements', embedWebsite: true, websiteUrl: 'file:///bad' })
   assert.equal(rejectedWebsite.ok, false)
@@ -743,6 +854,16 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
   assert.match((await capture({ ...adminEvent, senderFrame: {} })).error, /Only the admin/)
   assert.equal((await capture(adminEvent)).image, 'data:image/jpeg;base64,cHJldmlldw==')
   assert.equal(captures, 1)
+
+  // The empty Bible card renders the service title, but only that card can update it.
+  assert.equal(send(sendEvent, { type: 'service' }, { selectedType: 'bible' }).ok, true)
+  assert.equal(handlers['verse:current']().type, 'service')
+  assert.equal(handlers['verse:current']().selectedType, 'bible')
+  assert.match(send(sendEvent, { type: 'service' }, { onlyIfLive: true }).error, /no longer live/)
+  assert.equal(send(sendEvent, { type: 'bible', verse: '16' }, { onlyIfLive: true }).ok, true)
+  assert.equal(projector.sent.at(-1)[1].verse, '16')
+  assert.equal(handlers['verse:current']().selectedType, 'bible')
+
   projector.closed = true
   projector.events.closed()
   assert.deepEqual(admin.sent.at(-1), ['verse:update', null])

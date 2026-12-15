@@ -54,7 +54,7 @@
   const textStyleFields = {
     welcome: [
       { key: 'WelcomeEn', label: 'Welcome (English)', color: '#000000' },
-      { key: 'WelcomeZh', label: 'Welcome (Chinese)', color: '#000000' },
+      { key: 'WelcomeZh', label: 'Welcome (Chinese)', color: '#23356f' },
       { key: 'ReminderEn', label: 'Device reminder (English)', color: '#000000' },
       { key: 'ReminderZh', label: 'Device reminder (Chinese)', color: '#000000' },
       { key: 'Clock', label: 'Clock', color: '#ffffff' },
@@ -155,8 +155,11 @@
   const fontFamilies = ['Source Sans Pro', 'Playfair Display', 'Arial', 'Georgia', 'Times New Roman', 'Verdana', 'Microsoft JhengHei']
   const communionStyles = Object.fromEntries(Object.keys(communionParts).flatMap(part => [
     [`${part}Font`, 'Source Sans Pro'], [`${part}Size`, 100], [`${part}Color`, '#000000'],
-    [`${part}Bold`, false], [`${part}Italic`, false], [`${part}Underline`, false]
+    [`${part}Bold`, false], [`${part}Italic`, false], [`${part}Underline`, false],
+    [`${part}Align`, ''], [`${part}LineSpacing`, ''], [`${part}LetterSpacing`, 0]
   ]))
+  const alignments = ['', 'left', 'center', 'right']
+  const lineSpacings = ['', '1', '1.2', '1.5', '1.8']
 
   function defaults(type = 'bible') {
     return {
@@ -173,7 +176,9 @@
         ? '帶著謙卑的心跪下。\n闔上雙眼，專心一意。\n先頌：「奉主耶穌聖名禱告」\n複頌讚詞：「哈利路亞，讚美主耶穌」\n用心靈與神對話，祈求祂賜聖靈充滿我們。\n最後以「阿們」結束禱告。'
         : '',
       ...Object.fromEntries(styleFieldsFor(type).flatMap(field => [
-        [`style${field.key}Font`, ''], [`style${field.key}Size`, 100], [`style${field.key}Color`, field.color]
+        [`style${field.key}Font`, ''], [`style${field.key}Size`, 100], [`style${field.key}Color`, field.color],
+        [`style${field.key}Bold`, ''], [`style${field.key}Italic`, ''], [`style${field.key}Underline`, ''],
+        [`style${field.key}Align`, ''], [`style${field.key}LineSpacing`, ''], [`style${field.key}LetterSpacing`, 0]
       ]))
     }
   }
@@ -193,6 +198,15 @@
       result[sizeKey] = Number.isFinite(result[sizeKey])
         ? Math.min(200, Math.max(50, result[sizeKey])) : 100
       if (!/^#[0-9a-f]{6}$/i.test(result[colorKey])) result[colorKey] = field.color
+      if (!alignments.includes(result[`style${field.key}Align`])) result[`style${field.key}Align`] = ''
+      if (!lineSpacings.includes(result[`style${field.key}LineSpacing`])) result[`style${field.key}LineSpacing`] = ''
+      for (const suffix of ['Bold', 'Italic', 'Underline']) {
+        const key = `style${field.key}${suffix}`
+        if (!['', 'true', 'false'].includes(result[key])) result[key] = ''
+      }
+      const letterSpacingKey = `style${field.key}LetterSpacing`
+      result[letterSpacingKey] = Number.isFinite(result[letterSpacingKey])
+        ? Math.min(10, Math.max(-2, result[letterSpacingKey])) : 0
     }
     result.reminderEn = reminderEn
     result.reminderZh = reminderZh
@@ -202,6 +216,11 @@
       if (!/^#[0-9a-f]{6}$/i.test(result[`${part}Color`])) result[`${part}Color`] = '#000000'
       result[`${part}Size`] = Number.isFinite(result[`${part}Size`])
         ? Math.min(200, Math.max(50, result[`${part}Size`])) : 100
+      if (!alignments.includes(result[`${part}Align`])) result[`${part}Align`] = ''
+      if (!lineSpacings.includes(result[`${part}LineSpacing`])) result[`${part}LineSpacing`] = ''
+      const letterSpacingKey = `${part}LetterSpacing`
+      result[letterSpacingKey] = Number.isFinite(result[letterSpacingKey])
+        ? Math.min(10, Math.max(-2, result[letterSpacingKey])) : 0
     }
     // Accept the original Bible payload as well as the new slide payload.
     if (typeof data.english === 'string') result.englishBook = data.english
@@ -273,6 +292,14 @@
       node.style.setProperty('--field-scale', data[`style${key}Size`] / 100)
       if (useHymnColor) node.style.setProperty('--hymn-color', data[`style${key}Color`])
       else node.style.color = data[`style${key}Color`]
+      if (data[`style${key}Bold`]) node.style.fontWeight = data[`style${key}Bold`] === 'true'
+        ? data[`style${key}Font`] === 'Source Sans Pro' ? '600' : '700'
+        : '400'
+      if (data[`style${key}Italic`]) node.style.fontStyle = data[`style${key}Italic`] === 'true' ? 'italic' : 'normal'
+      if (data[`style${key}Underline`]) node.style.textDecoration = data[`style${key}Underline`] === 'true' ? 'underline' : 'none'
+      if (data[`style${key}Align`]) node.style.textAlign = data[`style${key}Align`]
+      if (data[`style${key}LineSpacing`]) node.style.lineHeight = data[`style${key}LineSpacing`]
+      if (data[`style${key}LetterSpacing`]) node.style.letterSpacing = `${data[`style${key}LetterSpacing`]}px`
       return node
     }
     function bilingual(parent, en, zh, className = '', keys = ['TitleEn', 'TitleZh']) {
@@ -334,6 +361,9 @@
         : '400'
       node.style.fontStyle = data[`${part}Italic`] ? 'italic' : 'normal'
       node.style.textDecoration = data[`${part}Underline`] ? 'underline' : 'none'
+      if (data[`${part}Align`]) node.style.textAlign = data[`${part}Align`]
+      if (data[`${part}LineSpacing`]) node.style.lineHeight = data[`${part}LineSpacing`]
+      if (data[`${part}LetterSpacing`]) node.style.letterSpacing = `${data[`${part}LetterSpacing`]}px`
     }
 
     const logo = element('img', 'slide-logo')
@@ -355,8 +385,9 @@
       return
     }
     if (data.type === 'devices') {
-      bilingual(element('div', 'device-banner'), data.reminderEn, data.reminderZh, '', ['ReminderEn', 'ReminderZh'])
-      deviceIcons(element('div', 'device-icons'), element)
+      const panel = element('div', 'device-reminder')
+      bilingual(element('div', 'device-banner', undefined, panel), data.reminderEn, data.reminderZh, '', ['ReminderEn', 'ReminderZh'])
+      deviceIcons(panel, element)
       return
     }
 
@@ -433,23 +464,28 @@
 
   function deviceIcons(parent, element) {
     const icons = [
-      ['Muted phone', 'M8 3h8v18H8z M10 6h4 M10 18h4 M16 10l4-3v10l-4-3 M23 9l5 6 M28 9l-5 6'],
-      ['Silenced bell', 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18 M7 15h10l-2-3V9a3 3 0 0 0-6 0v3z M10 17h4 M5 19L19 5']
+      ['Silenced phone', 'M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z M10 5h4 M11 19h2'],
+      ['Muted notifications', 'M6 9a6 6 0 0 1 12 0c0 3.5 1 5.5 2.5 7l.5 1H3l.5-1C5 14.5 6 12.5 6 9z M10 20a2 2 0 0 0 4 0']
     ]
+    const strike = 'M3 3l18 18'
     const container = element('div', 'silence-icons', undefined, parent)
     icons.forEach(([label, path]) => {
       const doc = parent.ownerDocument
       const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg')
-      svg.setAttribute('viewBox', '0 0 32 24')
+      svg.setAttribute('viewBox', '0 0 24 24')
       svg.setAttribute('role', 'img')
       svg.setAttribute('aria-label', label)
-      const shape = doc.createElementNS('http://www.w3.org/2000/svg', 'path')
-      shape.setAttribute('d', path)
-      shape.setAttribute('fill', 'none')
-      shape.setAttribute('stroke', 'currentColor')
-      shape.setAttribute('stroke-width', '1.4')
-      shape.setAttribute('stroke-linejoin', 'round')
-      svg.appendChild(shape)
+      svg.setAttribute('fill', 'none')
+      svg.setAttribute('stroke', 'currentColor')
+      svg.setAttribute('stroke-width', '1.65')
+      svg.setAttribute('stroke-linecap', 'round')
+      svg.setAttribute('stroke-linejoin', 'round')
+      for (const [d, className] of [[path], [strike, 'silence-icon-gap'], [strike, 'silence-icon-strike']]) {
+        const shape = doc.createElementNS('http://www.w3.org/2000/svg', 'path')
+        shape.setAttribute('d', d)
+        if (className) shape.setAttribute('class', className)
+        svg.appendChild(shape)
+      }
       container.appendChild(svg)
     })
   }
@@ -475,13 +511,6 @@
     const scale = frame.clientWidth / 720
     host.style.transform = `translate(-50%, -50%) scale(${scale})`
     const time = host.querySelector('.clock-time')
-    if (time) {
-      time.style.fontSize = ''
-      let size = parseFloat(getComputedStyle(time).fontSize)
-      while (time.scrollWidth > time.clientWidth + 1 && size > 24) {
-        time.style.fontSize = `${--size}px`
-      }
-    }
     const title = host.querySelector('.slide-title, .slide-heading, .service-title')
     const rule = host.querySelector('.slide-rule')
     const content = host.querySelector('.slide-content')
@@ -535,6 +564,23 @@
         node.style.fontSize = `${--size}px`
       }
     }
+    if (time) {
+      const date = host.querySelector('.clock-date')
+      time.style.fontSize = ''
+      const style = getComputedStyle(time)
+      let size = parseFloat(style.fontSize)
+      const dateWidth = date?.clientWidth
+      if (dateWidth) {
+        time.style.width = 'max-content'
+        const matchedSize = size * dateWidth / time.clientWidth
+        size = style.getPropertyValue('--field-scale').trim() === '1' ? matchedSize * 0.95 : Math.min(size, matchedSize)
+        time.style.fontSize = `${size}px`
+      }
+      while ((overflows(time) || (dateWidth && time.clientWidth > dateWidth + 1)) && size > 24) {
+        time.style.fontSize = `${--size}px`
+      }
+      time.style.width = ''
+    }
     const titleFits = !title || (rule
       ? title.getBoundingClientRect().bottom <= titleLimit
       : !title.classList.contains('service-title') || (() => {
@@ -544,7 +590,7 @@
           && titleBounds.top >= canvasBounds.top && titleBounds.bottom <= canvasBounds.bottom
       })())
     return titleFits && !communionBodies.some(overflows) &&
-      !Array.from(host.querySelectorAll('.slide-content, .bilingual, .bible-numbers, .slide-reminder, .clock-date, .slide-service-label, .clock-time')).some(overflows)
+      !Array.from(host.querySelectorAll('.slide-content, .bilingual, .bible-numbers, .device-banner, .slide-reminder, .clock-date, .slide-service-label, .clock-time')).some(overflows)
   }
 
   const api = { slides, optionalSlides, projectorRatios, projectorFrameSize, layouts, isCustomSlide, textStyleFields, styleFieldsFor, defaults, normalize, slideForOutput, hymnNumbers, visibleHymns, communionParts, communionStyles, fontFamilies, websiteSlides, websiteURL, googleSlidesEmbedURL, clock, render, fit }

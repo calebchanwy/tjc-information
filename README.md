@@ -9,15 +9,18 @@ service slides. The control centre maintains separate drafts and a live
 projector display, with bilingual titles and Bible references, hymn plans,
 Communion, announcements and other service slides.
 
-- Edits update the draft preview; select **Show slide** or **Publish this
-  draft to projector** to change the live display.
+- Edits are saved to drafts. Use **Projector output** to switch slides.
+  **Update slide** applies the draft only if its slide is already live;
+  otherwise the projector stays unchanged.
 - Tab cycles through the chosen Bible book language, **Chapter**, and
   **Verse / range**, then back to that book field. Shift+Tab cycles backwards;
   Escape moves focus to the slide picker.
   Press Enter in a book field to choose the first suggestion and move to
-  **Chapter**; press Enter again to move to **Verse / range**. An edited verse
-  publishes when you press Enter or leave the field. Clearing it does not publish.
-- Hymnal edits publish immediately instead of waiting for the Publish button.
+  **Chapter**; press Enter again to move to **Verse / range**. A nonblank
+  edited verse updates a live Bible reference when you press Enter or leave
+  the field, but never switches to it.
+- Hymnal edits update the projector immediately while Hymnal is live. When
+  another slide is live, the edits are saved without changing the projector.
 - An empty Bible reference or Service hymns slide shows the Service title
   instead, while **Projector output** still marks the selected card as live.
   The original draft remains editable.
@@ -30,6 +33,11 @@ Communion, announcements and other service slides.
   clear the highlight, or drag the hymn row to reorder it.
 - On the Holy Communion slide, Bread and Cup instructions fit independently
   within their own spaces without shrinking the headings or the other section.
+- The **Silence devices** slide pairs a high-contrast bilingual reminder with
+  muted phone and notification icons. The Welcome slide uses the same icons
+  when its device reminder is enabled.
+- On **Welcome / clock**, the default time matches the width of the date and
+  divider. A smaller custom clock size is preserved.
 - When the editor has enough room, paired text fields sit side by side,
   and the hymn plan sits alongside other slide controls.
 - The sidebar starts collapsed with the white TJC dove. Use the arrow at
@@ -44,19 +52,20 @@ Communion, announcements and other service slides.
   a wider left or right side. Custom slides show **Additional content** only
   in two-column layouts; it is kept if you switch back. The editor's slide
   list starts with two rows. Choose **See more slides** to reveal the rest
-  or **Show less** at the bottom to collapse it. The projector list collapses via its **Slides** heading,
-  and **Blank screen** is its last card.
+  or **Show less** at the bottom to collapse it. The projector list is always
+  visible, with **Blank screen** as its last card.
 - In **Personalisation**, select a slide and then the **Text to style**.
-  Change its font, size, or colour and check the draft preview without
-  affecting the projector. Choose **Slide default** to restore the default
-  font for a text field. English titles on Service title, Service hymns,
+  Change its font, size, colour, alignment, emphasis, line spacing, or letter
+  spacing and check the draft preview without affecting the projector.
+  Choose **Slide default** to restore a text field's original font, emphasis,
+  alignment, or line spacing. English titles on Service title, Service hymns,
   and Bible reference slides default to Source Sans Pro Semibold. **Settings**
   controls the Welcome slide date and clock format, projector monitor and
   aspect ratio, preview proportions, and hymn limits. A fixed projector ratio
   adds black bars as needed; the automatic preview follows the live ratio.
 - Some slides can display an HTTPS website instead. Published Google Slides
-  links open without the Google Slides player bar. Use **Show Google Slides
-  on projector** or select the deck from **Projector output**. The live preview
+  links open without the Google Slides player bar. Select the deck from
+  **Projector output** to show it. The live preview
   and **Previous slide** and **Next slide** controls appear only while a Google
   Slides deck is on the projector. The preview refreshes faster just after
   navigation and pauses when the Service tab or admin window is hidden.
@@ -77,7 +86,7 @@ flowchart LR
 
     Admin <--> Drafts
     Admin -->|"Preview"| Renderer
-    Admin -->|"Publish / monitor selection"| Bridge
+    Admin -->|"Show / update slide / monitor selection"| Bridge
     Bridge <--> Main
     Main <--> Devices
     Main -->|"Live slide via IPC"| Projector
