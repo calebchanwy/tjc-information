@@ -4,6 +4,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getAppVersion: () => ipcRenderer.invoke('app:version'),
   checkForAppUpdate: () => ipcRenderer.invoke('app:check-for-update'),
   downloadAppUpdate: () => ipcRenderer.invoke('app:download-update'),
+  openGitHubProject: () => ipcRenderer.invoke('app:open-github-project'),
   getProjectorMonitors: () => ipcRenderer.invoke('projector:monitors'),
   selectProjectorMonitor: (id) => ipcRenderer.invoke('projector:select-monitor', id),
   onProjectorMonitors: (cb) => ipcRenderer.on('projector:monitors', (event, state) => cb(state)),

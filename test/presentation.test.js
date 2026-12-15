@@ -969,6 +969,12 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
   assert.equal(handlers['verse:update']({ sender: {} }, { type: 'hymnal' }).ok, false)
   const [admin, projector] = windows
   const updateEvent = { sender: admin.webContents, senderFrame: admin.webContents.mainFrame }
+  const openGitHubProject = handlers['app:open-github-project']
+  await assert.rejects(openGitHubProject({ sender: projector.webContents }), /Only the admin window/)
+  await assert.rejects(openGitHubProject({ ...updateEvent, senderFrame: {} }), /Only the admin window/)
+  await openGitHubProject(updateEvent, 'https://untrusted.example')
+  assert.deepEqual(openedUpdates, ['https://github.com/calebchanwy/tjc-information'])
+  openedUpdates.length = 0
   const checkUpdate = handlers['app:check-for-update']
   const downloadUpdate = handlers['app:download-update']
   await assert.rejects(checkUpdate({ ...updateEvent, senderFrame: {} }), /Only the admin window/)

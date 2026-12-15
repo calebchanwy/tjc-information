@@ -232,6 +232,11 @@ ipcMain.handle('app:download-update', async event => {
   return openUpdateDownload()
 })
 
+ipcMain.handle('app:open-github-project', async event => {
+  if (!isAdminFrame(event)) throw new Error('Only the admin window can open the GitHub project.')
+  await shell.openExternal('https://github.com/calebchanwy/tjc-information')
+})
+
 ipcMain.handle('verse:update', (event, data, options) => {
   if (!adminWindow || event.sender !== adminWindow.webContents) {
     return { ok: false, error: 'Only the admin window can update the projector.' }

@@ -305,6 +305,8 @@
 .control-field input:focus, .control-field textarea:focus, .control-field select:focus { outline: 2px solid #2b3b76; outline-offset: 1px; }
 .control-field:has(textarea) { grid-column: 1 / -1; }
 .control-help { margin-top: 6px; font-size: 13px; color: #64748b; font-weight: 400; }
+.app-project-link { color: #23356f; text-decoration: underline; overflow-wrap: anywhere; }
+.app-project-link:focus-visible { outline: 2px solid #2b3b76; outline-offset: 3px; }
 .control-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
 .control-actions button { border: 1px solid #cbd5e1; border-radius: 6px; padding: 9px 14px; }
 .control-actions .primary { background: #2b3b76; color: white; }

@@ -65,6 +65,20 @@ function initAppUpdates() {
 
 window.initSettings = function () {
   initAppUpdates()
+  const githubLink = document.getElementById('app-github-link')
+  const githubStatus = document.getElementById('app-github-status')
+  if (window.electronAPI?.openGitHubProject) {
+    githubLink.addEventListener('click', async event => {
+      event.preventDefault()
+      githubStatus.textContent = ''
+      try {
+        await window.electronAPI.openGitHubProject()
+      } catch (error) {
+        console.error('Unable to open GitHub project', error)
+        githubStatus.textContent = 'Unable to open the browser. Please try again.'
+      }
+    })
+  }
   const select = document.getElementById('projector-monitor')
   const apply = document.getElementById('apply-projector-monitor')
   const status = document.getElementById('projector-monitor-status')
