@@ -4,7 +4,19 @@ window.adminTabModules.Settings = {
   file: 'tabs/settings.html'
 }
 
-window.initMonitorSettings = function () {
+window.initSettings = function () {
+  const version = document.getElementById('app-version')
+  if (window.electronAPI?.getAppVersion) {
+    window.electronAPI.getAppVersion().then(value => {
+      version.textContent = value
+    }).catch(error => {
+      console.error('Unable to load application version', error)
+      version.textContent = 'Unavailable'
+    })
+  } else {
+    version.textContent = 'Available in the desktop app'
+  }
+
   const select = document.getElementById('projector-monitor')
   const apply = document.getElementById('apply-projector-monitor')
   const status = document.getElementById('projector-monitor-status')

@@ -160,6 +160,8 @@ app.whenReady().then(() => {
   })
 })
 
+ipcMain.handle('app:version', () => app.getVersion())
+
 ipcMain.handle('verse:update', (event, data, options) => {
   if (!adminWindow || event.sender !== adminWindow.webContents) {
     return { ok: false, error: 'Only the admin window can update the projector.' }

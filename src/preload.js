@@ -1,6 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron')
 
 contextBridge.exposeInMainWorld('electronAPI', {
+  getAppVersion: () => ipcRenderer.invoke('app:version'),
   getProjectorMonitors: () => ipcRenderer.invoke('projector:monitors'),
   selectProjectorMonitor: (id) => ipcRenderer.invoke('projector:select-monitor', id),
   onProjectorMonitors: (cb) => ipcRenderer.on('projector:monitors', (event, state) => cb(state)),

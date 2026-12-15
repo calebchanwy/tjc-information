@@ -165,7 +165,7 @@ Promise.all([loadHymnLibrary(), loadBookData(), window.ServiceTypesReady]).then(
     }
     window.initServiceControls()
     bindServiceInputHandlers()
-    window.initMonitorSettings()
+    window.initSettings()
   }).catch(error => {
     console.error('Unable to initialize admin controls', error)
     const message = document.createElement('p')

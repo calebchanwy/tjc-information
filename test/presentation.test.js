@@ -737,6 +737,8 @@ test('preload receives latest live slide without overwriting a newer update', as
   const options = { selectedType: 'hymnal', onlyIfLive: true }
   await api.sendVerse({ type: 'hymnal' }, options)
   assert.deepEqual(invokes.at(-1), ['verse:update', { type: 'hymnal' }, options])
+  await api.getAppVersion()
+  assert.deepEqual(invokes.at(-1), ['app:version'])
 })
 
 test('main process restores monitor, saves changes, acknowledges sends and reports a closed projector', async () => {
@@ -772,6 +774,7 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
     BrowserWindow,
     app: {
       whenReady: () => ({ then: callback => callback() }), on: () => {},
+      getVersion: () => '1.2.3-rc.1',
       getPath: () => '/test/device-settings', dock: { setIcon: () => {} }
     },
     screen: {
@@ -794,6 +797,7 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
     __dirname: path.join(__dirname, '../src'), process: { platform: 'darwin' }, setTimeout, clearTimeout, URL,
     console: { log: () => {}, error: console.error }
   })
+  assert.equal(handlers['app:version'](), '1.2.3-rc.1')
   assert.equal(handlers['verse:current']().type, 'welcome')
   assert.equal(handlers['verse:update']({ sender: {} }, { type: 'hymnal' }).ok, false)
   const [admin, projector] = windows
