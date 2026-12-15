@@ -5,6 +5,10 @@
 [![Lint](https://github.com/calebchanwy/tjc-information/actions/workflows/lint.yml/badge.svg)](https://github.com/calebchanwy/tjc-information/actions/workflows/lint.yml)
 [![Release](https://img.shields.io/github/v/release/calebchanwy/tjc-information?label=release)](https://github.com/calebchanwy/tjc-information/releases/latest)
 
+True Jesus Church Information is a desktop app for managing and projecting
+bilingual worship-service slides. Prepare and preview service content in the
+admin window, then send slides to a separate projector display.
+
 ## Download and install
 
 Open the **[latest release](https://github.com/calebchanwy/tjc-information/releases/latest)**,
