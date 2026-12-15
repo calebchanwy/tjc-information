@@ -298,6 +298,22 @@ test('slide footer shows both device icons alongside both reminder languages', (
   }
 })
 
+test('the Bible service label sits with the reminder only when the footer is visible', () => {
+  const service = 'Sabbath Service'
+  const slide = makeHost()
+  presentation.render(slide.host, { type: 'bible', service, showReminder: true })
+  const footer = slide.nodes.find(node => node.className === 'slide-footer')
+  assert.equal(footer.children[0].textContent, service)
+  assert.equal(footer.children[1].className, 'slide-reminder')
+
+  for (const payload of [{ type: 'bible', showReminder: false }, { type: 'service', showReminder: true }]) {
+    const standalone = makeHost()
+    presentation.render(standalone.host, { ...payload, service })
+    assert.ok(standalone.host.children.some(node => node.textContent === service &&
+      node.className.includes('slide-service-label')))
+  }
+})
+
 test('custom slides keep independent titles and both content blocks through normalization', () => {
   const data = presentation.normalize({
     type: 'custom-2', customTitle: 'Sunday gathering', englishTitle: 'Shared title',

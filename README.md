@@ -51,7 +51,7 @@ old AppImage on Linux. Nothing installs or restarts automatically.
   visibility, clock settings, projector display, and aspect ratio.
 - Create custom slides or enable **Embed a website** on a supported slide to
   show an HTTPS website or published Google Slides deck.
-- Show bilingual device reminders with matching muted-device icons.
+- Show a compact, single-row bilingual device reminder footer with muted-device icons.
 
 ## Architecture
 

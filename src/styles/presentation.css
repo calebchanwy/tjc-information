@@ -14,12 +14,14 @@
 .website-help summary:focus-visible { outline: 2px solid var(--identity-blue); outline-offset: 3px; }
 .slide-logo { position: absolute; left: 22px; bottom: 16px; width: 140px; height: 34px; object-fit: contain; }
 .slide-service-label { position: absolute; bottom: 43px; right: 17px; max-width: 340px; font-size: calc(14px * var(--field-scale, 1)); white-space: pre-wrap; }
-.slide-reminder { position: absolute; right: 12px; bottom: 13px; display: flex; align-items: center; gap: 6px; max-width: 525px; padding: 4px 11px 4px 6px; border-radius: 7px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 600; line-height: 1.1; white-space: nowrap; }
-.slide-canvas:where(:has(.slide-reminder)) .slide-service-label { bottom: 48px; }
+.slide-footer { position: absolute; right: 12px; bottom: 13px; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; max-width: 525px; }
+.slide-footer .slide-service-label { position: static; margin-right: 5px; }
+.slide-footer .slide-reminder { position: static; }
+.slide-reminder { position: absolute; right: 12px; bottom: 13px; display: flex; align-items: center; gap: 6px; max-width: 525px; padding: 3px 5px; border-radius: 7px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 600; line-height: 1.1; white-space: nowrap; }
 .slide-reminder .silence-icons { flex: none; gap: 3px; }
-.slide-reminder .silence-icons svg { width: 23px; height: 23px; padding: 2px; border-radius: 5px; background: #eaf3f7; color: var(--identity-navy); }
+.slide-reminder .silence-icons svg { width: 18px; height: 18px; padding: 2px; border-radius: 4px; background: #eaf3f7; color: var(--identity-navy); }
 .slide-reminder .silence-icon-gap { stroke: #eaf3f7; }
-.slide-reminder .reminder-text { display: flex; flex-direction: column; }
+.slide-reminder .reminder-text { display: flex; align-items: baseline; gap: 4px; }
 .slide-reminder .reminder-en, .slide-reminder .reminder-zh { font-weight: 400; }
 .chinese-line { color: var(--accent); }
 .bilingual { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -88,7 +90,7 @@
 .text-en .prayer-emphasis { font-style: italic; }
 .slide-service .slide-logo { top: 28px; left: 32px; bottom: auto; }
 .slide-service .slide-service-label { top: 40px; right: 34px; bottom: auto; }
-.slide-service .slide-reminder { left: 50%; right: auto; transform: translateX(-50%); bottom: 21px; }
+.slide-service .slide-reminder { left: 50%; right: auto; width: max-content; transform: translateX(-50%); bottom: 21px; }
 .service-title { position: absolute; left: 40px; right: 40px; top: 48%; transform: translateY(-50%); text-align: center; font-size: 38px; font-weight: 600; line-height: 1.35; }
 .slide-communion .slide-content { display: grid; grid-template: minmax(0, 1fr) / repeat(2, minmax(0, 1fr)); bottom: 20px; font-size: calc(23px * var(--text-scale)); }
 .communion-hymns, .communion-part { display: grid; grid-template-rows: auto minmax(0, 1fr); }

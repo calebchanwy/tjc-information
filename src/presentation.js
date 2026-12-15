@@ -393,11 +393,13 @@
     }
 
     const custom = isCustomSlide(data.type)
-    if (data.service && !custom && !['requests', 'announcements', 'prayer', 'times', 'communion'].includes(data.type)) {
-      textStyle(element('div', 'slide-service-label', data.service), 'ServiceLabel')
+    const showServiceLabel = data.service && !custom && !['requests', 'announcements', 'prayer', 'times', 'communion'].includes(data.type)
+    const footer = showServiceLabel && data.showReminder && data.type !== 'service' ? element('div', 'slide-footer') : host
+    if (showServiceLabel) {
+      textStyle(element('div', 'slide-service-label', data.service, footer), 'ServiceLabel')
     }
     if (data.showReminder) {
-      const reminder = element('div', 'slide-reminder')
+      const reminder = element('div', 'slide-reminder', undefined, footer)
       deviceIcons(reminder, element, true)
       const text = element('span', 'reminder-text', undefined, reminder)
       textStyle(element('span', 'reminder-en', `${data.reminderEn} `, text), 'ReminderEn')
@@ -555,7 +557,7 @@
     const communionBodies = Array.from(host.querySelectorAll('.communion-text, .communion-hymn-lines'))
     if (communionBodies.length) communionBodies.forEach(fitContentFont)
     else if (content) fitContentFont(content)
-    for (const selector of ['.welcome-message', '.welcome-reminder', '.device-banner', '.slide-reminder', '.slide-service-label']) {
+    for (const selector of ['.welcome-message', '.welcome-reminder', '.device-banner', '.slide-service-label']) {
       const node = host.querySelector(selector)
       if (!node) continue
       node.style.fontSize = ''
@@ -564,6 +566,14 @@
       while ((node.scrollWidth > node.clientWidth + 1 || node.scrollHeight > node.clientHeight + 1) && size > minimum) {
         node.style.fontSize = `${--size}px`
       }
+    }
+    const reminder = host.querySelector('.slide-reminder')
+    if (reminder) {
+      const text = reminder.querySelector('.reminder-text')
+      // Fit both languages together so custom font sizes and spacing stay proportional.
+      text.style.zoom = ''
+      const overflow = reminder.scrollWidth - reminder.clientWidth
+      if (overflow > 0) text.style.zoom = (text.offsetWidth - overflow - 1) / text.offsetWidth
     }
     for (const node of host.querySelectorAll('.renderer-text-field')) {
       if (node === time || node.classList.contains('slide-service-label')) continue
