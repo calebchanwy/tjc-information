@@ -73,8 +73,8 @@
       { key: 'ServiceLabel', label: 'Service label', color: '#000000' },
       { key: 'ReminderEn', label: 'Device reminder (English)', color: '#ffffff' },
       { key: 'ReminderZh', label: 'Device reminder (Chinese)', color: '#ffffff' },
-      { key: 'HymnsLabelEn', label: 'Hymns label (English)', color: '#000000' },
-      { key: 'HymnsLabelZh', label: 'Hymns label (Chinese)', color: '#000000' },
+      { key: 'HymnsLabelEn', label: 'Hymns label (English)', color: '#23356f' },
+      { key: 'HymnsLabelZh', label: 'Hymns label (Chinese)', color: '#23356f' },
       { key: 'HymnNumbers', label: 'Hymn numbers', color: '#000000' }
     ],
     bible: [
@@ -419,21 +419,26 @@
     element('div', 'slide-rule')
     const content = element('div', 'slide-content')
     if (data.type === 'bible') {
+      fixedLabel(content, 'bible-label', 'BIBLE VERSE', '經文', ['BibleLabelEn', 'BibleLabelZh'])
       const reference = element('div', 'bible-reference', undefined, content)
-      const books = element('div', 'bible-books', undefined, reference)
-      fixedLabel(books, 'bible-label', 'BIBLE VERSE', '經文', ['BibleLabelEn', 'BibleLabelZh'])
-      bilingual(books, data.englishBook, data.chineseBook, '', ['EnglishBook', 'ChineseBook'])
+      const englishBook = data.englishBook.trim()
+      const chineseBook = data.chineseBook.trim()
+      if (englishBook || chineseBook) {
+        const books = element('div', 'bible-books', undefined, reference)
+        if (englishBook) textStyle(element('div', 'english-line', englishBook, books), 'EnglishBook')
+        if (chineseBook) textStyle(element('div', 'chinese-line', chineseBook, books), 'ChineseBook')
+      }
       const numbers = [data.chapter.trim(), data.verse.trim()]
       const bibleNumbers = element('div', 'bible-numbers', undefined, reference)
       if (numbers[0]) textStyle(element('span', 'bible-chapter', numbers[0], bibleNumbers), 'Chapter')
       if (numbers[0] && numbers[1]) element('span', 'bible-number-separator', ':', bibleNumbers)
       if (numbers[1]) textStyle(element('span', 'bible-verse', numbers[1], bibleNumbers), 'Verse')
     } else if (['hymns', 'hymnal'].includes(data.type)) {
-      if (data.type === 'hymns') fixedLabel(content, 'content-heading', 'HYMNS', '詩', ['HymnsLabelEn', 'HymnsLabelZh'])
+      if (data.type === 'hymns') fixedLabel(content, 'content-heading hymns-label', 'HYMNS', '詩', ['HymnsLabelEn', 'HymnsLabelZh'])
       hymn(content)
     } else if (data.type === 'communion') {
       const left = element('div', 'communion-hymns', undefined, content)
-      fixedLabel(left, 'content-heading', 'HYMNS', '詩', ['CommunionHymnsLabelEn', 'CommunionHymnsLabelZh'])
+      fixedLabel(left, 'content-heading hymns-label', 'HYMNS', '詩', ['CommunionHymnsLabelEn', 'CommunionHymnsLabelZh'])
       hymn(left)
       const right = element('div', 'communion-elements', undefined, content)
       for (const [label, value] of [['BREAD', data.bread], ['CUP', data.cup]]) {

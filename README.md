@@ -12,17 +12,20 @@ Communion, announcements and other service slides.
 - For manual slides, click **Update slide** to save edits locally. It also
   sends the changes if the slide is already live. The **Draft saved** badge
   confirms the draft matches local storage, regardless of what is projected.
-  Bible reference, Service hymns, and Hymnal save automatically and do not
-  show the badge. English/Chinese titles and Service Type are shared and
-  update the live slide automatically. Use **Projector output** to switch
-  slides.
+  Bible reference, Service hymns, and Hymnal edits do not apply until Enter
+  or **Update slide**; Service hymns and Hymnal then save automatically.
+  English/Chinese titles and Service Type are shared and update the live
+  slide automatically. Use **Projector output** to switch slides.
 - Tab cycles through the chosen Bible book language, **Chapter**, and
   **Verse / range**, then back to that book field. Shift+Tab cycles backwards;
   Escape moves focus to the slide picker.
-  Press Enter in a book field to choose the first suggestion and move to
-  **Chapter**; press Enter again to move to **Verse / range**. A nonblank
-  edited verse updates a live Bible reference when you press Enter or leave
-  the field, but never switches to it.
+  The slide centers a group with stacked book names on the left and a larger
+  chapter:verse on the right.
+  Press Enter in a Bible reference field to save and preview that field
+  and update the projector if Bible reference is already live. Typing or
+  leaving a field does not apply it. Enter in a book field accepts the first
+  suggestion if open, applies both book names, and moves to **Chapter**;
+  Enter in **Chapter** moves to **Verse / range**.
 - Service hymns and Hymnal edits update the projector immediately while their
   slide is live. Otherwise, edits are saved without changing the projector.
 - An empty Bible reference or Service hymns slide shows the Service title
@@ -55,7 +58,8 @@ Communion, announcements and other service slides.
   one column (left-aligned or centred), two equal columns, or two columns with
   a wider left or right side. Custom slides show **Additional content** only
   in two-column layouts; it is kept if you switch back. The editor's slide
-  list starts with two rows. Choose **See more slides** to reveal the rest
+  list starts with one row and places Welcome / clock at the end of the slide
+  choices. Choose **See more slides** to reveal the rest
   or **Show less** at the bottom to collapse it. The projector list is always
   visible, with **Blank screen** as its last card.
 - In **Personalisation**, select a slide and then the **Text to style**.
@@ -132,10 +136,10 @@ Linux x64 (`.AppImage` or `.deb`). Node.js is not needed to run the app.
 Linux AppImages may require executable permission and FUSE. Updates are
 downloaded manually from GitHub Releases; the app has no auto-update feed.
 
-Tagged releases require signed Windows builds and signed, notarized macOS
-builds. Linux packages and ordinary workflow artifacts are unsigned. Windows
-SmartScreen may still warn for a newly signed application; follow your
-organisation's security policy. Releases include SHA-256 checksums.
+All releases are unsigned and do not require code-signing credentials.
+Windows SmartScreen may warn, and macOS Gatekeeper may block the app until it
+is approved in Privacy & Security. Only bypass these warnings if you trust
+the download source. Releases include SHA-256 checksums.
 
 To package locally, run `npm run package`; files are written to `dist/`.
 Platform-specific packaging tools may be required. The macOS build and Dock
@@ -172,57 +176,5 @@ Use `vX.Y.Z-rc.N` for a release candidate or `vX.Y.Z` for a stable release.
 The tag must match `package.json`. Once every build succeeds, GitHub Actions
 publishes the installers and checksums; release candidates are marked
 **Pre-release**. Rerunning the workflow replaces existing release assets.
-
-### Release signing setup
-
-Signing requires paid accounts and credentials owned by the organisation;
-configure these in GitHub **Settings → Secrets and variables → Actions**.
-Never commit private keys or paste them into issues or chat. Tag builds fail
-if any required value is missing or signature verification fails.
-
-**macOS:** Enrol in the [Apple Developer Program](https://developer.apple.com/programs/),
-create a Developer ID Application certificate, and export it with its private
-key as a password-protected `.p12`. Add these repository secrets:
-
-| Secret | Value |
-| --- | --- |
-| `MAC_CSC_LINK` | Base64-encoded `.p12` contents |
-| `MAC_CSC_KEY_PASSWORD` | Password for the `.p12` |
-| `APPLE_ID` | Apple Account email |
-| `APPLE_APP_SPECIFIC_PASSWORD` | [App-specific password](https://support.apple.com/en-us/102654) for that account |
-| `APPLE_TEAM_ID` | Apple Developer team ID |
-
-For example, `base64 -i certificate.p12 | tr -d '\n'` generates the secret
-value on macOS. Handle the output privately. The workflow enables Hardened
-Runtime, notarizes with Apple, and verifies the app signature and stapled
-ticket. See [electron-builder notarization](https://www.electron.build/v26/docs/notarization/).
-
-**Windows:** Set up [Azure Artifact Signing](https://learn.microsoft.com/en-us/azure/artifact-signing/quickstart),
-formerly Trusted Signing: create a signing account, complete identity
-validation, create a certificate profile, and grant the Entra application
-the **Certificate Profile Signer** role. Public Trust eligibility and Azure
-charges apply. Add these repository secrets:
-
-| Secret | Value |
-| --- | --- |
-| `AZURE_TENANT_ID` | Microsoft Entra tenant ID |
-| `AZURE_CLIENT_ID` | Application (client) ID |
-| `AZURE_CLIENT_SECRET` | Client secret **value** |
-
-Add these repository **variables**:
-
-| Variable | Value |
-| --- | --- |
-| `AZURE_SIGNING_ENDPOINT` | Endpoint for the signing account's region |
-| `AZURE_SIGNING_ACCOUNT` | Artifact Signing account name |
-| `AZURE_SIGNING_PROFILE` | Certificate profile name |
-| `AZURE_SIGNING_PUBLISHER` | Full certificate subject (distinguished name), e.g. `CN=Publisher, O=Publisher, C=US`; a bare common name is no longer accepted |
-
-The Windows runner signs the application and installer and verifies both
-signatures and timestamps. Pull requests, branch builds, and manually
-dispatched builds remain unsigned and do not receive signing secrets.
-Protect release tags and restrict who can update workflows and secrets.
-Signing requires the credentials above; it cannot be completed by the
-repository configuration alone.
 
 Licensed under [MIT](LICENSE).

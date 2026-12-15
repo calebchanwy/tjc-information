@@ -20,6 +20,8 @@ window.initServiceControls = function () {
     textSize: ['Body text size (70–120%)', 'number']
   }
   const titleKeys = ['englishTitle', 'chineseTitle']
+  const bibleBookKeys = ['englishBook', 'chineseBook']
+  const bibleReferenceKeys = [...bibleBookKeys, 'chapter', 'verse']
   const liveSharedKeys = [...titleKeys, 'service']
   const sharedKeys = [...titleKeys, 'service', 'showReminder']
   const textAppearanceFields = [
@@ -62,7 +64,7 @@ window.initServiceControls = function () {
   }
   const hymnLimits = { hymns: 'maxHymns', hymnal: 'maxHymnal', communion: 'maxCommunion' }
   const liveUpdatingSlides = ['hymns', 'hymnal']
-  const savesAutomatically = type => type === 'bible' || liveUpdatingSlides.includes(type)
+  const savesAutomatically = type => liveUpdatingSlides.includes(type)
   let draftSaveFailed = false
   let pendingType = null
   let queuedLiveUpdate = null
@@ -76,7 +78,6 @@ window.initServiceControls = function () {
   let projectorShape = '16/9'
   let liveSlide = null
   let liveType = null
-  let committedVerse = ''
 
   function slideError(message = '') {
     const error = get('slide-status-error')
@@ -267,7 +268,11 @@ window.initServiceControls = function () {
     requests: ['M20 12c0 5-8 9-8 9S4 17 4 12V7l8-4 8 4z', 'M8 12h8M12 8v8'],
     announcements: ['M3 10v4h4l11 5V5L7 10z', 'M7 14l2 7h3l-2-6M21 9v6'],
     communion: ['M9 3h6v5h5v6h-5v7H9v-7H4V8h5z'],
-    prayer: ['M8 20l4-4 4 4M12 16V4', 'M8 15V7a2 2 0 0 1 4 0M16 15V7a2 2 0 0 0-4 0M4 21l4-6M20 21l-4-6'],
+    prayer: [
+      'M3 20.5l3.4-5.3L5.5 10a2.1 2.1 0 0 1 2-2.5 2.1 2.1 0 0 1 3-2.1 2.1 2.1 0 0 1 3.5-.3 2.3 2.3 0 0 1 3.3 1l1 2a5 5 0 0 1 .4 3.3l-.9 3.8 3.2 5.3',
+      'M7.5 7.5l1 2M10.5 5.4 12 8.2M14 5.1l1.1 2.5',
+      'M8 20.5l2-3.3-1.2-3.6a1.8 1.8 0 0 1 2.9-1.9l1.5 1.3 2.9-2.2M12.5 17l2 .5 1.7 3'
+    ],
     devices: ['M6 3h12v18H6z', 'M10 6h4M10 18h4M2 2l20 20'],
     times: ['M3 5h18v16H3z', 'M7 3v4M17 3v4M3 10h18M7 14h3M14 14h3M7 17h3'],
     blank: ['M3 5h18v13H3z', 'M8 21h8M12 18v3', 'M3 5l18 13']
@@ -344,6 +349,8 @@ window.initServiceControls = function () {
     const visible = slides.filter(slide => !hiddenSlides.has(slide.id))
     visible.forEach(appendSlidePicker)
     appendSlidePicker({ id: 'blank' })
+    const welcome = get('slide-type-first').querySelector('input[value="welcome"]')
+    if (welcome) get('slide-type-first').appendChild(welcome.closest('.slide-picker-card'))
     const add = document.createElement('button')
     add.type = 'button'
     add.id = 'add-slide'
@@ -361,7 +368,7 @@ window.initServiceControls = function () {
     const first = get('slide-type-first')
     if (!first.clientWidth) return
     const rest = get('slide-type-rest')
-    const limit = getComputedStyle(first).gridTemplateColumns.split(' ').length * 2
+    const limit = getComputedStyle(first).gridTemplateColumns.split(' ').length
     const focused = document.activeElement
     if (first.children.length > limit) {
       rest.prepend(...Array.from(first.children).slice(limit))
@@ -461,7 +468,7 @@ window.initServiceControls = function () {
       input.step = '5'
     }
     label.appendChild(input)
-    if (['englishBook', 'chineseBook'].includes(key)) {
+    if (bibleBookKeys.includes(key)) {
       label.style.position = 'relative'
       const suggestions = document.createElement('div')
       suggestions.id = `${key === 'englishBook' ? 'english' : 'chinese'}-book-suggestions`
@@ -472,7 +479,7 @@ window.initServiceControls = function () {
     if (sharedKeys.includes(key)) get('service-type-row').before(label)
     else get(key === 'textSize' ? 'draft-formatting' : 'slide-fields').appendChild(label)
     if (key === 'textSize') input.addEventListener('input', () => updateAppearance(get('style-slide').value, key, input))
-    else if (!['englishBook', 'chineseBook'].includes(key)) input.addEventListener('input', update)
+    else if (!bibleReferenceKeys.includes(key)) input.addEventListener('input', update)
   }
   const serviceLabel = document.createElement('div')
   serviceLabel.className = 'control-field'
@@ -554,6 +561,10 @@ window.initServiceControls = function () {
     for (const [key, [, kind]] of Object.entries(definitions)) {
       if (key === 'textSize') {
         data.textSize = savedDraft.textSize
+        continue
+      }
+      if (bibleReferenceKeys.includes(key)) {
+        data[key] = savedDraft[key]
         continue
       }
       const input = get(key)
@@ -795,7 +806,7 @@ window.initServiceControls = function () {
     closeServiceSuggestions()
     const resetDrafts = { ...savedDrafts }
     for (const [type, fields] of [
-      ['bible', ['englishBook', 'chineseBook', 'chapter', 'verse']],
+      ['bible', bibleReferenceKeys],
       ['hymns', ['hymnNumbers', 'selectedHymn']]
     ]) {
       for (const field of fields) {
@@ -805,7 +816,6 @@ window.initServiceControls = function () {
       }
     }
     if (currentType === 'hymns') window.hymnPlanController.setPlan('', labelFor('hymns'), '')
-    if (currentType === 'bible') committedVerse = ''
     queuedLiveUpdate = null
     slideError(storageError)
     readEditorDraft()
@@ -834,7 +844,6 @@ window.initServiceControls = function () {
           : caption
       }
     }
-    if (currentType === 'bible') committedVerse = get('verse').value
     syncContentFields()
     get('serviceType').value = data.service
     get('embedWebsite').checked = data.embedWebsite
@@ -926,7 +935,13 @@ window.initServiceControls = function () {
       if (latestUpdate && latestUpdate.type === liveType) broadcast(latestUpdate, true)
     }
   }
-  function updateCurrentSlide() {
+  function updateCurrentSlide(applyBibleInputs = true) {
+    if (currentType === 'bible' && applyBibleInputs) {
+      drafts.bible = {
+        ...(drafts.bible || presentation.defaults('bible')),
+        ...Object.fromEntries(bibleReferenceKeys.map(key => [key, get(key).value]))
+      }
+    }
     if (!savesAutomatically(currentType)) {
       readEditorDraft()
       if (!saveSlide(currentType)) return
@@ -1128,20 +1143,25 @@ window.initServiceControls = function () {
   const verseInput = get('verse')
   let bibleBookInput = get('englishBook')
   get('slide-fields').addEventListener('focusin', event => {
-    if (['englishBook', 'chineseBook'].includes(event.target.id)) bibleBookInput = event.target
+    if (bibleBookKeys.includes(event.target.id)) bibleBookInput = event.target
   })
-  function updateLiveVerse(nextFocus, explicit = false) {
-    if (currentType !== 'bible' || (verseInput.value === committedVerse && (!explicit || pendingType))) return
-    committedVerse = verseInput.value
-    if (!committedVerse.trim() || liveType !== 'bible') return
-    if (nextFocus instanceof Element && nextFocus.closest('#reset-sermon, #output-slides button')) return
-    if (!pendingType && draftIsApplied()) return
-    updateCurrentSlide()
+  function applyBibleField(key) {
+    const keys = bibleBookKeys.includes(key) ? bibleBookKeys : [key]
+    for (const field of keys) drafts.bible[field] = get(field).value
+    updateCurrentSlide(false)
   }
-  verseInput.addEventListener('blur', event => updateLiveVerse(event.relatedTarget))
   get('slide-fields').addEventListener('keydown', event => {
     if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return
-    if (currentType === 'bible' && ['englishBook', 'chineseBook', 'chapter', 'verse'].includes(event.target.id)) {
+    const key = event.target.id
+    if (currentType === 'bible' && bibleReferenceKeys.includes(key)) {
+      if (event.key === 'Enter' && !event.shiftKey) {
+        event.preventDefault()
+        if (event.repeat) return
+        applyBibleField(key)
+        if (key === 'chapter') verseInput.focus()
+        else if (bibleBookKeys.includes(key)) get('chapter').focus()
+        return
+      }
       if (event.key === 'Tab') {
         event.preventDefault()
         for (const id of ['english-book-suggestions', 'chinese-book-suggestions']) get(id).classList.add('hidden')
@@ -1157,14 +1177,8 @@ window.initServiceControls = function () {
         return
       }
     }
-    if (event.key !== 'Enter' || event.isComposing || event.target.tagName !== 'INPUT') return
-    if (event.target.id === 'chapter') {
-      event.preventDefault()
-      if (!event.repeat) verseInput.focus()
-    } else if (event.target === verseInput) {
-      event.preventDefault()
-      updateLiveVerse(null, true)
-    } else if (settings.enter && !['englishBook', 'chineseBook'].includes(event.target.id)) {
+    if (event.key !== 'Enter' || event.target.tagName !== 'INPUT') return
+    if (settings.enter && !bibleReferenceKeys.includes(key)) {
       event.preventDefault()
       updateCurrentSlide()
     }

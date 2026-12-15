@@ -222,6 +222,7 @@ test('renderer styles bilingual text, fixed labels, Bible numbers and selected h
     styleHymnsLabelZhSize: 135, styleHymnNumbersSize: 120,
     styleHymnNumbersColor: '#456789'
   })
+  assert.ok(find(hymns.nodes, 'hymns-label'))
   assert.equal(find(hymns.nodes, 'fixed-label-zh').style['--field-scale'], 1.35)
   assert.equal(find(hymns.nodes, 'hymn-number').style['--field-scale'], 1.2)
   assert.equal(find(hymns.nodes, 'hymn-number').style['--hymn-color'], '#456789')
@@ -237,6 +238,27 @@ test('renderer styles bilingual text, fixed labels, Bible numbers and selected h
   assert.equal(find(welcome.nodes, 'clock-time').style.color, '#abcdef')
   assert.equal(find(welcome.nodes, 'clock-date').style['--field-scale'], 0.8)
   assert.equal(find(welcome.nodes, 'clock-date').style.color, '#fedcba')
+})
+
+test('Bible reference groups the available book names beside the numbers', () => {
+  for (const [englishBook, chineseBook, bookLines] of [
+    ['  John ', '約翰福音', ['John', '約翰福音']],
+    [' ', '約翰福音', ['約翰福音']],
+    ['John', '', ['John']],
+    ['', '', []]
+  ]) {
+    const { host, nodes } = makeHost()
+    presentation.render(host, {
+      type: 'bible', englishBook, chineseBook, chapter: '3', verse: '16',
+      styleChineseBookColor: '#123456'
+    })
+    const find = (list, className) => list.find(node => node.className.split(' ').includes(className))
+    const reference = find(nodes, 'bible-reference')
+    const [books, numbers] = bookLines.length ? reference.children : [null, reference.children[0]]
+    assert.deepEqual(books?.children.map(node => node.textContent) || [], bookLines)
+    assert.equal(numbers.children.map(node => node.textContent).join(''), '3:16')
+    if (chineseBook) assert.equal(nodes.find(node => node.textContent === chineseBook).style.color, '#123456')
+  }
 })
 
 test('Silence devices always shows both languages and shares the muted-device icons with Welcome', () => {

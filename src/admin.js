@@ -121,8 +121,6 @@ function bindServiceInputHandlers() {
           autofillBookCounterpart('chineseBook', false)
         }
       }
-
-      updatePreview()
     }
 
     el.addEventListener('focus', () => renderBookSuggestions(id, listId, isEnglish))
@@ -134,7 +132,6 @@ function bindServiceInputHandlers() {
       event.preventDefault()
       if (event.repeat) return
       first.click()
-      $('chapter').focus()
     })
   })
 
@@ -178,10 +175,6 @@ Promise.all([loadHymnLibrary(), loadBookData(), window.ServiceTypesReady]).then(
     document.getElementById('tab-content').replaceChildren(message)
   })
 })
-
-function updatePreview() {
-  window.serviceController?.update()
-}
 
 let bookMap
 let bookMaps
@@ -298,7 +291,6 @@ function renderBookSuggestions(inputId, listId, isEnglish) {
 
       input.value = isEnglish ? (getTranslatedEnglishBook(option) || option) : option
       list.classList.add('hidden')
-      updatePreview()
     })
 
     list.appendChild(suggestion)
