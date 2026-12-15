@@ -58,6 +58,15 @@ test('text style metadata and flat defaults cover visible fields without changin
   }
   assert.equal(presentation.defaults('bible').styleTitleEnColor, '#000000')
   assert.equal(presentation.defaults('bible').styleTitleZhColor, '#23356f')
+  for (const [type, keys] of [
+    ['bible', ['BibleLabelEn', 'BibleLabelZh']],
+    ['hymns', ['HymnsLabelEn', 'HymnsLabelZh']]
+  ]) {
+    for (const key of keys) {
+      assert.equal(presentation.defaults(type)[`style${key}Color`], '#000000')
+      assert.equal(presentation.normalize({ type, [`style${key}Color`]: '#123456' })[`style${key}Color`], '#123456')
+    }
+  }
   for (const type of ['hymnal', 'requests', 'announcements', 'communion', 'prayer', 'times']) {
     assert.equal(presentation.defaults(type).styleHeadingEnColor, '#000000')
     assert.equal(presentation.defaults(type).styleHeadingZhColor, '#000000')
@@ -79,6 +88,7 @@ test('text style normalization clamps sizes and restores invalid colors to slide
     styleTitleEnColor: '#12abEF', styleTitleZhColor: 'red',
     styleVerseSize: Infinity, styleChapterSize: '150'
   })
+
   assert.equal(data.styleTitleEnSize, 200)
   assert.equal(data.styleTitleZhSize, 50)
   assert.equal(data.styleTitleEnColor, '#12abEF')
@@ -87,6 +97,23 @@ test('text style normalization clamps sizes and restores invalid colors to slide
   assert.equal(data.styleChapterSize, 100)
   assert.deepEqual(presentation.normalize(data), data)
   assert.equal(presentation.normalize({ type: 'welcome', styleReminderEnColor: '#bad' }).styleReminderEnColor, '#000000')
+})
+
+test('legacy hymn and Bible label defaults migrate once without changing other colours', () => {
+  for (const [type, english, chinese] of [
+    ['bible', 'styleBibleLabelEnColor', 'styleBibleLabelZhColor'],
+    ['hymns', 'styleHymnsLabelEnColor', 'styleHymnsLabelZhColor']
+  ]) {
+    const draft = { type, [english]: '#23356F', [chinese]: '#123456', styleTitleZhColor: '#23356f' }
+    const migrated = presentation.migrateLabelColors(draft, false)
+    assert.equal(migrated[english], '#000000')
+    assert.equal(migrated[chinese], '#123456')
+    assert.equal(migrated.styleTitleZhColor, '#23356f')
+    assert.equal(draft[english], '#23356F')
+    assert.equal(presentation.migrateLabelColors(draft, true)[english], '#23356F')
+  }
+  const communion = { type: 'communion', styleCommunionHymnsLabelEnColor: '#23356f' }
+  assert.deepEqual(presentation.migrateLabelColors(communion, false), communion)
 })
 
 test('text appearance controls normalize safely and render per field', () => {
@@ -204,6 +231,7 @@ test('renderer styles bilingual text, fixed labels, Bible numbers and selected h
   assert.equal(find(bible.nodes, 'slide-service-label').style.color, '#aabbcc')
   assert.equal(find(bible.nodes, 'slide-service-label').style.fontWeight, '300')
   assert.equal(find(bible.nodes, 'fixed-label-en').style.color, '#112233')
+  assert.deepEqual(find(bible.nodes, 'slide-content').children.map(node => node.className.split(' ')[0]), ['bible-label', 'bible-reference'])
   assert.equal(find(bible.nodes, 'bible-chapter').style['--field-scale'], 1.5)
   assert.equal(find(bible.nodes, 'bible-verse').style['--field-scale'], 0.75)
   assert.equal(find(bible.nodes, 'reminder-zh').style.color, '#ffffff')
@@ -223,6 +251,7 @@ test('renderer styles bilingual text, fixed labels, Bible numbers and selected h
     styleHymnNumbersColor: '#456789'
   })
   assert.ok(find(hymns.nodes, 'hymns-label'))
+  assert.deepEqual(find(hymns.nodes, 'slide-content').children.map(node => node.className.split(' ')[0]), ['content-heading', 'hymn-number'])
   assert.equal(find(hymns.nodes, 'fixed-label-zh').style['--field-scale'], 1.35)
   assert.equal(find(hymns.nodes, 'hymn-number').style['--field-scale'], 1.2)
   assert.equal(find(hymns.nodes, 'hymn-number').style['--hymn-color'], '#456789')
@@ -518,7 +547,7 @@ test('Communion renderer applies independent font styles to text and hymn number
   assert.equal(nodes.filter(node => node.className === 'communion-hymn-lines').at(-1).style.fontWeight, '600')
 })
 
-test('welcome uses local current date or the selected fixed date and clock format', () => {
+test('welcome uses the local current date and clock format, including for legacy fixed-date drafts', () => {
   const now = new Date(2026, 11, 13, 15, 7, 9)
   const defaults = presentation.defaults('welcome')
   const current = presentation.clock(defaults, now)
@@ -526,7 +555,13 @@ test('welcome uses local current date or the selected fixed date and clock forma
   assert.match(current.time, /03:07:09 pm/i)
   assert.equal(presentation.clock({ ...defaults, clock24: true }, now).time, '15:07:09')
   assert.equal(presentation.clock({ ...defaults, clock24: true }, new Date(2026, 11, 13, 15, 7, 10)).time, '15:07:10')
-  assert.equal(presentation.clock({ ...defaults, useToday: false, date: '2026-12-12' }, now).date, 'Saturday, December 12, 2026')
+  const legacy = { ...defaults, useToday: false, date: '2026-12-12', clock24: true }
+  const normalized = presentation.normalize({ ...legacy, type: 'welcome' })
+  assert.equal(presentation.clock(legacy, now).date, 'Sunday, December 13, 2026')
+  assert.equal(presentation.clock(normalized, now).date, 'Sunday, December 13, 2026')
+  assert.equal(normalized.clock24, true)
+  assert.equal('date' in normalized, false)
+  assert.equal('useToday' in normalized, false)
   assert.equal(presentation.clock(defaults, new Date(2026, 11, 14, 0, 0)).date, 'Monday, December 14, 2026')
 })
 

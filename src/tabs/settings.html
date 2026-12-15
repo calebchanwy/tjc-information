@@ -1,109 +1,111 @@
 <section data-tab-panel="Settings" class="tab-panel hidden">
   <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
     <h2 class="text-xl font-semibold text-slate-900">Settings</h2>
-    <p class="mt-2 text-sm text-slate-600">Adjust the default behaviour for your admin tools.</p>
-    <section class="mt-6 rounded-xl border border-slate-200 p-4" aria-labelledby="app-updates-title">
-      <h3 id="app-updates-title" class="text-lg font-semibold">App updates</h3>
-      <p class="control-help">App version: <span id="app-version" aria-live="polite">Loading…</span></p>
-      <div class="control-actions">
-        <button id="check-app-update" type="button" class="primary" disabled>Check for updates</button>
-        <button id="download-app-update" type="button" class="primary" hidden>Download from GitHub</button>
+    <p class="mt-2 text-sm text-slate-600">Manage the projector, slides, editing preferences and app updates.</p>
+
+    <section class="mt-6" aria-labelledby="display-settings-title">
+      <h3 id="display-settings-title" class="text-lg font-semibold text-slate-900">Projector and preview</h3>
+      <div class="mt-3 space-y-4">
+        <section class="rounded-xl border border-slate-200 p-4" aria-labelledby="monitor-settings-title">
+          <h4 id="monitor-settings-title" class="font-semibold">Projector monitor</h4>
+          <p class="control-help">Choose the display for the projector. Applying moves the live projector and saves the monitor on this device for the next launch.</p>
+          <label class="control-field" for="projector-monitor">Connected monitors
+            <select id="projector-monitor" disabled></select>
+          </label>
+          <p id="projector-monitor-warning" class="control-status warning" role="status"></p>
+          <div class="control-actions">
+            <button id="apply-projector-monitor" type="button" class="primary" disabled>Apply &amp; save monitor</button>
+          </div>
+          <p id="projector-monitor-status" class="control-status" role="status" aria-live="polite"></p>
+        </section>
+        <section class="rounded-xl border border-slate-200 p-4" aria-labelledby="preview-settings-title">
+          <h4 id="preview-settings-title" class="font-semibold">Screen proportions</h4>
+          <label class="control-field" for="projector-aspect-ratio">Projector aspect ratio
+            <select id="projector-aspect-ratio" disabled>
+              <option value="auto">Match connected display (automatic)</option>
+              <option value="16/9">16:9 widescreen</option>
+              <option value="4/3">4:3 standard</option>
+              <option value="16/10">16:10 widescreen</option>
+              <option value="21/9">21:9 ultrawide</option>
+              <option value="3/2">3:2</option>
+              <option value="5/4">5:4</option>
+            </select>
+          </label>
+          <p class="control-help">Applies immediately and is saved on this device. Fixed ratios add black bars when needed rather than stretching slides.</p>
+          <p id="projector-aspect-ratio-status" class="control-status" role="status"></p>
+          <label class="control-field" for="preview-shape">Preview screen shape
+            <select id="preview-shape">
+              <option value="auto">Match projector output (automatic)</option>
+              <option value="16/9">16:9 widescreen</option>
+              <option value="4/3">4:3 standard</option>
+              <option value="16/10">16:10</option>
+              <option value="21/9">21:9 ultrawide</option>
+            </select>
+          </label>
+          <p class="control-help">Preview proportions do not change the live screen. Long text shrinks to fit; shorten drafts that exceed the safe area.</p>
+        </section>
       </div>
-      <p id="app-update-status" class="control-status" role="status"></p>
-    </section>
-    <section class="mt-6 rounded-xl border border-slate-200 p-4" aria-labelledby="welcome-date-time-title">
-      <h3 id="welcome-date-time-title" class="text-lg font-semibold">Welcome slide date and time</h3>
-      <div class="control-fields">
-        <label class="control-field" for="welcome-use-today">
-          <input id="welcome-use-today" type="checkbox" />
-          Use today’s date (updates at midnight)
-        </label>
-        <label class="control-field" for="welcome-date">Fixed service date
-          <input id="welcome-date" type="date" />
-        </label>
-        <label class="control-field" for="welcome-clock24">
-          <input id="welcome-clock24" type="checkbox" />
-          24-hour clock
-        </label>
-      </div>
-      <p class="control-help">Applies to the Welcome / clock slide when next shown or updated.</p>
-    </section>
-    <section class="mt-6 rounded-xl border border-slate-200 p-4" aria-labelledby="monitor-settings-title">
-      <h3 id="monitor-settings-title" class="text-lg font-semibold">Projector monitor</h3>
-      <p class="control-help">Choose the display for the projector. Applying moves the live projector and saves the monitor on this device for the next launch.</p>
-      <label class="control-field" for="projector-monitor">Connected monitors
-        <select id="projector-monitor" disabled></select>
-      </label>
-      <p id="projector-monitor-warning" class="control-status warning" role="status"></p>
-      <div class="control-actions">
-        <button id="apply-projector-monitor" type="button" class="primary" disabled>Apply &amp; save monitor</button>
-      </div>
-      <p id="projector-monitor-status" class="control-status" role="status" aria-live="polite"></p>
     </section>
 
-    <section class="mt-6 rounded-xl border border-slate-200 p-4" aria-labelledby="preview-settings-title">
-      <h3 id="preview-settings-title" class="text-lg font-semibold">Projector and preview proportions</h3>
-      <label class="control-field" for="projector-aspect-ratio">Projector aspect ratio
-        <select id="projector-aspect-ratio" disabled>
-          <option value="auto">Match connected display (automatic)</option>
-          <option value="16/9">16:9 widescreen</option>
-          <option value="4/3">4:3 standard</option>
-          <option value="16/10">16:10 widescreen</option>
-          <option value="21/9">21:9 ultrawide</option>
-          <option value="3/2">3:2</option>
-          <option value="5/4">5:4</option>
-        </select>
-      </label>
-      <p class="control-help">Applies immediately and is saved on this device. Fixed ratios add black bars when needed rather than stretching slides.</p>
-      <p id="projector-aspect-ratio-status" class="control-status" role="status"></p>
-      <label class="control-field" for="preview-shape">Preview screen shape
-        <select id="preview-shape">
-          <option value="auto">Match projector output (automatic)</option>
-          <option value="16/9">16:9 widescreen</option>
-          <option value="4/3">4:3 standard</option>
-          <option value="16/10">16:10</option>
-          <option value="21/9">21:9 ultrawide</option>
-        </select>
-      </label>
-      <p class="control-help">Preview proportions do not change the live screen. Long text shrinks to fit; shorten drafts that exceed the safe area.</p>
+    <section class="mt-8" aria-labelledby="slide-settings-title">
+      <h3 id="slide-settings-title" class="text-lg font-semibold text-slate-900">Slide content</h3>
+      <div class="mt-3 space-y-4">
+        <section class="rounded-xl border border-slate-200 p-4" aria-labelledby="slide-visibility-title">
+          <h4 id="slide-visibility-title" class="font-semibold">Slide visibility</h4>
+          <p class="control-help">Choose which optional slides appear on the Service tab. Hidden slides keep their drafts, and what is live is not changed.</p>
+          <div id="slide-visibility" class="control-fields" role="group" aria-labelledby="slide-visibility-title"></div>
+        </section>
+        <section class="rounded-xl border border-slate-200 p-4" aria-labelledby="hymn-limits-title">
+          <h4 id="hymn-limits-title" class="font-semibold">Maximum hymns shown at a time</h4>
+          <div class="control-fields">
+            <label class="control-field" for="max-hymns">Service hymns
+              <input id="max-hymns" type="number" min="1" step="1" value="2" />
+            </label>
+            <label class="control-field" for="max-hymnal">Hymnal
+              <input id="max-hymnal" type="number" min="1" step="1" value="3" />
+            </label>
+            <label class="control-field" for="max-communion">Holy Communion
+              <input id="max-communion" type="number" min="1" step="1" value="3" />
+            </label>
+          </div>
+          <p class="control-help">Saved separately. Applies when next shown or updated; the complete hymn plan is retained.</p>
+        </section>
+        <section class="rounded-xl border border-slate-200 p-4" aria-labelledby="reminder-settings-title">
+          <h4 id="reminder-settings-title" class="font-semibold">Device reminder</h4>
+          <label class="mt-2 flex items-center justify-between gap-4">
+            <span class="text-sm font-medium text-slate-700">Show device-reminder footer on slides</span>
+            <input id="showReminder" type="checkbox" checked class="h-4 w-4 rounded border-slate-300 text-[#2b3b76]" />
+          </label>
+          <p class="control-help">Applies to all slide drafts when next shown or updated. Reminder wording is fixed. The Silence devices slide always shows its main reminder banner.</p>
+        </section>
+      </div>
     </section>
 
-    <section class="mt-6 rounded-xl border border-slate-200 p-4" aria-labelledby="slide-visibility-title">
-      <h3 id="slide-visibility-title" class="text-lg font-semibold">Slide visibility</h3>
-      <p class="control-help">Choose which optional slides appear on the Service tab. Hidden slides keep their drafts, and what is live is not changed.</p>
-      <div id="slide-visibility" class="control-fields" role="group" aria-labelledby="slide-visibility-title"></div>
+    <section class="mt-8" aria-labelledby="editing-settings-title">
+      <h3 id="editing-settings-title" class="text-lg font-semibold text-slate-900">Editing preferences</h3>
+      <div class="mt-3 space-y-4">
+        <label class="flex items-center justify-between gap-4 rounded-xl border border-slate-200 p-4">
+          <span class="text-sm font-medium text-slate-700">Auto-fill the other language when typing an exact Bible book name</span>
+          <input id="autofill-books" type="checkbox" checked class="h-4 w-4 rounded border-slate-300 text-[#2b3b76]" />
+        </label>
+        <label class="flex items-center justify-between gap-4 rounded-xl border border-slate-200 p-4">
+          <span class="text-sm font-medium text-slate-700">Update the live slide on Enter in other fields</span>
+          <input id="update-on-enter" type="checkbox" class="h-4 w-4 rounded border-slate-300 text-[#2b3b76]" />
+        </label>
+      </div>
     </section>
 
-    <div class="mt-6 space-y-4">
-      <section aria-labelledby="hymn-limits-title">
-        <h3 id="hymn-limits-title" class="text-lg font-semibold">Maximum hymns shown at a time</h3>
-        <div class="control-fields">
-          <label class="control-field" for="max-hymns">Service hymns
-            <input id="max-hymns" type="number" min="1" step="1" value="2" />
-          </label>
-          <label class="control-field" for="max-hymnal">Hymnal
-            <input id="max-hymnal" type="number" min="1" step="1" value="3" />
-          </label>
-          <label class="control-field" for="max-communion">Holy Communion
-            <input id="max-communion" type="number" min="1" step="1" value="3" />
-          </label>
+    <section class="mt-8" aria-labelledby="app-settings-title">
+      <h3 id="app-settings-title" class="text-lg font-semibold text-slate-900">Application</h3>
+      <section class="mt-3 rounded-xl border border-slate-200 p-4" aria-labelledby="app-updates-title">
+        <h4 id="app-updates-title" class="font-semibold">App updates</h4>
+        <p class="control-help">App version: <span id="app-version" aria-live="polite">Loading…</span></p>
+        <div class="control-actions">
+          <button id="check-app-update" type="button" class="primary" disabled>Check for updates</button>
+          <button id="download-app-update" type="button" class="primary" hidden>Download from GitHub</button>
         </div>
-        <p class="control-help">Saved separately. Applies when next shown or updated; the complete hymn plan is retained.</p>
+        <p id="app-update-status" class="control-status" role="status"></p>
       </section>
-      <label class="flex items-center justify-between rounded-xl border border-slate-200 p-4">
-        <span class="text-sm font-medium text-slate-700">Show device-reminder footer on slides</span>
-        <input id="showReminder" type="checkbox" checked class="h-4 w-4 rounded border-slate-300 text-[#2b3b76]" />
-      </label>
-      <p class="control-help">Applies to all slide drafts when next shown or updated. Reminder wording is fixed. The Silence devices slide always shows its main reminder banner.</p>
-      <label class="flex items-center justify-between rounded-xl border border-slate-200 p-4">
-        <span class="text-sm font-medium text-slate-700">Auto-fill the other language when typing an exact Bible book name</span>
-        <input id="autofill-books" type="checkbox" checked class="h-4 w-4 rounded border-slate-300 text-[#2b3b76]" />
-      </label>
-
-      <label class="flex items-center justify-between rounded-xl border border-slate-200 p-4">
-        <span class="text-sm font-medium text-slate-700">Update the live slide on Enter in other fields</span>
-        <input id="update-on-enter" type="checkbox" class="h-4 w-4 rounded border-slate-300 text-[#2b3b76]" />
-      </label>
-    </div>
+    </section>
   </div>
 </section>

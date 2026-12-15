@@ -37,12 +37,16 @@
 .slide-bible .slide-rule { top: max(24%, 97px); }
 .slide-content { position: absolute; top: max(14.8%, 60px); left: 22px; right: 22px; bottom: 65px; font-size: calc(23px * var(--text-scale)); overflow-wrap: anywhere; }
 .slide-hymnal .slide-content, .slide-prayer .slide-content { top: max(16.8%, 68px); }
+.slide-hymns .slide-content, .slide-bible .slide-content { display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: .45em; text-align: center; }
 .slide-hymns .slide-content { top: max(34%, 138px); }
-.slide-bible .slide-content { top: max(35.3%, 143px); display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: .45em; text-align: center; }
+.slide-bible .slide-content { top: max(35.3%, 143px); }
 .content-heading { font-size: calc(.9em * var(--field-scale, 1)); font-weight: 600; text-align: center; color: var(--accent); }
 .bible-label, .hymns-label { max-width: 100%; padding: .25em .8em; border-radius: 1em; background: #eaf3f7; color: var(--accent); font-size: .65em; font-weight: 600; letter-spacing: .06em; }
 .hymns-label { display: table; width: fit-content; margin-inline: auto; }
 .communion-hymns .hymns-label { justify-self: center; }
+.slide-hymns .hymns-label, .slide-bible .bible-label { display: flex; align-items: baseline; justify-content: center; gap: .4em; max-width: 100%; margin: 0; padding: 0; border-radius: 0; background: none; font-size: .72em; letter-spacing: .04em; }
+.slide-hymns .hymn-number { margin-top: 0; }
+.slide-hymns .hymn-line { line-height: 1.35; }
 .hymn-number { margin-top: 10px; text-align: center; font-size: calc(1.9em * var(--field-scale, 1)); white-space: pre-wrap; }
 .hymn-line { font-size: .785714em; font-weight: 400; color: color-mix(in srgb, var(--hymn-color, #000) 55%, white); line-height: 1.7; }
 .hymn-current { font-size: 1em; font-weight: 600; color: var(--hymn-color, #000); }
@@ -287,6 +291,7 @@
 }
 .control-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .control-field { display: block; font-size: 14px; font-weight: 600; min-width: 0; }
+.control-field.checkbox-field { display: flex; align-items: center; gap: 8px; }
 .control-field input:not([type=checkbox]), .control-field select, .control-field textarea { display: block; width: 100%; margin-top: 6px; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 6px; background: white; font-weight: 400; }
 .control-field textarea { resize: vertical; }
 .control-field input:focus, .control-field textarea:focus, .control-field select:focus { outline: 2px solid #2b3b76; outline-offset: 1px; }

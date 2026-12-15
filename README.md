@@ -36,6 +36,8 @@ macOS apps are ad-hoc signed to seal the bundle, but this does not verify the
 developer or replace Apple notarization.
 
 After launch, go to **Settings → Projector monitor** to select your display.
+The Welcome / clock slide always shows the current local date, updating at
+midnight; its clock format can be changed in that slide's content editor.
 
 ## Updating
 

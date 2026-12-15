@@ -17,6 +17,7 @@ window.initServiceControls = function () {
     cup: ['Cup · reading / instructions', 'textarea', 'e.g. 1 Corinthians 11:25–26'],
     welcomeEn: ['English welcome', 'textarea'],
     welcomeZh: ['Chinese welcome', 'textarea'],
+    clock24: ['24-hour clock', 'checkbox'],
     textSize: ['Body text size (70–120%)', 'number']
   }
   const titleKeys = ['englishTitle', 'chineseTitle']
@@ -57,10 +58,8 @@ window.initServiceControls = function () {
   let savedShared = shared
   let currentType = 'bible'
   let storageError = ''
-  const welcomeDefaults = presentation.defaults('welcome')
   const settings = {
-    autofill: true, enter: false, maxHymns: 2, maxHymnal: 3, maxCommunion: 3,
-    useToday: welcomeDefaults.useToday, date: welcomeDefaults.date, clock24: welcomeDefaults.clock24
+    autofill: true, enter: false, maxHymns: 2, maxHymnal: 3, maxCommunion: 3
   }
   let savedSettings = { ...settings }
   const hymnLimits = { hymns: 'maxHymns', hymnal: 'maxHymnal', communion: 'maxCommunion' }
@@ -91,10 +90,6 @@ window.initServiceControls = function () {
     const current = presentation.normalize(slideDraft(currentType))
     const baseline = { ...(stored || presentation.defaults(currentType)), ...savedShared }
     if (hymnLimits[currentType]) baseline.maxHymns = savedSettings[hymnLimits[currentType]]
-    if (currentType === 'welcome') {
-      const { useToday, date, clock24 } = savedSettings
-      Object.assign(baseline, { useToday, date, clock24 })
-    }
     const unchanged = (stored || !presentation.isCustomSlide(currentType)) &&
       Object.entries(presentation.normalize(baseline)).every(([key, value]) => current[key] === value)
     const state = unchanged ? (stored ? 'saved' : 'default') : 'unsaved'
@@ -228,7 +223,10 @@ window.initServiceControls = function () {
       if (!saved.drafts || typeof saved.drafts !== 'object' || Array.isArray(saved.drafts)) throw new Error('Invalid saved slide drafts')
       slides.push(...Object.keys(saved.drafts).filter(presentation.isCustomSlide).map(customSlide))
       for (const slide of slides) {
-        if (saved.drafts[slide.id]) drafts[slide.id] = presentation.normalize({ ...saved.drafts[slide.id], type: slide.id })
+        if (saved.drafts[slide.id]) {
+          const draft = { ...saved.drafts[slide.id], type: slide.id }
+          drafts[slide.id] = presentation.normalize(presentation.migrateLabelColors(draft, saved.labelColorVersion === 1))
+        }
       }
       if (Array.isArray(saved.hiddenSlides)) {
         for (const id of presentation.optionalSlides) if (saved.hiddenSlides.includes(id)) hiddenSlides.add(id)
@@ -248,10 +246,12 @@ window.initServiceControls = function () {
       for (const key of Object.values(hymnLimits)) {
         if (Number.isSafeInteger(saved.settings?.[key]) && saved.settings[key] >= 1) settings[key] = saved.settings[key]
       }
-      const legacyWelcome = drafts.welcome || welcomeDefaults
-      for (const key of ['useToday', 'date', 'clock24']) {
-        const value = saved.settings?.[key]
-        settings[key] = typeof value === typeof settings[key] ? value : legacyWelcome[key]
+      if (typeof saved.settings?.clock24 === 'boolean') {
+        drafts.welcome = presentation.normalize({
+          ...(drafts.welcome || presentation.defaults('welcome')),
+          type: 'welcome',
+          clock24: saved.settings.clock24
+        })
       }
       savedDrafts = { ...drafts }
       savedShared = { ...shared }
@@ -471,6 +471,10 @@ window.initServiceControls = function () {
       input.step = '5'
     }
     label.appendChild(input)
+    if (kind === 'checkbox') {
+      label.classList.add('checkbox-field')
+      label.prepend(input)
+    }
     if (bibleBookKeys.includes(key)) {
       label.style.position = 'relative'
       const suggestions = document.createElement('div')
@@ -553,10 +557,6 @@ window.initServiceControls = function () {
   get('autofill-books').checked = settings.autofill
   get('update-on-enter').checked = settings.enter
   get('showReminder').checked = shared.showReminder
-  get('welcome-use-today').checked = settings.useToday
-  get('welcome-date').value = settings.date
-  get('welcome-clock24').checked = settings.clock24
-  configureWelcomeDate()
 
   function gather() {
     const data = presentation.defaults(currentType)
@@ -579,11 +579,6 @@ window.initServiceControls = function () {
       const input = get(key)
       data[key] = kind === 'checkbox' ? input.checked : kind === 'number' ? Number(input.value) : input.value
     }
-    if (currentType === 'welcome') {
-      data.useToday = settings.useToday
-      data.date = settings.date
-      data.clock24 = settings.clock24
-    }
     data.service = get('serviceType').value
     data.embedWebsite = presentation.websiteSlides.includes(currentType) && get('embedWebsite').checked
     data.websiteUrl = get('websiteUrl').value
@@ -603,7 +598,7 @@ window.initServiceControls = function () {
   function save(nextDrafts = savedDrafts, nextShared = savedShared) {
     try {
       localStorage.setItem(storageKey, JSON.stringify({
-        drafts: nextDrafts, shared: nextShared, currentType, settings, hiddenSlides: [...hiddenSlides]
+        drafts: nextDrafts, shared: nextShared, currentType, settings, hiddenSlides: [...hiddenSlides], labelColorVersion: 1
       }))
       savedDrafts = nextDrafts
       savedShared = nextShared
@@ -715,7 +710,6 @@ window.initServiceControls = function () {
     if (!frame.getClientRects().length) return
     const type = get('style-slide').value
     const data = slideDraft(type)
-    if (type === 'welcome') Object.assign(data, { date: settings.date, useToday: settings.useToday, clock24: settings.clock24 })
     get('appearance-embed-note').hidden = !data.embedWebsite
     const canvas = get('appearance-slide')
     presentation.render(canvas, { ...data, embedWebsite: false })
@@ -744,10 +738,6 @@ window.initServiceControls = function () {
     get('layout-warning').textContent = fits ? '' : 'Some text exceeds the slide’s safe area. Shorten it or split it across slides.'
     return fits
   }
-  function configureWelcomeDate() {
-    get('welcome-date').disabled = get('welcome-use-today').checked
-    get('welcome-date').required = !get('welcome-use-today').checked
-  }
   function configureWebsite() {
     const supported = presentation.websiteSlides.includes(currentType)
     const embedded = supported && get('embedWebsite').checked
@@ -764,7 +754,6 @@ window.initServiceControls = function () {
     const previousLabel = labelFor(currentType)
     drafts[currentType] = data
     shared = Object.fromEntries(sharedKeys.map(key => [key, data[key]]))
-    configureWelcomeDate()
     configureWebsite()
     refreshDraftSaveStatus()
     if (labelFor(currentType) !== previousLabel) {
@@ -902,10 +891,6 @@ window.initServiceControls = function () {
         reportError(`Slide not ${action}: ${error.message}`)
         return
       }
-    }
-    if (data.type === 'welcome' && !data.useToday && !data.date) {
-      reportError(`Slide not ${action}: select a fixed service date or enable today’s date.`)
-      return
     }
     if (!isGoogleSlides && !fitsProjector(data)) {
       reportError(`Slide not ${action}: text exceeds the projector safe area. Shorten the draft first.`)
@@ -1104,32 +1089,6 @@ window.initServiceControls = function () {
     }
   })
   get('showReminder').addEventListener('change', update)
-  function updateWelcomeSettings() {
-    settings.useToday = get('welcome-use-today').checked
-    settings.date = get('welcome-date').value
-    settings.clock24 = get('welcome-clock24').checked
-    if (currentType === 'welcome') {
-      readEditorDraft()
-    } else {
-      drafts.welcome = presentation.normalize({
-        ...(drafts.welcome || welcomeDefaults),
-        type: 'welcome',
-        useToday: settings.useToday,
-        date: settings.date,
-        clock24: settings.clock24
-      })
-    }
-    const { useToday, date, clock24 } = settings
-    save(savedDrafts.welcome
-      ? { ...savedDrafts, welcome: { ...savedDrafts.welcome, useToday, date, clock24 } }
-      : savedDrafts)
-  }
-  get('welcome-use-today').addEventListener('change', () => {
-    configureWelcomeDate()
-    updateWelcomeSettings()
-  })
-  get('welcome-date').addEventListener('change', updateWelcomeSettings)
-  get('welcome-clock24').addEventListener('change', updateWelcomeSettings)
   for (const [type, key] of Object.entries(hymnLimits)) {
     const input = get(`max-${type}`)
     input.value = settings[key]

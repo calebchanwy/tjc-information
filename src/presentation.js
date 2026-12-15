@@ -34,7 +34,7 @@
     return url.href
   }
   const slides = [
-    { id: 'welcome', label: 'Welcome / clock', fields: ['welcomeEn', 'welcomeZh', 'date', 'useToday', 'clock24'] },
+    { id: 'welcome', label: 'Welcome / clock', fields: ['welcomeEn', 'welcomeZh', 'clock24'] },
     { id: 'service', label: 'Service title', fields: ['englishTitle', 'chineseTitle'] },
     { id: 'hymns', label: 'Service hymns', fields: ['englishTitle', 'chineseTitle', 'hymnNumbers'] },
     { id: 'bible', label: 'Bible reference', fields: ['englishTitle', 'chineseTitle', 'englishBook', 'chineseBook', 'chapter', 'verse'] },
@@ -73,8 +73,8 @@
       { key: 'ServiceLabel', label: 'Service label', color: '#000000' },
       { key: 'ReminderEn', label: 'Device reminder (English)', color: '#ffffff' },
       { key: 'ReminderZh', label: 'Device reminder (Chinese)', color: '#ffffff' },
-      { key: 'HymnsLabelEn', label: 'Hymns label (English)', color: '#23356f' },
-      { key: 'HymnsLabelZh', label: 'Hymns label (Chinese)', color: '#23356f' },
+      { key: 'HymnsLabelEn', label: 'Hymns label (English)', color: '#000000' },
+      { key: 'HymnsLabelZh', label: 'Hymns label (Chinese)', color: '#000000' },
       { key: 'HymnNumbers', label: 'Hymn numbers', color: '#000000' }
     ],
     bible: [
@@ -84,8 +84,8 @@
       { key: 'ChineseBook', label: 'Bible book (Chinese)', color: '#23356f' },
       { key: 'Chapter', label: 'Chapter', color: '#000000' },
       { key: 'Verse', label: 'Verse', color: '#000000' },
-      { key: 'BibleLabelEn', label: 'Bible label (English)', color: '#23356f' },
-      { key: 'BibleLabelZh', label: 'Bible label (Chinese)', color: '#23356f' },
+      { key: 'BibleLabelEn', label: 'Bible label (English)', color: '#000000' },
+      { key: 'BibleLabelZh', label: 'Bible label (Chinese)', color: '#000000' },
       { key: 'ServiceLabel', label: 'Service label', color: '#000000' },
       { key: 'ReminderEn', label: 'Device reminder (English)', color: '#ffffff' },
       { key: 'ReminderZh', label: 'Device reminder (Chinese)', color: '#ffffff' }
@@ -166,7 +166,7 @@
       ...communionStyles, type, embedWebsite: false, websiteUrl: '', englishTitle: '', chineseTitle: '', englishBook: '', chineseBook: '',
       chapter: '', verse: '', service: '', hymnNumbers: '', selectedHymn: '', maxHymns: type === 'hymns' ? 2 : 3, bread: '', cup: '',
       welcomeEn: 'Welcome To\nTrue Jesus Church', welcomeZh: '歡迎光臨真耶穌教會',
-      date: '', useToday: true, clock24: false, reminderEn, reminderZh,
+      clock24: false, reminderEn, reminderZh,
       showReminder: !['communion', 'prayer'].includes(type), textSize: 100,
       ...(isCustomSlide(type) ? { customTitle: '', layout: 'one' } : optionalSlides.includes(type) ? { layout: 'two' } : {}),
       bodyEn: type === 'prayer'
@@ -181,6 +181,18 @@
         [`style${field.key}Align`, ''], [`style${field.key}LineSpacing`, ''], [`style${field.key}LetterSpacing`, 0]
       ]))
     }
+  }
+
+  function migrateLabelColors(data, migrated) {
+    const result = { ...data }
+    if (migrated) return result
+    const fields = data.type === 'bible' ? ['BibleLabelEn', 'BibleLabelZh']
+      : data.type === 'hymns' ? ['HymnsLabelEn', 'HymnsLabelZh'] : []
+    for (const field of fields) {
+      const key = `style${field}Color`
+      if (typeof result[key] === 'string' && result[key].toLowerCase() === '#23356f') result[key] = '#000000'
+    }
+    return result
   }
 
   function normalize(data = {}) {
@@ -260,10 +272,9 @@
   }
 
   function clock(data, now = new Date()) {
-    const date = data.useToday || !data.date ? now : new Date(`${data.date}T12:00:00`)
     return {
       time: now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: !data.clock24 }),
-      date: date.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })
+      date: now.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })
     }
   }
 
@@ -612,7 +623,7 @@
       !Array.from(host.querySelectorAll('.slide-content, .bilingual, .bible-numbers, .device-banner, .slide-reminder, .clock-date, .slide-service-label, .clock-time')).some(overflows)
   }
 
-  const api = { slides, optionalSlides, projectorRatios, projectorFrameSize, layouts, isCustomSlide, textStyleFields, styleFieldsFor, defaults, normalize, slideForOutput, hymnNumbers, visibleHymns, communionParts, communionStyles, fontFamilies, websiteSlides, websiteURL, googleSlidesEmbedURL, clock, render, fit }
+  const api = { slides, optionalSlides, projectorRatios, projectorFrameSize, layouts, isCustomSlide, textStyleFields, styleFieldsFor, defaults, migrateLabelColors, normalize, slideForOutput, hymnNumbers, visibleHymns, communionParts, communionStyles, fontFamilies, websiteSlides, websiteURL, googleSlidesEmbedURL, clock, render, fit }
   if (typeof module !== 'undefined' && module.exports) module.exports = api
   else root.Presentation = api
 })(typeof window !== 'undefined' ? window : globalThis)
