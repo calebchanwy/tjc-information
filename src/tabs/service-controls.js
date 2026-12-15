@@ -62,6 +62,7 @@ window.initServiceControls = function () {
     autofill: true, enter: false, maxHymns: 2, maxHymnal: 3, maxCommunion: 3,
     useToday: welcomeDefaults.useToday, date: welcomeDefaults.date, clock24: welcomeDefaults.clock24
   }
+  let savedSettings = { ...settings }
   const hymnLimits = { hymns: 'maxHymns', hymnal: 'maxHymnal', communion: 'maxCommunion' }
   const liveUpdatingSlides = ['hymns', 'hymnal']
   const savesAutomatically = type => liveUpdatingSlides.includes(type)
@@ -88,15 +89,21 @@ window.initServiceControls = function () {
     const indicator = get('slide-status')
     const stored = savedDrafts[currentType]
     const current = presentation.normalize(slideDraft(currentType))
-    const saved = stored && Object.entries(presentation.normalize({
-      ...stored, ...savedShared,
-      ...(hymnLimits[currentType] ? { maxHymns: settings[hymnLimits[currentType]] } : {})
-    })).every(([key, value]) => current[key] === value)
-    const state = saved ? 'saved' : 'unsaved'
-    indicator.title = saved ? 'Saved on this device' : draftSaveFailed ? storageError : 'Use Update slide to save on this device'
+    const baseline = { ...(stored || presentation.defaults(currentType)), ...savedShared }
+    if (hymnLimits[currentType]) baseline.maxHymns = savedSettings[hymnLimits[currentType]]
+    if (currentType === 'welcome') {
+      const { useToday, date, clock24 } = savedSettings
+      Object.assign(baseline, { useToday, date, clock24 })
+    }
+    const unchanged = (stored || !presentation.isCustomSlide(currentType)) &&
+      Object.entries(presentation.normalize(baseline)).every(([key, value]) => current[key] === value)
+    const state = unchanged ? (stored ? 'saved' : 'default') : 'unsaved'
+    indicator.title = state === 'saved' ? 'Saved on this device' : state === 'default' ? 'No unsaved changes'
+      : draftSaveFailed ? storageError : 'Use Update slide to save on this device'
     if (indicator.dataset.state === state) return
     indicator.dataset.state = state
-    indicator.querySelector('.slide-sync-label').textContent = saved ? 'Draft saved' : 'Draft not saved'
+    indicator.querySelector('.slide-sync-label').textContent = state === 'saved' ? 'Draft saved'
+      : state === 'default' ? 'Using defaults' : 'Draft not saved'
   }
   function outputStatus(message, isError = false) {
     get('output-status').textContent = message
@@ -248,6 +255,7 @@ window.initServiceControls = function () {
       }
       savedDrafts = { ...drafts }
       savedShared = { ...shared }
+      savedSettings = { ...settings }
     }
   } catch (error) {
     console.error('Unable to restore presentation drafts', error)
@@ -593,6 +601,7 @@ window.initServiceControls = function () {
       }))
       savedDrafts = nextDrafts
       savedShared = nextShared
+      savedSettings = { ...settings }
       if (draftSaveFailed) {
         if (get('slide-status-error').textContent === storageError) slideError()
         storageError = ''
@@ -738,6 +747,7 @@ window.initServiceControls = function () {
     const embedded = supported && get('embedWebsite').checked
     get('slide-update-actions').hidden = embedded || savesAutomatically(currentType)
     get('website-controls').hidden = !supported
+    get('website-options').hidden = !embedded
     get('websiteUrl').required = embedded
     get('slide-fields').hidden = embedded
     get('hymn-plan-editor').hidden = embedded || !['hymns', 'hymnal', 'communion'].includes(currentType)

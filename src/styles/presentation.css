@@ -7,6 +7,11 @@
 .slide-website { display: block; width: 100%; height: 100%; border: 0; background: white; }
 .website-error { padding: 24px; font-size: 20px; color: #991b1b; background: #fef2f2; }
 .website-controls { margin-bottom: 16px; }
+.website-toggle { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+#website-options { margin-top: 12px; }
+.website-help { margin-top: 8px; font-size: 13px; }
+.website-help summary { width: fit-content; cursor: pointer; color: var(--identity-blue); font-weight: 600; }
+.website-help summary:focus-visible { outline: 2px solid var(--identity-blue); outline-offset: 3px; }
 .slide-logo { position: absolute; left: 22px; bottom: 16px; width: 140px; height: 34px; object-fit: contain; }
 .slide-service-label { position: absolute; bottom: 43px; right: 17px; max-width: 340px; font-size: calc(14px * var(--field-scale, 1)); white-space: pre-wrap; }
 .slide-reminder { position: absolute; right: 12px; bottom: 13px; display: flex; align-items: center; gap: 6px; max-width: 525px; padding: 4px 11px 4px 6px; border-radius: 7px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 600; line-height: 1.1; white-space: nowrap; }

@@ -39,13 +39,20 @@
           <div class="editor-form">
             <div class="editor-fields">
               <section id="website-controls" class="website-controls" aria-label="Website embedding" hidden>
-                <label class="control-field" for="embedWebsite">
-                  <input id="embedWebsite" type="checkbox" /> Embed website instead of this slide
+                <label class="control-field website-toggle" for="embedWebsite">
+                  <input id="embedWebsite" type="checkbox" aria-controls="website-options" /> Embed a website
                 </label>
-                <label class="control-field" for="websiteUrl">Website embed URL
-                  <input id="websiteUrl" type="url" placeholder="https://…" />
-                </label>
-                <p class="control-help">Use an HTTPS embed link. Published Google Slides links are converted automatically; or use File → Share → Publish to web → Embed and paste the iframe URL, not the HTML. Some sites block embedding; a blank or refused frame cannot always be detected. Internet access is required.</p>
+                <div id="website-options" hidden>
+                  <label class="control-field" for="websiteUrl">Embed URL
+                    <input id="websiteUrl" type="url" placeholder="https://…" aria-describedby="website-url-help" />
+                  </label>
+                  <p id="website-url-help" class="control-help">Use an HTTPS link. It replaces the slide content.</p>
+                  <details class="website-help">
+                    <summary>Embedding help</summary>
+                    <p class="control-help">Published Google Slides links work directly. To get an embed URL, choose File → Share → Publish to web → Embed and paste the iframe URL, not the HTML.</p>
+                    <p class="control-help">Internet access is required. Some sites block embeds and may appear blank.</p>
+                  </details>
+                </div>
               </section>
               <div id="slide-fields" class="control-fields"></div>
             </div>
