@@ -1,6 +1,7 @@
 # True Jesus Church Information
 
 [![Build, test and release](https://github.com/calebchanwy/tjc-information/actions/workflows/build-release.yml/badge.svg)](https://github.com/calebchanwy/tjc-information/actions/workflows/build-release.yml)
+[![Lint](https://github.com/calebchanwy/tjc-information/actions/workflows/build-release.yml/badge.svg?job=lint)](https://github.com/calebchanwy/tjc-information/actions/workflows/build-release.yml)
 
 ## Download and install
 
@@ -86,6 +87,8 @@ Development requires [Node.js](https://nodejs.org/) 22.12 or later and npm.
 git clone https://github.com/calebchanwy/tjc-information.git
 cd tjc-information
 npm ci
+npm run lint
+npm test
 npm run build:css
 npm start
 ```
@@ -114,8 +117,8 @@ npm test
 
 The Node.js test suite covers slide rendering and normalisation, projector
 communication, display preferences and service-type presets. The
-[build workflow](.github/workflows/build-release.yml) also runs tests and
-packages each supported platform on pushes, pull requests and manual runs.
+[build workflow](.github/workflows/build-release.yml) runs lint and tests on
+pushes, pull requests and manual runs, then packages each supported platform.
 Workflow artifacts are retained for 14 days.
 
 ## Release

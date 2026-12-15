@@ -84,11 +84,6 @@ window.initServiceControls = function () {
     error.textContent = message
     error.hidden = !message
   }
-  function draftIsApplied() {
-    if (!liveSlide || currentType !== liveType) return false
-    const data = presentation.slideForOutput(slideDraft(currentType), drafts.service)
-    return Object.keys(liveSlide).every(key => liveSlide[key] === data[key])
-  }
   function refreshDraftSaveStatus() {
     const indicator = get('slide-status')
     const stored = savedDrafts[currentType]

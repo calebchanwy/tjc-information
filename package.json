@@ -6,6 +6,7 @@
   "engines": { "node": ">=22.12.0" },
   "scripts": {
     "start": "node scripts/start.cjs",
+    "lint": "eslint src test scripts",
     "test": "node --test",
     "package": "npm run build:css && electron-builder --publish never",
     "build:css": "tailwindcss -i src/styles/tailwind.css -o src/styles/output.css --minify",
@@ -22,9 +23,12 @@
   },
   "homepage": "https://github.com/calebchanwy/tjc-information#readme",
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
     "autoprefixer": "^10.4.23",
     "electron": "^45.7.0",
     "electron-builder": "27.0.0-alpha.17",
+    "eslint": "^9.39.5",
+    "globals": "^17.15.0",
     "postcss": "^8.5.6",
     "tailwindcss": "^3.4.19"
   },
