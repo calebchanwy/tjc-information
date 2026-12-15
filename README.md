@@ -14,8 +14,6 @@ admin window, then send slides to a separate projector display.
 Open the **[latest release](https://github.com/calebchanwy/tjc-information/releases/latest)**,
 expand **Assets**, and choose the installer for your platform and processor.
 Skip the **Source code** downloads. You don't need Node.js or npm to run the app.
-Existing v1.0.0 downloads retain their original filenames; future releases will
-use `TJC-Information`.
 
 | Your computer | Download and install |
 | --- | --- |
@@ -39,10 +37,6 @@ installer when a newer stable version is available. You can also check from
 the installer for your device in your browser. When ready, close the app and run
 the installer, replace the app in **Applications** on macOS, or replace your
 old AppImage on Linux. Nothing installs or restarts automatically.
-
-If your version does not have an update checker, download the latest installer
-from the [release page](https://github.com/calebchanwy/tjc-information/releases/latest).
-Release assets include `SHA256SUMS.txt` for verifying downloads.
 
 ## Features
 
