@@ -214,8 +214,9 @@ window.initHymnPanel = function () {
     const match = entries.find(([number, title]) => [number, title, `${number} - ${title}`].some(label => label.toLowerCase() === value))
     if (match) add(match)
     else {
-      document.getElementById('slide-status').textContent = 'No exact hymn match. Choose a search result or enter a known hymn number.'
-      document.getElementById('slide-status').classList.add('error')
+      const error = document.getElementById('slide-status-error')
+      error.textContent = 'No exact hymn match. Choose a search result or enter a known hymn number.'
+      error.hidden = false
     }
   })
   window.hymnPlanController = {

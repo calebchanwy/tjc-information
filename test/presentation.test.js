@@ -24,6 +24,7 @@ test('identity fonts are bundled and loaded by both admin and projector pages', 
   const root = path.join(__dirname, '../src')
   const identityStyles = fs.readFileSync(path.join(root, 'styles/identity.css'), 'utf8')
   for (const font of [
+    'source-sans-pro/SourceSansPro-Light.otf',
     'source-sans-pro/SourceSansPro-Regular.otf',
     'source-sans-pro/SourceSansPro-Semibold.otf',
     'playfair-display/PlayfairDisplay-Regular.otf',
@@ -32,6 +33,7 @@ test('identity fonts are bundled and loaded by both admin and projector pages', 
     assert.ok(fs.existsSync(path.join(root, 'fonts', font)), font)
     assert.ok(identityStyles.includes(font), font)
   }
+  assert.match(identityStyles, /SourceSansPro-Light\.otf[\s\S]*?font-weight: 300;/)
   assert.match(identityStyles, /SourceSansPro-Semibold\.otf[\s\S]*?font-weight: 600 900;/)
   assert.doesNotMatch(identityStyles, /SourceSansPro-Bold\.otf/)
   for (const page of ['admin.html', 'projector.html']) {
@@ -200,10 +202,14 @@ test('renderer styles bilingual text, fixed labels, Bible numbers and selected h
   assert.equal(find(bible.nodes, 'chinese-line').style.color, '#654321')
   assert.equal(find(bible.nodes, 'slide-service-label').style['--field-scale'], 1.4)
   assert.equal(find(bible.nodes, 'slide-service-label').style.color, '#aabbcc')
+  assert.equal(find(bible.nodes, 'slide-service-label').style.fontWeight, '300')
   assert.equal(find(bible.nodes, 'fixed-label-en').style.color, '#112233')
   assert.equal(find(bible.nodes, 'bible-chapter').style['--field-scale'], 1.5)
   assert.equal(find(bible.nodes, 'bible-verse').style['--field-scale'], 0.75)
   assert.equal(find(bible.nodes, 'reminder-zh').style.color, '#ffffff')
+  const customizedServiceLabel = makeHost()
+  presentation.render(customizedServiceLabel.host, { type: 'bible', service: 'Sabbath', styleServiceLabelFont: 'Arial' })
+  assert.equal(customizedServiceLabel.nodes.find(node => node.className.includes('slide-service-label')).style.fontWeight, undefined)
   for (const [chapter, verse, expected] of [['3', '16', '3:16'], ['3', '', '3'], ['', '16', '16'], ['', '', '']]) {
     const reference = makeHost()
     presentation.render(reference.host, { type: 'bible', chapter, verse })
@@ -251,6 +257,23 @@ test('Silence devices always shows both languages and shares the muted-device ic
   const welcome = makeHost()
   presentation.render(welcome.host, { type: 'welcome', showReminder: true })
   assert.deepEqual(welcome.nodes.filter(node => node.role === 'img').map(icon => icon['aria-label']), pictograms)
+})
+
+test('slide footer shows both device icons alongside both reminder languages', () => {
+  for (const type of ['service', 'bible', 'communion']) {
+    const slide = makeHost()
+    presentation.render(slide.host, { type, showReminder: true })
+    const reminder = slide.nodes.find(node => node.className === 'slide-reminder')
+    const [icons, text] = reminder.children
+    assert.equal(icons['aria-hidden'], 'true')
+    assert.deepEqual(icons.children.map(icon => icon['aria-label']), ['Silenced phone', 'Muted notifications'])
+    assert.deepEqual(text.children.map(node => node.textContent.trim()), [
+      presentation.defaults().reminderEn, presentation.defaults().reminderZh
+    ])
+    const hidden = makeHost()
+    presentation.render(hidden.host, { type, showReminder: false })
+    assert.equal(hidden.nodes.some(node => node.className === 'slide-reminder'), false)
+  }
 })
 
 test('custom slides keep independent titles and both content blocks through normalization', () => {

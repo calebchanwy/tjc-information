@@ -9,9 +9,13 @@ service slides. The control centre maintains separate drafts and a live
 projector display, with bilingual titles and Bible references, hymn plans,
 Communion, announcements and other service slides.
 
-- Edits are saved to drafts. Use **Projector output** to switch slides.
-  **Update slide** applies the draft only if its slide is already live;
-  otherwise the projector stays unchanged.
+- For manual slides, click **Update slide** to save edits locally. It also
+  sends the changes if the slide is already live. The **Draft saved** badge
+  confirms the draft matches local storage, regardless of what is projected.
+  Bible reference, Service hymns, and Hymnal save automatically and do not
+  show the badge. English/Chinese titles and Service Type are shared and
+  update the live slide automatically. Use **Projector output** to switch
+  slides.
 - Tab cycles through the chosen Bible book language, **Chapter**, and
   **Verse / range**, then back to that book field. Shift+Tab cycles backwards;
   Escape moves focus to the slide picker.
@@ -19,8 +23,8 @@ Communion, announcements and other service slides.
   **Chapter**; press Enter again to move to **Verse / range**. A nonblank
   edited verse updates a live Bible reference when you press Enter or leave
   the field, but never switches to it.
-- Hymnal edits update the projector immediately while Hymnal is live. When
-  another slide is live, the edits are saved without changing the projector.
+- Service hymns and Hymnal edits update the projector immediately while their
+  slide is live. Otherwise, edits are saved without changing the projector.
 - An empty Bible reference or Service hymns slide shows the Service title
   instead, while **Projector output** still marks the selected card as live.
   The original draft remains editable.
@@ -63,8 +67,9 @@ Communion, announcements and other service slides.
   controls the Welcome slide date and clock format, projector monitor and
   aspect ratio, preview proportions, and hymn limits. A fixed projector ratio
   adds black bars as needed; the automatic preview follows the live ratio.
-- Some slides can display an HTTPS website instead. Published Google Slides
-  links open without the Google Slides player bar. Select the deck from
+- Some slides can display an HTTPS website instead. The embed setting and URL
+  autosave, so **Update slide** and the draft badge are hidden while embedding.
+  Published Google Slides links open without the Google Slides player bar. Select the deck from
   **Projector output** to show it. The live preview
   and **Previous slide** and **Next slide** controls appear only while a Google
   Slides deck is on the projector. The preview refreshes faster just after

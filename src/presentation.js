@@ -295,6 +295,7 @@
       if (data[`style${key}Bold`]) node.style.fontWeight = data[`style${key}Bold`] === 'true'
         ? data[`style${key}Font`] === 'Source Sans Pro' ? '600' : '700'
         : '400'
+      else if (key === 'ServiceLabel' && (!font || font === 'Source Sans Pro')) node.style.fontWeight = '300'
       if (data[`style${key}Italic`]) node.style.fontStyle = data[`style${key}Italic`] === 'true' ? 'italic' : 'normal'
       if (data[`style${key}Underline`]) node.style.textDecoration = data[`style${key}Underline`] === 'true' ? 'underline' : 'none'
       if (data[`style${key}Align`]) node.style.textAlign = data[`style${key}Align`]
@@ -397,8 +398,10 @@
     }
     if (data.showReminder) {
       const reminder = element('div', 'slide-reminder')
-      textStyle(element('span', 'reminder-en', `${data.reminderEn} `, reminder), 'ReminderEn')
-      textStyle(element('span', 'reminder-zh', data.reminderZh, reminder), 'ReminderZh')
+      deviceIcons(reminder, element, true)
+      const text = element('span', 'reminder-text', undefined, reminder)
+      textStyle(element('span', 'reminder-en', `${data.reminderEn} `, text), 'ReminderEn')
+      textStyle(element('span', 'reminder-zh', data.reminderZh, text), 'ReminderZh')
     }
     if (data.type === 'service') {
       bilingual(host, data.englishTitle, data.chineseTitle, 'service-title')
@@ -462,14 +465,15 @@
     }
   }
 
-  function deviceIcons(parent, element) {
+  function deviceIcons(parent, element, decorative = false) {
     const icons = [
       ['Silenced phone', 'M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z M10 5h4 M11 19h2'],
       ['Muted notifications', 'M6 9a6 6 0 0 1 12 0c0 3.5 1 5.5 2.5 7l.5 1H3l.5-1C5 14.5 6 12.5 6 9z M10 20a2 2 0 0 0 4 0']
     ]
     const strike = 'M3 3l18 18'
     const container = element('div', 'silence-icons', undefined, parent)
-    icons.forEach(([label, path]) => {
+    if (decorative) container.setAttribute('aria-hidden', 'true')
+    for (const [label, path] of icons) {
       const doc = parent.ownerDocument
       const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg')
       svg.setAttribute('viewBox', '0 0 24 24')
@@ -487,7 +491,7 @@
         svg.appendChild(shape)
       }
       container.appendChild(svg)
-    })
+    }
   }
 
   function overflows(node) {

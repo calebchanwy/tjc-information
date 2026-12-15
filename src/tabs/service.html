@@ -18,10 +18,12 @@
         </div>
       </div>
       <section class="control-card editor-controls" aria-labelledby="editor-title">
-        <h2 id="editor-title">Edit content</h2>
+        <div class="editor-heading">
+          <h2 id="editor-title">Edit content</h2>
+        </div>
         <fieldset id="editor-slide-picker" class="slide-picker">
           <legend>Choose a slide to edit</legend>
-          <p id="slide-picker-help" class="control-help">Draft only. Tab focuses the choices; arrow keys switch slides.</p>
+          <p id="slide-picker-help" class="control-help">Tab focuses the choices; arrow keys switch slides.</p>
           <div id="slideType">
             <div id="slide-type-first" class="slide-picker-grid"></div>
             <div id="slide-type-more" inert>
@@ -62,7 +64,7 @@
           </div>
           <div class="draft-preview">
             <section id="draft-preview" aria-labelledby="draft-preview-title">
-              <h3 id="draft-preview-title">Draft preview · not live</h3>
+              <h3 id="draft-preview-title">Slide Preview</h3>
               <div class="slide-frame"><div id="preview-slide"></div></div>
               <p id="layout-warning" class="control-status warning" role="status"></p>
             </section>
@@ -87,10 +89,18 @@
         </div>
 
         <div class="editor-update">
-          <div class="control-actions">
+          <div id="slide-update-actions" class="control-actions" hidden>
             <button id="update-slide" type="button" class="primary">Update slide</button>
+            <div id="slide-status" class="slide-sync-status" role="status" aria-atomic="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M6.5 18.5a5 5 0 0 1-.7-9.95 6.5 6.5 0 0 1 12.35-1.1 5.55 5.55 0 0 1-.65 11.05Z" />
+                <path data-status-icon="check" d="m8.8 12.7 2.2 2.2 4.5-4.6" />
+                <path data-status-icon="unsaved" d="M12 9v3.5m0 2.7v.1" />
+              </svg>
+              <span class="slide-sync-label"></span>
+            </div>
           </div>
-          <p id="slide-status" class="control-status" role="status" aria-live="polite"></p>
+          <p id="slide-status-error" class="control-status error" role="status" aria-live="polite" hidden></p>
         </div>
       </section>
 
