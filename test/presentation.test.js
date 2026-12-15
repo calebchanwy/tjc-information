@@ -115,6 +115,27 @@ function makeHost() {
   return { host, nodes }
 }
 
+test('individual fonts survive draft storage and leave unconfigured text on its original font', () => {
+  const savedDraft = JSON.stringify({
+    type: 'bible', englishTitle: 'Title', chineseTitle: '題目', englishBook: 'John',
+    styleTitleEnFont: 'Georgia', styleEnglishBookFont: 'Playfair Display',
+    styleTitleZhFont: 'Unsupported font'
+  })
+  const draft = presentation.normalize(JSON.parse(savedDraft))
+  assert.equal(draft.styleTitleZhFont, '')
+  const { host, nodes } = makeHost()
+  presentation.render(host, draft)
+  const fontFor = text => nodes.find(node => node.textContent === text).style.fontFamily
+  assert.equal(fontFor('Title'), '"Georgia", var(--slide-font)')
+  assert.equal(fontFor('John'), '"Playfair Display", var(--slide-font)')
+  assert.equal(fontFor('題目'), undefined)
+
+  nodes.length = 0
+  presentation.render(host, { ...draft, styleTitleEnFont: '' })
+  assert.equal(fontFor('Title'), undefined)
+  assert.equal(fontFor('John'), '"Playfair Display", var(--slide-font)')
+})
+
 test('renderer styles bilingual text, fixed labels, Bible numbers and selected hymn colors', () => {
   const bible = makeHost()
   presentation.render(bible.host, {

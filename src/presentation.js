@@ -152,7 +152,7 @@
     ...field, label: { HeadingEn: 'Slide title', BodyEn: 'Main content', BodyZh: 'Additional content' }[field.key] || field.label
   }))
   const styleFieldsFor = type => isCustomSlide(type) ? customStyleFields : (textStyleFields[type] || [])
-  const fontFamilies = ['Source Sans Pro', 'Arial', 'Georgia', 'Times New Roman', 'Verdana', 'Microsoft JhengHei']
+  const fontFamilies = ['Source Sans Pro', 'Playfair Display', 'Arial', 'Georgia', 'Times New Roman', 'Verdana', 'Microsoft JhengHei']
   const communionStyles = Object.fromEntries(Object.keys(communionParts).flatMap(part => [
     [`${part}Font`, 'Source Sans Pro'], [`${part}Size`, 100], [`${part}Color`, '#000000'],
     [`${part}Bold`, false], [`${part}Italic`, false], [`${part}Underline`, false]
@@ -173,7 +173,7 @@
         ? '帶著謙卑的心跪下。\n闔上雙眼，專心一意。\n先頌：「奉主耶穌聖名禱告」\n複頌讚詞：「哈利路亞，讚美主耶穌」\n用心靈與神對話，祈求祂賜聖靈充滿我們。\n最後以「阿們」結束禱告。'
         : '',
       ...Object.fromEntries(styleFieldsFor(type).flatMap(field => [
-        [`style${field.key}Size`, 100], [`style${field.key}Color`, field.color]
+        [`style${field.key}Font`, ''], [`style${field.key}Size`, 100], [`style${field.key}Color`, field.color]
       ]))
     }
   }
@@ -186,8 +186,10 @@
     }
     if ('layout' in result && !layouts.some(layout => layout.id === result.layout)) result.layout = defaults(type).layout
     for (const field of styleFieldsFor(type)) {
+      const fontKey = `style${field.key}Font`
       const sizeKey = `style${field.key}Size`
       const colorKey = `style${field.key}Color`
+      if (!fontFamilies.includes(result[fontKey])) result[fontKey] = ''
       result[sizeKey] = Number.isFinite(result[sizeKey])
         ? Math.min(200, Math.max(50, result[sizeKey])) : 100
       if (!/^#[0-9a-f]{6}$/i.test(result[colorKey])) result[colorKey] = field.color
@@ -253,6 +255,8 @@
     }
     function textStyle(node, key, useHymnColor = false) {
       node.className = `${node.className} renderer-text-field`
+      const font = data[`style${key}Font`]
+      if (font) node.style.fontFamily = `"${font}", var(--slide-font)`
       node.style.setProperty('--field-scale', data[`style${key}Size`] / 100)
       if (useHymnColor) node.style.setProperty('--hymn-color', data[`style${key}Color`])
       else node.style.color = data[`style${key}Color`]

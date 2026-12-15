@@ -1,33 +1,35 @@
 <section data-tab-panel="Personalisation" class="tab-panel hidden">
   <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-    <h2 class="text-xl font-semibold text-slate-900">Personalisation</h2>
-    <p class="mt-2 text-sm text-slate-600">Configure the look and feel for your ministry display.</p>
-    <section class="mt-6">
-      <h3 id="draft-style-title" class="text-lg font-semibold">Slide appearance</h3>
-      <p class="control-help">Choose a slide to personalise its saved draft. Changes appear on the projector only when the slide is shown or published. Website embeds use their own appearance.</p>
-      <label class="control-field mt-4" for="style-slide">Slide to personalise
-        <select id="style-slide"></select>
-      </label>
-      <div id="draft-formatting" class="control-fields"></div>
-      <div id="text-formatting"></div>
-      <div id="communion-formatting" hidden></div>
-      <p id="style-status" class="control-status" role="status" aria-live="polite"></p>
-    </section>
-
-    <div class="mt-6 grid gap-4 md:grid-cols-2">
-      <label class="block rounded-xl border border-slate-200 p-4">
-        <span class="mb-2 block text-sm font-medium text-slate-700">Accent colour</span>
-        <input type="color" value="#23356f" class="h-11 w-full rounded-md border border-slate-200 bg-white p-1" />
-      </label>
-
-      <label class="block rounded-xl border border-slate-200 p-4">
-        <span class="mb-2 block text-sm font-medium text-slate-700">Background theme</span>
-        <select class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 focus:border-[#2b3b76] focus:outline-none">
-          <option>Light</option>
-          <option>Dark</option>
-          <option>Classic</option>
-        </select>
-      </label>
+    <h2 class="text-xl font-semibold text-slate-900">Slide appearance</h2>
+    <p class="control-help">Changes are saved to drafts. The projector updates only when you show or publish a slide.</p>
+    <div class="appearance-workspace mt-4">
+      <div class="appearance-controls">
+        <label class="control-field" for="style-slide">
+          <span class="appearance-label">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v13H3zM8 21h8m-4-4v4"/></svg>
+            Slide to personalise
+          </span>
+          <select id="style-slide"></select>
+        </label>
+        <div id="draft-formatting"></div>
+        <section class="appearance-text" aria-label="Text appearance">
+          <label class="control-field" for="style-element">
+            <span class="appearance-label">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+              Text to style
+            </span>
+            <select id="style-element"></select>
+          </label>
+          <div id="text-formatting" class="appearance-fields"></div>
+        </section>
+        <p id="style-status" class="control-status" role="status" aria-live="polite"></p>
+      </div>
+      <section class="appearance-preview" aria-labelledby="appearance-preview-title">
+        <h3 id="appearance-preview-title" class="font-semibold">Draft preview</h3>
+        <p id="appearance-embed-note" class="control-help" hidden>This slide shows a website. These settings apply to the slide text, not the website.</p>
+        <div id="appearance-frame" class="slide-frame"><div id="appearance-slide"></div></div>
+        <p id="appearance-fit-warning" class="control-status warning" role="status"></p>
+      </section>
     </div>
   </div>
 </section>

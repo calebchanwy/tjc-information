@@ -20,41 +20,20 @@ window.initServiceControls = function () {
     textSize: ['Body text size (70–120%)', 'number']
   }
   const sharedKeys = ['englishTitle', 'chineseTitle', 'service', 'showReminder']
-  for (const [part, caption] of Object.entries(presentation.communionParts)) {
-    const details = document.createElement('details')
-    details.className = 'workspace-details'
-    const summary = document.createElement('summary')
-    summary.textContent = `${caption} font and color`
-    details.appendChild(summary)
-    const fields = document.createElement('div')
-    fields.className = 'control-fields'
-    for (const [suffix, label, kind] of [
-      ['Font', 'Font', 'select'], ['Size', 'Size (50–200%)', 'number'],
-      ['Color', 'Color', 'color'], ['Bold', 'Bold', 'checkbox'],
-      ['Italic', 'Italic', 'checkbox'], ['Underline', 'Underline', 'checkbox']
-    ]) {
-      const key = `${part}${suffix}`
-      const field = document.createElement('label')
-      field.className = 'control-field'
-      field.htmlFor = key
-      field.textContent = `${caption} ${label.toLowerCase()}`
-      const input = document.createElement(kind === 'select' ? 'select' : 'input')
-      input.id = key
-      if (kind === 'select') {
-        for (const font of presentation.fontFamilies) {
-          const option = document.createElement('option')
-          option.value = font
-          option.textContent = font
-          input.appendChild(option)
-        }
-      } else input.type = kind
-      if (kind === 'number') { input.min = '50'; input.max = '200'; input.step = '5' }
-      field.appendChild(input)
-      fields.appendChild(field)
-      input.addEventListener('input', () => updateAppearance('communion', key, input))
-    }
-    details.appendChild(fields)
-    get('communion-formatting').appendChild(details)
+  const textAppearanceFields = [
+    ['Font', 'Font', 'select'], ['Size', 'Size (50–200%)', 'number'], ['Color', 'Colour', 'color']
+  ]
+  const communionAppearanceFields = [
+    ...textAppearanceFields, ['Bold', 'Bold', 'checkbox'], ['Italic', 'Italic', 'checkbox'], ['Underline', 'Underline', 'checkbox']
+  ]
+  const appearanceIcons = {
+    Font: ['M4 6V4h16v2M12 4v16m-4 0h8'],
+    Size: ['M4 8V4h4m8 0h4v4m0 8v4h-4m-8 0H4v-4', 'M8 16l4-8 4 8m-7-2h6'],
+    Color: ['M12 3c2 4 6 7 6 11a6 6 0 0 1-12 0c0-4 4-7 6-11z']
+  }
+  function addFontOptions(select, includeDefault = false) {
+    if (includeDefault) select.add(new Option('Slide default', ''))
+    for (const font of presentation.fontFamilies) select.add(new Option(font, font))
   }
   const storageKey = 'tjc-presentation-drafts-v1'
   const drafts = {}
@@ -254,20 +233,7 @@ window.initServiceControls = function () {
     times: ['M3 5h18v16H3z', 'M7 3v4M17 3v4M3 10h18M7 14h3M14 14h3M7 17h3'],
     blank: ['M3 5h18v13H3z', 'M8 21h8M12 18v3', 'M3 5l18 13']
   }
-  function appendSlidePicker(slide) {
-    const blank = slide.id === 'blank'
-    const styleOption = document.createElement('option')
-    styleOption.value = slide.id
-    styleOption.textContent = labelFor(slide.id)
-    if (!blank) get('style-slide').appendChild(styleOption)
-    const card = document.createElement('label')
-    card.className = 'slide-picker-card'
-    const radio = document.createElement('input')
-    radio.type = 'radio'
-    radio.name = 'slide-type'
-    radio.value = slide.id
-    radio.checked = slide.id === currentType
-    radio.setAttribute('aria-describedby', 'slide-picker-help')
+  function lineIcon(paths) {
     const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
     icon.setAttribute('viewBox', '0 0 24 24')
     icon.setAttribute('fill', 'none')
@@ -277,11 +243,25 @@ window.initServiceControls = function () {
     icon.setAttribute('stroke-linejoin', 'round')
     icon.setAttribute('aria-hidden', 'true')
     icon.setAttribute('focusable', 'false')
-    for (const d of slideIcons[slide.id] || slideIcons.service) {
+    for (const d of paths) {
       const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
       path.setAttribute('d', d)
       icon.appendChild(path)
     }
+    return icon
+  }
+  function appendSlidePicker(slide) {
+    const blank = slide.id === 'blank'
+    if (!blank) get('style-slide').add(new Option(labelFor(slide.id), slide.id))
+    const card = document.createElement('label')
+    card.className = 'slide-picker-card'
+    const radio = document.createElement('input')
+    radio.type = 'radio'
+    radio.name = 'slide-type'
+    radio.value = slide.id
+    radio.checked = slide.id === currentType
+    radio.setAttribute('aria-describedby', 'slide-picker-help')
+    const icon = lineIcon(slideIcons[slide.id] || slideIcons.service)
     const caption = document.createElement('span')
     caption.textContent = labelFor(slide.id)
     card.append(radio, icon, caption)
@@ -529,9 +509,9 @@ window.initServiceControls = function () {
     const data = presentation.defaults(currentType)
     const savedDraft = drafts[currentType] || data
     for (const { key } of presentation.styleFieldsFor(currentType)) {
-      for (const suffix of ['Size', 'Color']) {
+      for (const [suffix] of textAppearanceFields) {
         const name = `style${key}${suffix}`
-        if (drafts[currentType]?.[name] !== undefined) data[name] = drafts[currentType][name]
+        data[name] = savedDraft[name] ?? data[name]
       }
     }
     for (const [key, [, kind]] of Object.entries(definitions)) {
@@ -582,55 +562,73 @@ window.initServiceControls = function () {
       revision++
       save()
     }
+    previewAppearance()
     if (storageError) {
       get('style-status').textContent = storageError
       get('style-status').classList.add('error')
     }
   }
-  function showTextFormatting(type) {
+  function showTextFormatting() {
+    const type = get('style-slide').value
+    const prefix = get('style-element').value
+    const communionPart = type === 'communion' && Object.hasOwn(presentation.communionParts, prefix)
     const container = get('text-formatting')
     container.replaceChildren()
     get('style-status').textContent = storageError
     get('style-status').classList.toggle('error', Boolean(storageError))
     const data = presentation.normalize({ ...(drafts[type] || {}), type })
-    for (const { key, label } of presentation.styleFieldsFor(type)) {
-      const details = document.createElement('details')
-      details.className = 'workspace-details'
-      const summary = document.createElement('summary')
-      summary.textContent = `${label} size and colour`
-      const fields = document.createElement('div')
-      fields.className = 'control-fields'
-      for (const [suffix, caption, kind] of [['Size', 'size (50–200%)', 'number'], ['Color', 'colour', 'color']]) {
-        const name = `style${key}${suffix}`
-        const field = document.createElement('label')
-        field.className = 'control-field'
-        field.textContent = `${label} ${caption}`
-        const input = document.createElement('input')
-        input.type = kind
+    for (const [suffix, caption, kind] of communionPart ? communionAppearanceFields : textAppearanceFields) {
+      const name = `${prefix}${suffix}`
+      const field = document.createElement('label')
+      field.className = 'control-field'
+      const label = document.createElement('span')
+      label.className = 'appearance-label'
+      if (appearanceIcons[suffix]) label.appendChild(lineIcon(appearanceIcons[suffix]))
+      label.append(caption)
+      const input = document.createElement(kind === 'select' ? 'select' : 'input')
+      if (kind === 'select') addFontOptions(input, !communionPart)
+      else input.type = kind
+      if (kind === 'checkbox') {
+        field.classList.add('appearance-toggle')
+        input.checked = data[name]
+        field.append(input, label)
+      } else {
         input.value = data[name]
-        if (kind === 'number') { input.min = '50'; input.max = '200'; input.step = '1' }
-        input.addEventListener('input', () => updateAppearance(type, name, input))
-        field.appendChild(input)
-        fields.appendChild(field)
+        if (kind === 'number') { input.min = '50'; input.max = '200'; input.step = communionPart ? '5' : '1' }
+        field.append(label, input)
       }
-      details.append(summary, fields)
-      container.appendChild(details)
+      input.addEventListener('input', () => updateAppearance(type, name, input))
+      container.appendChild(field)
     }
   }
   function selectStyleSlide(type) {
     get('style-slide').value = type
-    get('draft-style-title').textContent = `Slide appearance: ${labelFor(type)}`
     const data = presentation.normalize({ ...(drafts[type] || {}), type })
     get('textSize').value = data.textSize
     get('textSize').closest('[data-field]').hidden = ['welcome', 'devices', 'service'].includes(type)
-    get('communion-formatting').hidden = type !== 'communion'
-    for (const [key, value] of Object.entries(presentation.communionStyles)) {
-      if (typeof value === 'boolean') get(key).checked = data[key]
-      else get(key).value = data[key]
+    const elements = get('style-element')
+    elements.replaceChildren()
+    for (const { key, label } of presentation.styleFieldsFor(type)) elements.add(new Option(label, `style${key}`))
+    if (type === 'communion') {
+      for (const [part, caption] of Object.entries(presentation.communionParts)) elements.add(new Option(caption, part))
     }
-    showTextFormatting(type)
+    showTextFormatting()
+    previewAppearance()
+  }
+  function previewAppearance() {
+    const frame = get('appearance-frame')
+    if (!frame.getClientRects().length) return
+    const type = get('style-slide').value
+    const data = { ...(drafts[type] || presentation.defaults(type)), ...shared }
+    if (hymnLimits[type]) data.maxHymns = settings[hymnLimits[type]]
+    if (type === 'welcome') Object.assign(data, { date: settings.date, useToday: settings.useToday, clock24: settings.clock24 })
+    get('appearance-embed-note').hidden = !data.embedWebsite
+    const canvas = get('appearance-slide')
+    presentation.render(canvas, { ...data, embedWebsite: false })
+    get('appearance-fit-warning').textContent = presentation.fit(canvas) ? '' : 'Some text exceeds the slide’s safe area.'
   }
   get('style-slide').addEventListener('change', event => selectStyleSlide(event.target.value))
+  get('style-element').addEventListener('change', showTextFormatting)
   function preview() {
     const data = gather()
     const deck = googleSlidesDeck(data)
@@ -980,7 +978,9 @@ window.initServiceControls = function () {
     }
   })
   function setPreviewShape() {
-    get('preview-slide').parentElement.style.aspectRatio = get('preview-shape').value === 'auto' ? projectorShape : get('preview-shape').value
+    const ratio = get('preview-shape').value === 'auto' ? projectorShape : get('preview-shape').value
+    get('preview-slide').parentElement.style.aspectRatio = ratio
+    get('appearance-frame').style.aspectRatio = ratio
     preview()
   }
   get('preview-shape').addEventListener('change', setPreviewShape)
@@ -1040,8 +1040,13 @@ window.initServiceControls = function () {
     reportAspectRatio('Open the desktop app to change the live projector aspect ratio.')
   }
   new ResizeObserver(preview).observe(get('preview-slide').parentElement)
-  setInterval(() => { if (currentType === 'welcome') preview() }, 1000)
+  new ResizeObserver(previewAppearance).observe(get('appearance-frame'))
+  setInterval(() => {
+    if (currentType === 'welcome') preview()
+    if (get('style-slide').value === 'welcome') previewAppearance()
+  }, 1000)
   setInterval(refreshGoogleSlidesPreview, 100)
   document.fonts.ready.then(preview)
   document.fonts.addEventListener('loadingdone', preview)
+  document.fonts.addEventListener('loadingdone', previewAppearance)
 }

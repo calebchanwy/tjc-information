@@ -23,7 +23,10 @@ Communion, announcements and other service slides.
   list starts with two rows. Choose **See more slides** to reveal the rest
   or **Show less** at the bottom to collapse it. The projector list collapses via its **Slides** heading,
   and **Blank screen** is its last card.
-- **Personalisation** controls slide typography and colours. **Settings**
+- In **Personalisation**, select a slide and then the **Text to style**.
+  Change its font, size, or colour and check the draft preview without
+  affecting the projector. Choose **Slide default** to restore the original
+  font for a text field. **Settings**
   controls the Welcome slide date and clock format, projector monitor and
   aspect ratio, preview proportions, and hymn limits. A fixed projector ratio
   adds black bars as needed; the automatic preview follows the live ratio.
