@@ -56,10 +56,10 @@ window.initServiceControls = function () {
   }
   let shared = Object.fromEntries(sharedKeys.map(key => [key, presentation.defaults()[key]]))
   let savedShared = shared
-  let currentType = 'bible'
+  let currentType = 'hymns'
   let storageError = ''
   const settings = {
-    autofill: true, enter: false, maxHymns: 2, maxHymnal: 3, maxCommunion: 3
+    autofill: true, enter: false, maxHymns: 2, maxHymnal: 3, maxCommunion: 3, serviceSchedule: [], scheduleEnabled: true
   }
   let savedSettings = { ...settings }
   const hymnLimits = { hymns: 'maxHymns', hymnal: 'maxHymnal', communion: 'maxCommunion' }
@@ -90,15 +90,19 @@ window.initServiceControls = function () {
     const current = presentation.normalize(slideDraft(currentType))
     const baseline = { ...(stored || presentation.defaults(currentType)), ...savedShared }
     if (hymnLimits[currentType]) baseline.maxHymns = savedSettings[hymnLimits[currentType]]
+    if (currentType === 'welcome') {
+      baseline.serviceSchedule = savedSettings.serviceSchedule
+      baseline.scheduleEnabled = savedSettings.scheduleEnabled
+    }
     const unchanged = (stored || !presentation.isCustomSlide(currentType)) &&
-      Object.entries(presentation.normalize(baseline)).every(([key, value]) => current[key] === value)
-    const state = unchanged ? (stored ? 'saved' : 'default') : 'unsaved'
-    indicator.title = state === 'saved' ? 'Saved on this device' : state === 'default' ? 'No unsaved changes'
+      Object.entries(presentation.normalize(baseline)).every(([key, value]) =>
+        key === 'serviceSchedule' ? JSON.stringify(current[key]) === JSON.stringify(value) : current[key] === value)
+    const state = unchanged ? 'saved' : 'unsaved'
+    indicator.title = state === 'saved' ? (stored ? 'Saved on this device' : 'No unsaved changes')
       : draftSaveFailed ? storageError : 'Use Update slide to save on this device'
     if (indicator.dataset.state === state) return
     indicator.dataset.state = state
-    indicator.querySelector('.slide-sync-label').textContent = state === 'saved' ? 'Draft saved'
-      : state === 'default' ? 'Using defaults' : 'Draft not saved'
+    indicator.querySelector('.slide-sync-label').textContent = state === 'saved' ? 'Saved' : 'Not saved'
   }
   function outputStatus(message, isError = false) {
     get('output-status').textContent = message
@@ -120,6 +124,10 @@ window.initServiceControls = function () {
     updateGoogleSlidesPanel()
     paintLive()
     scheduleGoogleSlidesPreview()
+    if (liveType === 'welcome' && (liveSlide.scheduleEnabled !== settings.scheduleEnabled ||
+        JSON.stringify(liveSlide.serviceSchedule) !== JSON.stringify(settings.serviceSchedule))) {
+      updateLiveDraft({ ...liveSlide, serviceSchedule: settings.serviceSchedule, scheduleEnabled: settings.scheduleEnabled })
+    }
   }
   function paintLive() {
     const label = labelFor(liveType) || liveSlide?.customTitle?.trim() || 'Custom slide'
@@ -234,10 +242,10 @@ window.initServiceControls = function () {
       for (const key of Object.keys(shared)) {
         if (typeof saved.shared?.[key] === typeof shared[key]) shared[key] = saved.shared[key]
       }
-      if (slides.some(slide => slide.id === saved.currentType)) currentType = saved.currentType
+      const savedType = slides.some(slide => slide.id === saved.currentType) ? saved.currentType : currentType
       for (const key of ['englishTitle', 'chineseTitle', 'service', 'showReminder']) {
         if (typeof saved.shared?.[key] !== typeof shared[key]) {
-          const existing = saved.drafts[currentType] || saved.drafts.service || saved.drafts.bible
+          const existing = saved.drafts[savedType] || saved.drafts.service || saved.drafts.bible
           if (typeof existing?.[key] === typeof shared[key]) shared[key] = existing[key]
         }
       }
@@ -246,6 +254,11 @@ window.initServiceControls = function () {
       for (const key of Object.values(hymnLimits)) {
         if (Number.isSafeInteger(saved.settings?.[key]) && saved.settings[key] >= 1) settings[key] = saved.settings[key]
       }
+      if (saved.settings?.serviceSchedule !== undefined) {
+        if (!presentation.validServiceSchedule(saved.settings.serviceSchedule)) throw new Error('Invalid saved service schedule')
+        settings.serviceSchedule = saved.settings.serviceSchedule.map(entry => ({ ...entry }))
+      }
+      if (typeof saved.settings?.scheduleEnabled === 'boolean') settings.scheduleEnabled = saved.settings.scheduleEnabled
       if (typeof saved.settings?.clock24 === 'boolean') {
         drafts.welcome = presentation.normalize({
           ...(drafts.welcome || presentation.defaults('welcome')),
@@ -587,12 +600,20 @@ window.initServiceControls = function () {
       data[key] = savedDraft[key] ?? value
     }
     if (hymnLimits[currentType]) data.maxHymns = settings[hymnLimits[currentType]]
+    if (currentType === 'welcome') {
+      data.serviceSchedule = settings.serviceSchedule
+      data.scheduleEnabled = settings.scheduleEnabled
+    }
     data.showReminder = get('showReminder').checked
     return data
   }
   function slideDraft(type) {
     const data = { ...(drafts[type] || presentation.defaults(type)), ...shared }
     if (hymnLimits[type]) data.maxHymns = settings[hymnLimits[type]]
+    if (type === 'welcome') {
+      data.serviceSchedule = settings.serviceSchedule
+      data.scheduleEnabled = settings.scheduleEnabled
+    }
     return data
   }
   function save(nextDrafts = savedDrafts, nextShared = savedShared) {
@@ -741,6 +762,7 @@ window.initServiceControls = function () {
   function configureWebsite() {
     const supported = presentation.websiteSlides.includes(currentType)
     const embedded = supported && get('embedWebsite').checked
+    get('schedule-section').hidden = currentType !== 'welcome'
     get('slide-update-actions').hidden = embedded || savesAutomatically(currentType)
     get('website-controls').hidden = !supported
     get('website-options').hidden = !embedded
@@ -1161,6 +1183,29 @@ window.initServiceControls = function () {
   window.serviceController = { update }
   renderSlidePickers()
   selectSlide()
+  window.initScheduleEditor({
+    getSchedule: () => settings.serviceSchedule.map(entry => ({ ...entry })),
+    getEnabled: () => settings.scheduleEnabled,
+    onSave: (schedule, enabled) => {
+      if (!presentation.validServiceSchedule(schedule)) throw new Error('Invalid service schedule')
+      if (typeof enabled !== 'boolean') throw new Error('Invalid service schedule setting')
+      const previous = { schedule: settings.serviceSchedule, enabled: settings.scheduleEnabled }
+      settings.serviceSchedule = schedule.map(entry => ({ ...entry }))
+      settings.scheduleEnabled = enabled
+      if (!save()) {
+        settings.serviceSchedule = previous.schedule
+        settings.scheduleEnabled = previous.enabled
+        refreshDraftSaveStatus()
+        return false
+      }
+      if (currentType === 'welcome') preview()
+      if (get('style-slide').value === 'welcome') previewAppearance()
+      if (liveType === 'welcome') updateLiveDraft({
+        ...liveSlide, serviceSchedule: settings.serviceSchedule, scheduleEnabled: settings.scheduleEnabled
+      })
+      return true
+    }
+  })
   window.electronAPI?.onVerse?.(markLive)
   const aspectRatioInput = get('projector-aspect-ratio')
   const aspectRatioStatus = get('projector-aspect-ratio-status')

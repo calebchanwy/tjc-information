@@ -43,6 +43,16 @@ test('identity fonts are bundled and loaded by both admin and projector pages', 
   assert.equal(presentation.normalize({ type: 'communion', breadFont: 'Arial' }).breadFont, 'Arial')
 })
 
+test('Welcome messages default to regular weight while allowing bold overrides', () => {
+  const styles = fs.readFileSync(path.join(__dirname, '../src/styles/presentation.css'), 'utf8')
+  assert.match(styles, /\.welcome-message \.english-line\s*\{[^}]*font-weight:\s*400;/)
+  assert.match(styles, /\.welcome-message \.chinese-line\s*\{[^}]*font-weight:\s*400;/)
+  const { host, nodes } = makeHost()
+  presentation.render(host, { type: 'welcome', welcomeEn: 'Welcome', welcomeZh: '歡迎', styleWelcomeEnBold: 'true', styleWelcomeZhBold: 'true' })
+  assert.equal(nodes.find(node => node.textContent === 'Welcome').style.fontWeight, '700')
+  assert.equal(nodes.find(node => node.textContent === '歡迎').style.fontWeight, '700')
+})
+
 test('text style metadata and flat defaults cover visible fields without changing existing defaults', () => {
   for (const slide of presentation.slides) {
     const fields = presentation.textStyleFields[slide.id] || []
@@ -189,6 +199,75 @@ function makeHost() {
   }
   return { host, nodes }
 }
+
+test('weekly schedules select the next start, including at the start and across weeks', () => {
+  const schedule = [
+    { name: 'Sabbath Service 安息日聚會', day: 6, start: '10:00' },
+    { name: 'Bible Study', day: 6, start: '14:00' },
+    { name: 'Sunday service', day: 0, start: '09:00' }
+  ]
+  const saturday = new Date(2026, 11, 19, 9, 59, 59)
+  assert.equal(presentation.nextService(schedule, saturday).name, 'Sabbath Service 安息日聚會')
+  assert.equal(presentation.nextService(schedule, new Date(2026, 11, 19, 10)).name, 'Bible Study')
+  assert.equal(presentation.nextService(schedule, new Date(2026, 11, 19, 15)).name, 'Sunday service')
+  const next = presentation.nextService(schedule, new Date(2026, 11, 20, 10))
+  assert.equal(next.name, 'Sabbath Service 安息日聚會')
+  assert.equal(next.start.getDate(), 26)
+  assert.equal(presentation.nextService([], saturday), null)
+  assert.equal(presentation.validServiceSchedule([{ name: 'Bad', day: 7, start: '25:00' }]), false)
+  assert.throws(() => presentation.nextService([{ name: '', day: 1, start: '09:00' }], saturday), /Invalid/)
+})
+
+test('dated special events replace weekly services for their entire local calendar day', () => {
+  const schedule = [
+    { name: 'Weekly', day: 6, start: '09:00' },
+    { name: 'Evening weekly', day: 6, start: '19:00' },
+    { name: 'Conference', date: '2026-12-19', start: '14:00' },
+    { name: 'Second session', date: '2026-12-19', start: '16:00' },
+    { name: 'Christmas gathering', date: '2026-12-26', start: '12:00' }
+  ]
+  assert.equal(presentation.nextService(schedule, new Date(2026, 11, 19, 8)).name, 'Conference')
+  assert.equal(presentation.nextService(schedule, new Date(2026, 11, 19, 14)).name, 'Second session')
+  assert.equal(presentation.nextService(schedule, new Date(2026, 11, 19, 17)).name, 'Christmas gathering')
+  const next = presentation.nextService(schedule, new Date(2026, 11, 26, 13))
+  assert.equal(next.name, 'Weekly')
+  assert.deepEqual([next.start.getFullYear(), next.start.getMonth(), next.start.getDate()], [2027, 0, 2])
+  assert.equal(presentation.nextService([{ name: 'Past', date: '2026-12-19', start: '14:00' }], new Date(2026, 11, 20)), null)
+  assert.equal(presentation.validServiceSchedule([{ name: 'Leap', date: '2028-02-29', start: '12:00' }]), true)
+  for (const date of ['2027-02-29', '2026-13-01', '2026-04-31', '2026-1-01']) {
+    assert.equal(presentation.validServiceSchedule([{ name: 'Invalid', date, start: '10:00' }]), false)
+  }
+  assert.equal(presentation.validServiceSchedule([{ name: 'Ambiguous', day: 6, date: '2026-12-19', start: '10:00' }]), false)
+  assert.deepEqual(presentation.normalize({ type: 'welcome', serviceSchedule: schedule }).serviceSchedule, schedule)
+  const dstWeek = [
+    { name: 'Weekly', day: 0, start: '09:00' },
+    { name: 'Special', date: '2026-03-08', start: '11:00' }
+  ]
+  const afterSpecial = presentation.nextService(dstWeek, new Date(2026, 2, 8, 12))
+  assert.equal(afterSpecial.start.getDate(), 15)
+  assert.equal(afterSpecial.start.getHours(), 9)
+})
+
+test('Welcome renders the next weekly service and preserves schedules through normalization', () => {
+  const schedule = [{ name: 'Bible Study 查經', day: 6, start: '14:00' }]
+  const data = presentation.normalize(JSON.parse(JSON.stringify({ type: 'welcome', serviceSchedule: schedule })))
+  assert.deepEqual(data.serviceSchedule, schedule)
+  const slide = makeHost()
+  presentation.render(slide.host, data, new Date(2026, 11, 19, 10))
+  assert.ok(slide.nodes.some(node => node.className === 'welcome-next-label' && node.textContent === 'NEXT SERVICE · 下一個聚會'))
+  assert.ok(slide.nodes.some(node => node.className === 'welcome-next-name' && node.textContent === 'Bible Study 查經'))
+  const nextTime = slide.nodes.find(node => node.className === 'welcome-next-time')
+  assert.equal(nextTime.children.length, 0)
+  assert.match(nextTime.textContent, /^Saturday 19 December · /)
+  const empty = makeHost()
+  presentation.render(empty.host, { type: 'welcome' })
+  assert.equal(empty.nodes.some(node => node.className === 'welcome-next-service'), false)
+  const disabled = makeHost()
+  presentation.render(disabled.host, { ...data, scheduleEnabled: false }, new Date(2026, 11, 19, 10))
+  assert.equal(disabled.nodes.some(node => node.className === 'welcome-next-service'), false)
+  assert.deepEqual(presentation.normalize({ ...data, scheduleEnabled: false }).serviceSchedule, schedule)
+  assert.equal(presentation.normalize({ ...data, scheduleEnabled: false }).scheduleEnabled, false)
+})
 
 test('individual fonts survive draft storage and leave unconfigured text on its original font', () => {
   const savedDraft = JSON.stringify({
@@ -551,18 +630,37 @@ test('welcome uses the local current date and clock format, including for legacy
   const now = new Date(2026, 11, 13, 15, 7, 9)
   const defaults = presentation.defaults('welcome')
   const current = presentation.clock(defaults, now)
-  assert.equal(current.date, 'Sunday, December 13, 2026')
+  assert.equal(current.date, 'Sunday 13 December 2026')
   assert.match(current.time, /03:07:09 pm/i)
   assert.equal(presentation.clock({ ...defaults, clock24: true }, now).time, '15:07:09')
   assert.equal(presentation.clock({ ...defaults, clock24: true }, new Date(2026, 11, 13, 15, 7, 10)).time, '15:07:10')
   const legacy = { ...defaults, useToday: false, date: '2026-12-12', clock24: true }
   const normalized = presentation.normalize({ ...legacy, type: 'welcome' })
-  assert.equal(presentation.clock(legacy, now).date, 'Sunday, December 13, 2026')
-  assert.equal(presentation.clock(normalized, now).date, 'Sunday, December 13, 2026')
+  assert.equal(presentation.clock(legacy, now).date, 'Sunday 13 December 2026')
+  assert.equal(presentation.clock(normalized, now).date, 'Sunday 13 December 2026')
   assert.equal(normalized.clock24, true)
   assert.equal('date' in normalized, false)
   assert.equal('useToday' in normalized, false)
-  assert.equal(presentation.clock(defaults, new Date(2026, 11, 14, 0, 0)).date, 'Monday, December 14, 2026')
+  assert.equal(presentation.clock(defaults, new Date(2026, 11, 14, 0, 0)).date, 'Monday 14 December 2026')
+})
+
+test('welcome dates show day numbers without ordinal suffixes', () => {
+  for (const day of [1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 31]) {
+    const now = new Date(2026, 11, day)
+    const slide = makeHost()
+    presentation.render(slide.host, { type: 'welcome' }, now)
+    const date = slide.nodes.find(node => node.className.split(' ').includes('clock-date'))
+    assert.equal(date.children.length, 0)
+    assert.equal(date.textContent, presentation.clock({}, now).date)
+    assert.match(date.textContent, new RegExp(` ${day} December 2026$`))
+    const next = makeHost()
+    const dateString = `2026-12-${String(day).padStart(2, '0')}`
+    presentation.render(next.host, { type: 'welcome', serviceSchedule: [{ name: 'Service', date: dateString, start: '10:00' }] }, now)
+    const nextTime = next.nodes.find(node => node.className === 'welcome-next-time')
+    assert.equal(nextTime.children.length, 0)
+    assert.match(nextTime.textContent, new RegExp(` ${day} December · `))
+  }
+  assert.equal(presentation.clock({}, new Date(2026, 11, 19)).date, 'Saturday 19 December 2026')
 })
 
 test('fixed projector ratios fit within the screen without stretching', () => {

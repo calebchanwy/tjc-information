@@ -56,6 +56,30 @@
               </section>
               <div id="slide-fields" class="control-fields"></div>
             </div>
+            <section id="schedule-section" class="schedule-section" aria-labelledby="schedule-title" hidden>
+              <h3 id="schedule-title">Service schedule</h3>
+              <p id="schedule-help" class="control-help">Changes save automatically when an event is complete. Special events replace weekly services on the same date. The next service appears on the Welcome slide after the previous service starts.</p>
+              <fieldset id="schedule-editor" disabled aria-describedby="schedule-help">
+                <label class="schedule-toggle">
+                  <input id="schedule-enabled" type="checkbox" /> Show next service
+                </label>
+                <p class="control-help">Turning this off keeps your events.</p>
+                <div id="schedule-events" class="schedule-events">
+                  <section aria-labelledby="schedule-weekly-title">
+                    <h4 id="schedule-weekly-title">Weekly events</h4>
+                    <div id="schedule-weekly" class="schedule-list"></div>
+                    <button id="schedule-add" class="schedule-add" type="button"><span aria-hidden="true">+</span> Add weekly event</button>
+                  </section>
+                  <section aria-labelledby="schedule-special-title">
+                    <h4 id="schedule-special-title">Special events</h4>
+                    <div id="schedule-special" class="schedule-list"></div>
+                    <button id="schedule-add-special" class="schedule-add" type="button"><span aria-hidden="true">+</span> Add special event</button>
+                  </section>
+                </div>
+                <div class="control-actions"><button id="schedule-retry" type="button" class="primary" hidden>Retry saving</button></div>
+              </fieldset>
+              <p id="schedule-status" class="control-status" role="status" aria-live="polite">Schedule editor is not connected.</p>
+            </section>
             <section id="hymn-plan-editor" class="hymn-plan" aria-labelledby="hymn-plan-title" hidden>
               <h3 id="hymn-plan-title">Hymn plan</h3>
               <input id="selectedHymn" type="hidden" />

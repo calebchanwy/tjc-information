@@ -38,6 +38,13 @@ developer or replace Apple notarization.
 After launch, go to **Settings → Projector monitor** to select your display.
 The Welcome / clock slide always shows the current local date, updating at
 midnight; its clock format can be changed in that slide's content editor.
+Add weekly services under **Service → Edit content → Welcome / clock** to show the
+next upcoming service on the Welcome slide. Times use the computer's local
+time zone. Once a service starts, the slide advances to the next start time.
+The schedule can be disabled without deleting its entries.
+Schedule changes save automatically when each event is complete; an incomplete
+edit leaves the last saved event in place until the edit is completed.
+One-time special events replace all weekly services on the same calendar day.
 
 ## Updating
 

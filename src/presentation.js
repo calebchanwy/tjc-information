@@ -166,7 +166,7 @@
       ...communionStyles, type, embedWebsite: false, websiteUrl: '', englishTitle: '', chineseTitle: '', englishBook: '', chineseBook: '',
       chapter: '', verse: '', service: '', hymnNumbers: '', selectedHymn: '', maxHymns: type === 'hymns' ? 2 : 3, bread: '', cup: '',
       welcomeEn: 'Welcome To\nTrue Jesus Church', welcomeZh: '歡迎光臨真耶穌教會',
-      clock24: false, reminderEn, reminderZh,
+      clock24: false, ...(type === 'welcome' ? { serviceSchedule: [], scheduleEnabled: true } : {}), reminderEn, reminderZh,
       showReminder: !['communion', 'prayer'].includes(type), textSize: 100,
       ...(isCustomSlide(type) ? { customTitle: '', layout: 'one' } : optionalSlides.includes(type) ? { layout: 'two' } : {}),
       bodyEn: type === 'prayer'
@@ -200,6 +200,14 @@
     const result = defaults(type)
     for (const key of Object.keys(result)) {
       if (key !== 'type' && typeof data[key] === typeof result[key]) result[key] = data[key]
+    }
+    if (type === 'welcome') {
+      if (data.serviceSchedule !== undefined && !validServiceSchedule(data.serviceSchedule)) {
+        console.error('Invalid service schedule in slide data')
+        result.serviceSchedule = []
+      } else {
+        result.serviceSchedule = (data.serviceSchedule || []).map(entry => ({ ...entry }))
+      }
     }
     if ('layout' in result && !layouts.some(layout => layout.id === result.layout)) result.layout = defaults(type).layout
     for (const field of styleFieldsFor(type)) {
@@ -271,11 +279,58 @@
     }))
   }
 
+  function formatDate(now, includeYear = true) {
+    return `${now.toLocaleDateString('en-GB', { weekday: 'long' })} ${now.getDate()} ` +
+      `${now.toLocaleDateString('en-GB', { month: 'long' })}${includeYear ? ` ${now.getFullYear()}` : ''}`
+  }
+
   function clock(data, now = new Date()) {
     return {
       time: now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: !data.clock24 }),
-      date: now.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })
+      date: formatDate(now)
     }
+  }
+
+  function validServiceSchedule(schedule) {
+    function validDate(value) {
+      if (typeof value !== 'string' || !/^[1-9]\d{3}-\d{2}-\d{2}$/.test(value)) return false
+      const [year, month, day] = value.split('-').map(Number)
+      const date = new Date(Date.UTC(year, month - 1, day))
+      return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
+    }
+    return Array.isArray(schedule) && schedule.every(entry => {
+      if (!entry || typeof entry.name !== 'string' || !entry.name.trim() || entry.name.length > 100 ||
+          typeof entry.start !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(entry.start)) return false
+      return entry.date !== undefined
+        ? validDate(entry.date) && entry.day === undefined
+        : Number.isInteger(entry.day) && entry.day >= 0 && entry.day <= 6
+    })
+  }
+
+  function nextService(schedule, now = new Date()) {
+    if (!validServiceSchedule(schedule)) throw new Error('Invalid service schedule')
+    const specialDates = new Set(schedule.filter(entry => entry.date).map(entry => entry.date))
+    const localDate = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+    let next = null
+    for (const entry of schedule) {
+      const [hour, minute] = entry.start.split(':').map(Number)
+      const start = new Date(now)
+      start.setHours(0, 0, 0, 0)
+      if (entry.date) {
+        const [year, month, day] = entry.date.split('-').map(Number)
+        start.setFullYear(year, month - 1, day)
+      } else {
+        start.setDate(start.getDate() + (entry.day - start.getDay() + 7) % 7)
+      }
+      start.setHours(hour, minute, 0, 0)
+      if (entry.date && start <= now) continue
+      while (!entry.date && (start <= now || specialDates.has(localDate(start)))) {
+        start.setDate(start.getDate() + 7)
+        start.setHours(hour, minute, 0, 0)
+      }
+      if (!next || start < next.start) next = { name: entry.name.trim(), start }
+    }
+    return next
   }
 
   function render(host, payload, now = new Date()) {
@@ -394,6 +449,14 @@
       const values = clock(data, now)
       textStyle(element('div', 'clock-time', values.time, panel), 'Clock')
       textStyle(element('div', 'clock-date', values.date, panel), 'Date')
+      const next = data.scheduleEnabled ? nextService(data.serviceSchedule, now) : null
+      if (next) {
+        const section = element('div', 'welcome-next-service', undefined, panel)
+        element('div', 'welcome-next-label', 'NEXT SERVICE · 下一個聚會', section)
+        element('div', 'welcome-next-name', next.name, section)
+        const time = next.start.toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', hour12: !data.clock24 })
+        element('div', 'welcome-next-time', `${formatDate(next.start, false)} · ${time}`, section)
+      }
       return
     }
     if (data.type === 'devices') {
@@ -568,7 +631,7 @@
     const communionBodies = Array.from(host.querySelectorAll('.communion-text, .communion-hymn-lines'))
     if (communionBodies.length) communionBodies.forEach(fitContentFont)
     else if (content) fitContentFont(content)
-    for (const selector of ['.welcome-message', '.welcome-reminder', '.device-banner', '.slide-service-label']) {
+    for (const selector of ['.welcome-message', '.welcome-reminder', '.welcome-next-service', '.device-banner', '.slide-service-label']) {
       const node = host.querySelector(selector)
       if (!node) continue
       node.style.fontSize = ''
@@ -620,10 +683,10 @@
           && titleBounds.top >= canvasBounds.top && titleBounds.bottom <= canvasBounds.bottom
       })())
     return titleFits && !communionBodies.some(overflows) &&
-      !Array.from(host.querySelectorAll('.slide-content, .bilingual, .bible-numbers, .device-banner, .slide-reminder, .clock-date, .slide-service-label, .clock-time')).some(overflows)
+      !Array.from(host.querySelectorAll('.slide-content, .bilingual, .bible-numbers, .device-banner, .slide-reminder, .clock-date, .slide-service-label, .clock-time, .welcome-next-service')).some(overflows)
   }
 
-  const api = { slides, optionalSlides, projectorRatios, projectorFrameSize, layouts, isCustomSlide, textStyleFields, styleFieldsFor, defaults, migrateLabelColors, normalize, slideForOutput, hymnNumbers, visibleHymns, communionParts, communionStyles, fontFamilies, websiteSlides, websiteURL, googleSlidesEmbedURL, clock, render, fit }
+  const api = { slides, optionalSlides, projectorRatios, projectorFrameSize, layouts, isCustomSlide, textStyleFields, styleFieldsFor, defaults, migrateLabelColors, normalize, slideForOutput, hymnNumbers, visibleHymns, communionParts, communionStyles, fontFamilies, websiteSlides, websiteURL, googleSlidesEmbedURL, clock, validServiceSchedule, nextService, render, fit }
   if (typeof module !== 'undefined' && module.exports) module.exports = api
   else root.Presentation = api
 })(typeof window !== 'undefined' ? window : globalThis)
