@@ -1,9 +1,11 @@
 {
   "name": "tjc-information",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "description": "A desktop application providing information for worship attendees of the True Jesus Church",
   "main": "src/main.js",
-  "engines": { "node": ">=22.12.0" },
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "scripts": {
     "start": "node scripts/start.cjs",
     "lint": "eslint src test scripts",
@@ -38,18 +40,38 @@
     "artifactName": "TJC-Information-${version}-${os}-${arch}.${ext}",
     "publish": null,
     "fileOptions": {
-      "files": ["src/**/*", "assets/**/*", "package.json"]
+      "files": [
+        "src/**/*",
+        "assets/**/*",
+        "package.json"
+      ]
     },
-    "directories": { "output": "dist" },
+    "directories": {
+      "output": "dist"
+    },
     "mac": {
-      "target": ["dmg", "zip"],
+      "target": [
+        "dmg",
+        "zip"
+      ],
       "category": "public.app-category.productivity",
       "icon": "assets/tjcbird-mac.png"
     },
-    "win": { "target": ["nsis"], "icon": "assets/tjcbird.ico" },
-    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true },
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "assets/tjcbird.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
     "linux": {
-      "target": ["AppImage", "deb"],
+      "target": [
+        "AppImage",
+        "deb"
+      ],
       "category": "Utility",
       "icon": "assets/tjcbird.png",
       "maintainer": "Caleb Chan <calebchanwy@users.noreply.github.com>"
