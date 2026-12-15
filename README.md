@@ -47,8 +47,7 @@ old AppImage on Linux. Nothing installs or restarts automatically.
   without a saved draft show **Using defaults**. Slide edits reach the projector
   only when that slide is live.
 - Search, highlight, and reorder hymn plans. Customize text, layouts, slide
-  visibility, welcome date and clock formats, projector display, and aspect
-  ratio.
+  visibility, clock settings, projector display, and aspect ratio.
 - Create custom slides or enable **Embed a website** on a supported slide to
   show an HTTPS website or published Google Slides deck.
 - Show bilingual device reminders with matching muted-device icons.

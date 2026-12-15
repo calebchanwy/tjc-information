@@ -4,7 +4,6 @@
   const websiteSlides = ['requests', 'announcements', 'communion', 'prayer', 'devices', 'times']
   const optionalSlides = ['requests', 'announcements', 'times']
   const projectorRatios = ['auto', '16/9', '4/3', '16/10', '21/9', '3/2', '5/4']
-  const dateFormats = ['weekday-long-us', 'weekday-long-day-first', 'dd/mm/yyyy', 'mm/dd/yyyy', 'dd/mm/yy', 'mm/dd/yy', 'yyyy-mm-dd']
   function projectorFrameSize(width, height, aspectRatio) {
     if (aspectRatio === 'auto') return { width, height }
     const [across, down] = aspectRatio.split('/').map(Number)
@@ -35,7 +34,7 @@
     return url.href
   }
   const slides = [
-    { id: 'welcome', label: 'Welcome / clock', fields: ['welcomeEn', 'welcomeZh', 'date', 'useToday', 'clock24', 'dateFormat'] },
+    { id: 'welcome', label: 'Welcome / clock', fields: ['welcomeEn', 'welcomeZh', 'date', 'useToday', 'clock24'] },
     { id: 'service', label: 'Service title', fields: ['englishTitle', 'chineseTitle'] },
     { id: 'hymns', label: 'Service hymns', fields: ['englishTitle', 'chineseTitle', 'hymnNumbers'] },
     { id: 'bible', label: 'Bible reference', fields: ['englishTitle', 'chineseTitle', 'englishBook', 'chineseBook', 'chapter', 'verse'] },
@@ -167,7 +166,7 @@
       ...communionStyles, type, embedWebsite: false, websiteUrl: '', englishTitle: '', chineseTitle: '', englishBook: '', chineseBook: '',
       chapter: '', verse: '', service: '', hymnNumbers: '', selectedHymn: '', maxHymns: type === 'hymns' ? 2 : 3, bread: '', cup: '',
       welcomeEn: 'Welcome To\nTrue Jesus Church', welcomeZh: '歡迎光臨真耶穌教會',
-      date: '', useToday: true, clock24: false, dateFormat: 'weekday-long-us', reminderEn, reminderZh,
+      date: '', useToday: true, clock24: false, reminderEn, reminderZh,
       showReminder: !['communion', 'prayer'].includes(type), textSize: 100,
       ...(isCustomSlide(type) ? { customTitle: '', layout: 'one' } : optionalSlides.includes(type) ? { layout: 'two' } : {}),
       bodyEn: type === 'prayer'
@@ -211,7 +210,6 @@
     }
     result.reminderEn = reminderEn
     result.reminderZh = reminderZh
-    if (!dateFormats.includes(result.dateFormat)) result.dateFormat = defaults(type).dateFormat
     if (!websiteSlides.includes(type)) result.embedWebsite = false
     for (const part of Object.keys(communionParts)) {
       if (!fontFamilies.includes(result[`${part}Font`])) result[`${part}Font`] = communionStyles[`${part}Font`]
@@ -263,25 +261,9 @@
 
   function clock(data, now = new Date()) {
     const date = data.useToday || !data.date ? now : new Date(`${data.date}T12:00:00`)
-    const day = String(date.getDate()).padStart(2, '0')
-    const month = String(date.getMonth() + 1).padStart(2, '0')
-    const year = String(date.getFullYear())
-    let formattedDate
-    switch (dateFormats.includes(data.dateFormat) ? data.dateFormat : 'weekday-long-us') {
-      case 'weekday-long-day-first':
-        formattedDate = date.toLocaleDateString('en-GB', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })
-        break
-      case 'dd/mm/yyyy': formattedDate = `${day}/${month}/${year}`; break
-      case 'mm/dd/yyyy': formattedDate = `${month}/${day}/${year}`; break
-      case 'dd/mm/yy': formattedDate = `${day}/${month}/${year.slice(-2)}`; break
-      case 'mm/dd/yy': formattedDate = `${month}/${day}/${year.slice(-2)}`; break
-      case 'yyyy-mm-dd': formattedDate = `${year}-${month}-${day}`; break
-      default:
-        formattedDate = date.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })
-    }
     return {
       time: now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: !data.clock24 }),
-      date: formattedDate
+      date: date.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })
     }
   }
 
@@ -620,7 +602,7 @@
       !Array.from(host.querySelectorAll('.slide-content, .bilingual, .bible-numbers, .device-banner, .slide-reminder, .clock-date, .slide-service-label, .clock-time')).some(overflows)
   }
 
-  const api = { slides, optionalSlides, projectorRatios, projectorFrameSize, layouts, isCustomSlide, textStyleFields, styleFieldsFor, defaults, normalize, slideForOutput, hymnNumbers, visibleHymns, communionParts, communionStyles, fontFamilies, websiteSlides, websiteURL, googleSlidesEmbedURL, dateFormats, clock, render, fit }
+  const api = { slides, optionalSlides, projectorRatios, projectorFrameSize, layouts, isCustomSlide, textStyleFields, styleFieldsFor, defaults, normalize, slideForOutput, hymnNumbers, visibleHymns, communionParts, communionStyles, fontFamilies, websiteSlides, websiteURL, googleSlidesEmbedURL, clock, render, fit }
   if (typeof module !== 'undefined' && module.exports) module.exports = api
   else root.Presentation = api
 })(typeof window !== 'undefined' ? window : globalThis)
