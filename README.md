@@ -22,10 +22,18 @@ Skip the **Source code** downloads. You don't need Node.js or npm to run the app
 | **Mac with Intel** | Download `-mac-x64.dmg` and follow the same steps. To check which Mac you have, open **Apple menu → About This Mac**. |
 | **Linux x64** | On Debian or Ubuntu, open the `-linux-amd64.deb` in your package installer. For other distributions, download `-linux-x86_64.AppImage`, make it executable, and run it. AppImages may require FUSE. |
 
-These downloads are unsigned, so Windows SmartScreen or macOS Gatekeeper may
-warn or block the app. Only approve it if you trust the download source and
-your organisation allows it. On macOS, the approval option is in **System
-Settings → Privacy & Security** after you first try to open the app.
+These downloads are not signed by a verified developer, and macOS builds are
+not notarized by Apple. Windows SmartScreen or macOS Gatekeeper may warn or
+block the app. Only approve it if you trust the download source and your
+organisation allows it. On macOS, after trying to open the app, you may be
+able to approve it under **System Settings → Privacy & Security → Open Anyway**.
+See [Apple's guidance](https://support.apple.com/en-us/102445).
+
+The macOS Apple Silicon app in v1.0.4 has an invalid bundle signature and may
+be reported as damaged. Do not bypass a damaged-app warning: use a later
+release when available. Starting with builds containing the signature fix,
+macOS apps are ad-hoc signed to seal the bundle, but this does not verify the
+developer or replace Apple notarization.
 
 After launch, go to **Settings → Projector monitor** to select your display.
 
@@ -138,7 +146,9 @@ git push origin v1.1.0-rc.1
 Use `vX.Y.Z-rc.N` for a release candidate or `vX.Y.Z` for a stable release.
 The tag must match `package.json`. The [release workflow](.github/workflows/release.yml)
 reruns lint, tests and platform builds for the tag, then publishes installers
-and checksums if they all pass. Release candidates are marked **Pre-release**.
+and checksums if they all pass. macOS builds are ad-hoc signed and their
+bundle signatures are verified, but are not Developer ID signed or notarized.
+Release candidates are marked **Pre-release**.
 Rerunning the workflow replaces existing release assets.
 
 Licensed under [MIT](LICENSE).

@@ -47,7 +47,20 @@ jobs:
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
           node -e "const tag=process.env.RELEASE_TAG; const version=require('./package.json').version; if(tag !== 'v'+version || !/^v\d+\.\d+\.\d+(-rc\.\d+)?$/.test(tag)) throw new Error('Tag must match package.json: vX.Y.Z or vX.Y.Z-rc.N');"
+      - name: Build ad-hoc signed macOS application
+        if: matrix.platform == 'mac'
+        run: npm run package -- --mac --${{ matrix.arch }} --config.mac.sign.identity=- --config.mac.notarize=false --config.forceCodeSigning=true
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      - name: Verify macOS application signature
+        if: matrix.platform == 'mac'
+        shell: bash
+        run: |
+          app_dir="dist/mac-${{ matrix.arch }}"
+          if [[ "${{ matrix.arch }}" == "x64" ]]; then app_dir="dist/mac"; fi
+          codesign --verify --deep --strict --verbose=2 "$app_dir/True Jesus Church Information.app"
       - name: Build unsigned application
+        if: matrix.platform != 'mac'
         run: npm run package -- --${{ matrix.platform }} --${{ matrix.arch }}
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"

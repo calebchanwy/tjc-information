@@ -48,5 +48,5 @@ jobs:
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release upload "$RELEASE_TAG" release-files/* --clobber
           else
-            gh release create "$RELEASE_TAG" release-files/* --verify-tag --generate-notes --title "TJC Information $RELEASE_TAG" "${flags[@]}"
+            gh release create "$RELEASE_TAG" release-files/* --verify-tag --generate-notes --title "TJC Information $RELEASE_TAG" --notes "macOS builds are ad-hoc signed but not notarized, so Gatekeeper may block them. See the [installation instructions](https://github.com/calebchanwy/tjc-information#download-and-install)." "${flags[@]}"
           fi
