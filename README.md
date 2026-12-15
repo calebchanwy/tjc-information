@@ -2,6 +2,29 @@
 
 [![Build, test and release](https://github.com/calebchanwy/tjc-information/actions/workflows/build-release.yml/badge.svg)](https://github.com/calebchanwy/tjc-information/actions/workflows/build-release.yml)
 
+## Download and install
+
+Open the **[latest release](https://github.com/calebchanwy/tjc-information/releases/latest)**,
+expand **Assets**, and pick the `TJC-Service` download for your computer.
+Skip the **Source code** downloads. You don't need Node.js or npm to run the app.
+
+| Your computer | Download and install |
+| --- | --- |
+| **Windows x64** | Download `-win-x64.exe`, double-click it, and follow the installer. Open **True Jesus Church Information** from Start. |
+| **Mac with Apple Silicon** | Download `-mac-arm64.dmg`. Open it, drag the app into **Applications**, and launch it from there. |
+| **Mac with Intel** | Download `-mac-x64.dmg` and follow the same steps. To check which Mac you have, open **Apple menu → About This Mac**. |
+| **Linux x64** | On Debian or Ubuntu, open the `-linux-amd64.deb` in your package installer. For other distributions, download `-linux-x86_64.AppImage`, make it executable, and run it. AppImages may require FUSE. |
+
+These downloads are unsigned, so Windows SmartScreen or macOS Gatekeeper may
+warn or block the app. Only approve it if you trust the download source and
+your organisation allows it. On macOS, the approval option is in **System
+Settings → Privacy & Security** after you first try to open the app.
+
+After launch, go to **Settings → Projector monitor** to select your display.
+To update, download the latest installer from the same release page. Check
+your installed version in **Settings**. Release assets include `SHA256SUMS.txt`
+for verifying downloads.
+
 ## Features
 
 - Project bilingual service titles, Bible references, hymns, Communion,
@@ -43,7 +66,7 @@ The control centre uses navy and the Pantone 314 C blue accent from the
 [TJC identity guidelines](https://identity.tjc.org/). The bundled fonts
 include their SIL Open Font Licenses.
 
-## Setup
+## Developer setup
 
 Development requires [Node.js](https://nodejs.org/) 22.12 or later and npm.
 
@@ -59,22 +82,9 @@ On macOS, `npm start` caches a branded copy of the Electron bundle under
 `node_modules/.cache` so the Dock shows **True Jesus Church Information**.
 It still runs the source checkout and uses the existing development data.
 
-Connect a projector and choose its display in **Settings**. For CSS
-development, use `npm run watch:css`.
+For CSS development, use `npm run watch:css`.
 
-## Deployment
-
-Download a build from [GitHub Releases](https://github.com/calebchanwy/tjc-service/releases):
-Windows x64 (`.exe`), macOS Intel or Apple Silicon (`.dmg` or `.zip`), or
-Linux x64 (`.AppImage` or `.deb`). Node.js is not needed to run the app.
-Linux AppImages may require executable permission and FUSE. Updates are
-downloaded manually from GitHub Releases; the app has no auto-update feed.
-Check the installed version in **Settings**.
-
-All releases are unsigned and do not require code-signing credentials.
-Windows SmartScreen may warn, and macOS Gatekeeper may block the app until it
-is approved in Privacy & Security. Only bypass these warnings if you trust
-the download source. Releases include SHA-256 checksums.
+## Local packaging
 
 To package locally, run `npm run package`; files are written to `dist/`.
 Platform-specific packaging tools may be required. The macOS build and Dock
