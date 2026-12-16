@@ -17,23 +17,48 @@ Skip the **Source code** downloads. You don't need Node.js or npm to run the app
 
 | Your computer | Download and install |
 | --- | --- |
-| **Windows x64** | Download `-win-x64.exe`, double-click it, and follow the installer. Open **True Jesus Church Information** from Start. |
+| **Windows 10 or 11 (64-bit)** | Download `-win-x64.exe` and follow the [Windows steps](#install-on-windows) below. |
 | **Mac with Apple Silicon** | Download `-mac-arm64.dmg`. Open it, drag the app into **Applications**, and launch it from there. |
 | **Mac with Intel** | Download `-mac-x64.dmg` and follow the same steps. To check which Mac you have, open **Apple menu → About This Mac**. |
 | **Linux x64** | On Debian or Ubuntu, open the `-linux-amd64.deb` in your package installer. For other distributions, download `-linux-x86_64.AppImage`, make it executable, and run it. AppImages may require FUSE. |
 
 These downloads are not signed by a verified developer, and macOS builds are
-not notarized by Apple. Windows SmartScreen or macOS Gatekeeper may warn or
-block the app. Only approve it if you trust the download source and your
-organisation allows it. On macOS, after trying to open the app, you may be
-able to approve it under **System Settings → Privacy & Security → Open Anyway**.
-See [Apple's guidance](https://support.apple.com/en-us/102445).
+not notarized by Apple. Your browser, Windows SmartScreen or macOS Gatekeeper
+may warn you or block the app. Only approve it if you downloaded it from this
+repository's release page and your organisation allows it. On macOS, after
+trying to open the app, you may be able to approve it under **System Settings →
+Privacy & Security → Open Anyway**. See
+[Apple's guidance](https://support.apple.com/en-us/102445). Every release page
+also lists these steps with direct links to that release's files.
 
 The macOS Apple Silicon app in v1.0.4 has an invalid bundle signature and may
 be reported as damaged. Do not bypass a damaged-app warning: use a later
 release when available. Starting with builds containing the signature fix,
 macOS apps are ad-hoc signed to seal the bundle, but this does not verify the
 developer or replace Apple notarization.
+
+### Install on Windows
+
+1. Download `TJC-Information-<version>-win-x64.exe`. If your browser says the
+   file isn't commonly downloaded, choose to keep it. In Microsoft Edge, select
+   **…** (More actions) → **Keep** → **Show more** → **Keep anyway**.
+2. Open the downloaded file. Windows shows **Windows protected your PC** because
+   the app is from an unknown publisher. Select **More info**, check that the
+   app is the file you downloaded and the publisher is **Unknown publisher**,
+   then select **Run anyway**. If **Open File - Security Warning** appears
+   instead, select **Run**.
+3. In the installer, keep **Only for me** and select **Next**. Keep the
+   suggested folder or choose another, then select **Install**.
+4. Select **Finish** to open the app. Later, open **True Jesus Church
+   Information** from the Start menu or desktop shortcut.
+
+If **Run anyway** isn't offered, Windows is set to block apps from unknown
+publishers, for example by Smart App Control or your organisation's policy.
+Ask whoever manages the computer; don't turn off Windows security just for this
+app. To check a download, run `Get-FileHash` on it in PowerShell and compare the
+hash with the matching line in the release's `SHA256SUMS.txt`.
+
+### First launch
 
 After launch, go to **Settings → Projector monitor** to select your display.
 The Welcome / clock slide always shows the current local date, updating at

@@ -1,0 +1,31 @@
+name: Release notes
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - scripts/release-notes.cjs
+      - .github/workflows/release-notes.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-notes
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Add installation instructions to every release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/release-notes.cjs sync
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -21,12 +21,24 @@ jobs:
   build:
     uses: ./.github/workflows/build.yml
 
+  windows-install:
+    needs: build
+    uses: ./.github/workflows/windows-install.yml
+    with:
+      artifact: TJC-Information-win-x64
+
   publish:
-    needs: [lint, test, build]
+    needs: [lint, test, build, windows-install]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - uses: actions/download-artifact@v4
         with:
           pattern: TJC-Information-*
@@ -35,6 +47,10 @@ jobs:
       - name: Generate checksums
         working-directory: release-files
         run: sha256sum * > SHA256SUMS.txt
+      - name: Write installation instructions
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: node scripts/release-notes.cjs render "$RELEASE_TAG" release-files > "$RUNNER_TEMP/install-notes.md"
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -48,5 +64,6 @@ jobs:
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release upload "$RELEASE_TAG" release-files/* --clobber
           else
-            gh release create "$RELEASE_TAG" release-files/* --verify-tag --generate-notes --title "TJC Information $RELEASE_TAG" --notes "macOS builds are ad-hoc signed but not notarized, so Gatekeeper may block them. See the [installation instructions](https://github.com/calebchanwy/tjc-information#download-and-install)." "${flags[@]}"
+            gh release create "$RELEASE_TAG" release-files/* --verify-tag --generate-notes --title "TJC Information $RELEASE_TAG" --notes-file "$RUNNER_TEMP/install-notes.md" "${flags[@]}"
           fi
+          node scripts/release-notes.cjs sync
