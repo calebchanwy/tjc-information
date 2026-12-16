@@ -32,8 +32,21 @@ public static class NativeWindows {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int count);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr hwnd, StringBuilder text, int count);
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, EnumProc callback, IntPtr data);
+  [DllImport("user32.dll")] static extern int GetDlgCtrlID(IntPtr hwnd);
+  [DllImport("user32.dll")] static extern IntPtr GetParent(IntPtr hwnd);
+  [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr hwnd);
+  [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr hwnd);
+  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
+  [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW")]
+  static extern IntPtr SendMessageTimeout(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam, uint flags, uint timeout, out IntPtr result);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "SendMessageTimeoutW")]
+  static extern IntPtr SendMessageTimeoutText(IntPtr hwnd, uint msg, IntPtr wParam, StringBuilder text, uint flags, uint timeout, out IntPtr result);
+
+  const uint WM_CLOSE = 0x0010, WM_GETTEXT = 0x000D, WM_COMMAND = 0x0111, BM_GETCHECK = 0x00F0, BM_SETCHECK = 0x00F1, BM_CLICK = 0x00F5, SMTO_ABORTIFHUNG = 2;
 
   public class Window { public IntPtr Handle; public int ProcessId; public string Title; public string ClassName; }
+  public class Control { public IntPtr Handle; public int Id; public string ClassName; public string Text; public bool Visible; public bool Enabled; public int Checked; }
 
   // Unlike UI Automation's desktop children, EnumWindows also returns immersive
   // windows such as the SmartScreen prompt.
@@ -52,6 +65,43 @@ public static class NativeWindows {
     }, IntPtr.Zero);
     return windows;
   }
+
+  static int Send(IntPtr hwnd, uint msg, int wParam) {
+    IntPtr result;
+    if (SendMessageTimeout(hwnd, msg, (IntPtr)wParam, IntPtr.Zero, SMTO_ABORTIFHUNG, 2000, out result) == IntPtr.Zero) return -1;
+    return (int)result.ToInt64();
+  }
+
+  static string Text(IntPtr hwnd) {
+    var text = new StringBuilder(1024);
+    IntPtr result;
+    if (SendMessageTimeoutText(hwnd, WM_GETTEXT, (IntPtr)text.Capacity, text, SMTO_ABORTIFHUNG, 2000, out result) == IntPtr.Zero) return "";
+    return text.ToString();
+  }
+
+  // Classic dialog controls, such as the NSIS wizard's, which UI Automation may only expose as plain panes.
+  public static List<Control> Controls(IntPtr parent) {
+    var controls = new List<Control>();
+    EnumChildWindows(parent, (hwnd, data) => {
+      var className = new StringBuilder(256);
+      GetClassName(hwnd, className, className.Capacity);
+      var name = className.ToString();
+      controls.Add(new Control {
+        Handle = hwnd, Id = GetDlgCtrlID(hwnd), ClassName = name, Text = Text(hwnd),
+        Visible = IsWindowVisible(hwnd), Enabled = IsWindowEnabled(hwnd), Checked = name == "Button" ? Send(hwnd, BM_GETCHECK, 0) : -1
+      });
+      return true;
+    }, IntPtr.Zero);
+    return controls;
+  }
+
+  // The WM_COMMAND notification a dialog receives when a user clicks one of its buttons.
+  public static bool Click(IntPtr control) {
+    return PostMessage(GetParent(control), WM_COMMAND, (IntPtr)(GetDlgCtrlID(control) & 0xFFFF), control);
+  }
+  public static bool Press(IntPtr button) { return PostMessage(button, BM_CLICK, IntPtr.Zero, IntPtr.Zero); }
+  public static void SetCheck(IntPtr button, bool check) { Send(button, BM_SETCHECK, check ? 1 : 0); }
+  public static bool Close(IntPtr window) { return PostMessage(window, WM_CLOSE, IntPtr.Zero, IntPtr.Zero); }
 }
 '@
 [void][NativeWindows]::SetProcessDPIAware()
@@ -66,7 +116,6 @@ $startLink = Join-Path ([Environment]::GetFolderPath('Programs')) "$appName.lnk"
 $desktopLink = Join-Path ([Environment]::GetFolderPath('Desktop')) "$appName.lnk"
 $userData = Join-Path $env:APPDATA $appName
 $summary = [ordered]@{ result = 'failed'; system = ''; error = $null; steps = @() }
-$uiaError = ''
 $shot = 0
 
 function Step([string] $message) { Write-Host "[$((Get-Date).ToString('HH:mm:ss'))] $message" }
@@ -93,11 +142,14 @@ function Open-Shell([string] $path) {
   Start-Process cmd.exe -WindowStyle Hidden -ArgumentList ('/d /c start "" "' + $path + '"')
 }
 function Find-SetupWindows {
-  foreach ($native in [NativeWindows]::Visible()) {
-    # NSIS adds a trailing space to the wizard's title.
-    if ($native.Title.Trim() -ne $setupTitle) { continue }
-    try { [System.Windows.Automation.AutomationElement]::FromHandle($native.Handle) } catch { $script:uiaError = $_.Exception.Message }
-  }
+  # NSIS adds a trailing space to the wizard's title.
+  @([NativeWindows]::Visible() | Where-Object { $_.Title.Trim() -eq $setupTitle })
+}
+function Get-Controls($handle) { @([NativeWindows]::Controls($handle) | Where-Object { $_.Visible }) }
+function Get-Label($control) { "$($control.Text)".Replace('&', '') }
+function Get-ControlTexts($controls) { @($controls | Where-Object { $_.Text } | ForEach-Object { Get-Label $_ }) }
+function Find-Button($controls, [string] $pattern) {
+  $controls | Where-Object { $_.ClassName -eq 'Button' -and (Get-Label $_) -match $pattern } | Select-Object -First 1
 }
 
 function Get-Name($element) {
@@ -114,7 +166,7 @@ function Get-AppWindows($ids) {
   # EnumWindows is more reliable than UI Automation's desktop children, which can miss windows.
   @(foreach ($native in [NativeWindows]::Visible()) {
     if ($ids -notcontains $native.ProcessId -or !$native.Title) { continue }
-    try { [System.Windows.Automation.AutomationElement]::FromHandle($native.Handle) } catch { $script:uiaError = $_.Exception.Message }
+    try { [System.Windows.Automation.AutomationElement]::FromHandle($native.Handle) } catch { }
   })
 }
 
@@ -125,19 +177,11 @@ function Get-Names($element) {
 function Find-Named($parent, [string] $pattern, $controlType = $null) {
   $condition = $all
   if ($controlType) { $condition = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, $controlType) }
-  try { $elements = $parent.FindAll($descendants, $condition) } catch { $script:uiaError = $_.Exception.Message; return $null }
+  try { $elements = $parent.FindAll($descendants, $condition) } catch { return $null }
   foreach ($element in $elements) {
-    try { if ($element.Current.Name -match $pattern) { return $element } } catch { $script:uiaError = $_.Exception.Message }
+    try { if ($element.Current.Name -match $pattern) { return $element } } catch { }
   }
   $null
-}
-
-function Get-Tree($element) {
-  try {
-    @($element.FindAll($descendants, $all) | ForEach-Object {
-      try { "$($_.Current.ControlType.ProgrammaticName -replace '^ControlType\.')='$($_.Current.Name)'#$($_.Current.AutomationId)" } catch { '?' }
-    }) -join ' | '
-  } catch { "tree unavailable: $($_.Exception.Message)" }
 }
 
 function Invoke-Element($element) {
@@ -212,6 +256,16 @@ function Approve-SecurityPrompt {
     $process = Get-ProcessName $native.ProcessId
     $named = $native.Title -match 'Windows protected your PC|SmartScreen|Security Warning'
     if (!$named -and $process -ne 'smartscreen') { continue }
+    if ($native.ClassName -eq '#32770') {
+      $controls = Get-Controls $native.Handle
+      $runButton = Find-Button $controls '^Run$'
+      if (!$runButton) { continue }
+      Step "Security prompt '$($native.Title)' from process '$process': $((Get-ControlTexts $controls) -join ' | ')"
+      Save-Screenshot 'security-prompt'
+      [void][NativeWindows]::Click($runButton.Handle)
+      Step "Approved security prompt: $($native.Title) -> Run"
+      return "$($native.Title) -> Run"
+    }
     try {
       $window = [System.Windows.Automation.AutomationElement]::FromHandle($native.Handle)
       $name = $window.Current.Name
@@ -240,13 +294,11 @@ function Approve-SecurityPrompt {
   $null
 }
 
-function Get-PageTitle($setup) {
-  try {
-    foreach ($element in $setup.FindAll($descendants, $all)) {
-      if (@('1037', '1201') -contains $element.Current.AutomationId -and $element.Current.Name) { return $element.Current.Name }
-    }
-  } catch { }
-  ''
+function Get-PageTitle($controls) {
+  # Modern UI shows the title of welcome and finish pages in control 1201 and other pages' titles in the header (1037).
+  $title = $controls | Where-Object { $_.Id -eq 1201 -and $_.ClassName -eq 'Static' -and $_.Text } | Select-Object -First 1
+  if (!$title) { $title = $controls | Where-Object { $_.Id -eq 1037 -and $_.Text } | Select-Object -First 1 }
+  "$($title.Text)"
 }
 
 function Install-WithWizard($download, [string] $label) {
@@ -259,7 +311,6 @@ function Install-WithWizard($download, [string] $label) {
   $opened = Get-Date
   $started = $false
   $listed = $false
-  $unknownAt = $null
   $deadline = (Get-Date).AddMinutes(8)
   $seen = $false
   $page = $null
@@ -271,7 +322,10 @@ function Install-WithWizard($download, [string] $label) {
   while ((Get-Date) -lt $deadline) {
     Start-Sleep -Milliseconds 800
     $prompt = Approve-SecurityPrompt
-    if ($prompt) { [void]$prompts.Add($prompt); continue }
+    if ($prompt) {
+      if ($prompts -notcontains $prompt) { [void]$prompts.Add($prompt) }
+      continue
+    }
     if (!$started -and (Get-Process -Name $processName -ErrorAction SilentlyContinue)) {
       $started = $true
       Step "Installer process started after $([int]((Get-Date) - $opened).TotalSeconds) seconds"
@@ -299,62 +353,58 @@ function Install-WithWizard($download, [string] $label) {
     $seen = $true
     $setup = $null
     foreach ($candidate in $setups) {
-      if (Find-Named $candidate '^(Next >|Install|Finish|Close)$' $types::Button) { $setup = $candidate }
-      elseif (Find-Named $candidate '.' $types::Button) {
+      $controls = Get-Controls $candidate.Handle
+      # The wizard hosts each page in a child dialog; an installer message box has none.
+      if ($controls | Where-Object { $_.ClassName -eq '#32770' }) {
+        $setup = $candidate
+        $setupControls = $controls
+        break
+      }
+      if ($controls | Where-Object { $_.ClassName -eq 'Button' }) {
         Save-Screenshot "$label-installer-message"
-        throw "Installer showed a message: $((Get-Names $candidate) -join ' | ')"
+        throw "Installer showed a message: $((Get-ControlTexts $controls) -join ' | ')"
       }
     }
-    if (!$setup) {
-      if (!$unknownAt) { $unknownAt = Get-Date }
-      if (((Get-Date) - $unknownAt).TotalSeconds -gt 20) {
-        Step "Installer window has no recognised buttons; last UI Automation error: '$script:uiaError'; elements: $(Get-Tree $setups[0])"
-        Save-Screenshot "$label-installer-unknown"
-        $unknownAt = (Get-Date).AddMinutes(1)
-      }
-      continue
-    }
-    $unknownAt = $null
-    $title = Get-PageTitle $setup
-    if ($title -ne $page) {
-      $page = $title
+    if (!$setup) { continue }
+    $main = $setupControls | Where-Object { $_.ClassName -eq 'Button' -and $_.Id -eq 1 } | Select-Object -First 1
+    if (!$main) { continue }
+    $title = Get-PageTitle $setupControls
+    $pageKey = "$title|$(Get-Label $main)"
+    if ($pageKey -ne $page) {
+      $page = $pageKey
       [void]$pages.Add($title)
-      Step "Installer page '$title': $((Get-Names $setup) -join ' | ')"
+      Step "Installer page '$title': $((Get-ControlTexts $setupControls) -join ' | ')"
       Save-Screenshot "$label-installer"
     }
-    if ($page -eq $actedOn -and ((Get-Date) - $actedAt).TotalSeconds -lt 15) { continue }
+    if (!$main.Enabled -or ($page -eq $actedOn -and ((Get-Date) - $actedAt).TotalSeconds -lt 15)) { continue }
 
-    $onlyMe = Find-Named $setup '^Only for me' $types::RadioButton
+    $onlyMe = Find-Button $setupControls '^Only for me'
     if ($onlyMe) {
-      $selection = $null
-      if ($onlyMe.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$selection) -and !$selection.Current.IsSelected) {
-        Step "Selecting '$($onlyMe.Current.Name)'"
-        $selection.Select()
+      if ($onlyMe.Checked -eq 1) { Step "'$(Get-Label $onlyMe)' is selected" }
+      else {
+        Step "Selecting '$(Get-Label $onlyMe)'"
+        $allUsers = Find-Button $setupControls '^Anyone who uses this computer'
+        if ($allUsers) { [NativeWindows]::SetCheck($allUsers.Handle, $false) }
+        [NativeWindows]::SetCheck($onlyMe.Handle, $true)
+        [void][NativeWindows]::Click($onlyMe.Handle)
         Start-Sleep 1
-      } else { Step "'$($onlyMe.Current.Name)' is selected" }
-    }
-    $finish = Find-Named $setup '^Finish$' $types::Button
-    $install = Find-Named $setup '^Install$' $types::Button
-    $next = Find-Named $setup '^Next >$' $types::Button
-    $button = $null
-    if ($finish -and $finish.Current.IsEnabled) {
-      $button = $finish
-      $runBox = Find-Named $setup "^Run $appName" $types::CheckBox
-      if ($runBox) {
-        $runAfterFinish = "$($runBox.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState)" -eq 'On'
-        Step "'$($runBox.Current.Name)' checked by default: $runAfterFinish"
+        $onlyMe = Find-Button (Get-Controls $setup.Handle) '^Only for me'
+        if ($onlyMe.Checked -ne 1) { throw "Could not select '$(Get-Label $onlyMe)'" }
       }
-    } elseif ($install -and $install.Current.IsEnabled) {
-      $button = $install
-    } elseif ($next -and $next.Current.IsEnabled) {
-      $button = $next
     }
-    if ($button) {
-      Step "Selecting '$($button.Current.Name)'"
-      Invoke-Element $button
-      $actedOn = $page
-      $actedAt = Get-Date
+    $buttonName = Get-Label $main
+    if ($buttonName -notmatch '^(Next >|Install|Finish|Close)$') { throw "Unexpected installer button '$buttonName' on page '$title'" }
+    if ($buttonName -eq 'Finish') {
+      $runBox = Find-Button $setupControls "^Run $appName"
+      if ($runBox) {
+        $runAfterFinish = $runBox.Checked -eq 1
+        Step "'$(Get-Label $runBox)' checked by default: $runAfterFinish"
+      }
     }
+    Step "Selecting '$buttonName'"
+    if (![NativeWindows]::Click($main.Handle)) { throw "Could not select '$buttonName'" }
+    $actedOn = $page
+    $actedAt = Get-Date
   }
   if ((Get-Date) -ge $deadline) {
     Save-Screenshot "$label-installer-timeout"
@@ -405,17 +455,21 @@ function Wait-App([string] $exe, [string] $label, [int] $seconds = 90) {
     Start-Sleep 1
     $ids = Get-AppIds $exe
     if (!$ids.Count) { continue }
-    $windows = Get-AppWindows $ids
-    foreach ($dialog in (Find-AppDialogs $windows)) {
-      $later = Find-Named $dialog '^Later' $types::Button
-      if ((Get-Name $dialog) -eq 'Update available' -and $later) {
-        Step "Dismissing update prompt: $((Get-Names $dialog) -join ' | ')"
-        Invoke-Element $later
-      } else {
+    foreach ($dialog in ([NativeWindows]::Visible() | Where-Object { $ids -contains $_.ProcessId -and $_.ClassName -eq '#32770' })) {
+      $texts = @(Get-ControlTexts (Get-Controls $dialog.Handle))
+      try { $texts = @(Get-Names ([System.Windows.Automation.AutomationElement]::FromHandle($dialog.Handle))) + $texts | Select-Object -Unique } catch { }
+      if ($dialog.Title -ne 'Update available') {
         Save-Screenshot 'app-dialog'
-        throw "Unexpected app dialog '$(Get-Name $dialog)': $((Get-Names $dialog) -join ' | ')"
+        throw "Unexpected app dialog '$($dialog.Title)': $($texts -join ' | ')"
       }
+      Step "Dismissing update prompt with Later: $($texts -join ' | ')"
+      $later = Find-Button (Get-Controls $dialog.Handle) '^Later'
+      if ($later) { [void][NativeWindows]::Press($later.Handle) }
+      for ($i = 0; $i -lt 10 -and [NativeWindows]::IsWindow($dialog.Handle); $i++) { Start-Sleep -Milliseconds 500 }
+      # Closing the prompt also answers Later, its cancel choice.
+      if ([NativeWindows]::IsWindow($dialog.Handle)) { [void][NativeWindows]::Close($dialog.Handle) }
     }
+    $windows = Get-AppWindows $ids
     $admin = $windows | Where-Object { (Get-Name $_) -like '*Control Center*' } | Select-Object -First 1
     $projector = $windows | Where-Object { (Get-Name $_) -eq 'Projector' } | Select-Object -First 1
     if ($admin -and $projector) {
