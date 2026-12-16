@@ -15,7 +15,7 @@
     if (!editor || !events || !weekly || !special || !enabled || !add || !addSpecial || !retry || !status) {
       throw new Error('Schedule editor is missing required controls.')
     }
-    const savedRows = new WeakMap()
+    const rows = new WeakMap()
     let savedState
 
     function message(text, error = false) {
@@ -23,13 +23,10 @@
       status.classList.toggle('error', error)
     }
 
-    function renumber() {
-      const counts = { weekly: 0, special: 0 }
-      events.querySelectorAll('.schedule-row').forEach(row => {
-        const label = `${row.dataset.type === 'special' ? 'Special' : 'Weekly'} event ${++counts[row.dataset.type]}`
-        row.setAttribute('aria-label', label)
-        row.querySelector('.schedule-delete').setAttribute('aria-label', `Delete ${label.toLowerCase()}`)
-      })
+    function labelRow(row, number) {
+      const label = `${row.dataset.type === 'special' ? 'Special' : 'Weekly'} event ${number}`
+      row.setAttribute('aria-label', label)
+      row.querySelector('.schedule-delete').setAttribute('aria-label', `Delete ${label.toLowerCase()}`)
     }
 
     function addEvent(event = {}, type = Object.hasOwn(event, 'date') ? 'special' : 'weekly') {
@@ -38,11 +35,14 @@
       row.className = 'schedule-row'
       row.setAttribute('role', 'group')
       row.dataset.type = type
-      if (event.name) savedRows.set(row, { ...event })
+      const list = type === 'weekly' ? weekly : special
+      const controls = {}
+      rows.set(row, { controls, saved: event.name ? { ...event } : null })
       const fields = document.createElement('div')
       fields.className = 'schedule-row-fields'
 
       function field(key, labelText, element) {
+        controls[key] = element
         const label = document.createElement('label')
         label.className = 'control-field'
         label.htmlFor = `${id}-${key}`
@@ -99,14 +99,14 @@
       remove.appendChild(icon)
       remove.addEventListener('click', () => {
         row.remove()
-        renumber()
+        Array.from(list.children).forEach((item, index) => labelRow(item, index + 1))
         saveChanges()
         ;(type === 'special' ? addSpecial : add).focus()
       })
       fields.appendChild(remove)
       row.appendChild(fields)
-      ;(type === 'weekly' ? weekly : special).appendChild(row)
-      renumber()
+      list.appendChild(row)
+      labelRow(row, list.children.length)
       return name
     }
 
@@ -146,7 +146,7 @@
       const completed = []
       let incomplete = false
       events.querySelectorAll('.schedule-row').forEach(row => {
-        const controls = Object.fromEntries(Array.from(row.querySelectorAll('[data-field]')).map(element => [element.dataset.field, element]))
+        const { controls, saved } = rows.get(row)
         const name = controls.name.value.trim()
         const start = controls.start.value
         const validTime = value => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)
@@ -164,8 +164,7 @@
             (controls.day && !/^[0-6]$/.test(controls.day.value)) ||
             (controls.date && !validDate(controls.date.value)) || !validTime(start)) {
           incomplete = true
-          const previous = savedRows.get(row)
-          if (previous) schedule.push(previous)
+          if (saved) schedule.push(saved)
           return
         }
         const entry = controls.date
@@ -182,7 +181,7 @@
           return
         }
         savedState = state
-        completed.forEach(([row, entry]) => savedRows.set(row, entry))
+        for (const [row, entry] of completed) rows.get(row).saved = entry
         retry.hidden = true
         message(incomplete
           ? 'Complete each event to save it. Incomplete edits keep the last saved event.'

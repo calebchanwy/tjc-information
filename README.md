@@ -60,12 +60,16 @@ old AppImage on Linux. Nothing installs or restarts automatically.
 - Project bilingual service titles, Bible references, hymns, Communion,
   welcome and clock, prayer, announcements, and other service slides.
 - Preview drafts separately from live output. Save manual edits with
-  **Update slide**; Enter applies one Bible field. Use the up and down arrow
-  keys to browse Bible book suggestions, then press Enter to select one.
+  **Update slide**; Enter applies the current Bible field and selects the next
+  field's text for easy replacement, cycling from book to chapter to verse and
+  back to the English book. Use the up and down arrow keys to browse Bible
+  book suggestions, then press Enter to select one.
   Unchanged built-in slides without a saved draft show **Using defaults**.
   Slide edits reach the projector only when that slide is live.
-- Search, highlight, and reorder hymn plans. Customize text, layouts, slide
-  visibility, clock settings, projector display, and aspect ratio.
+- Search, highlight, and reorder hymn plans. The Service hymns slide centers
+  the hymn heading and numbers together between the divider and footer.
+- Customize text, layouts, slide visibility, clock settings, projector display,
+  and aspect ratio.
 - Create custom slides or enable **Embed a website** on a supported slide to
   show an HTTPS website or published Google Slides deck.
 - Show a compact, single-row bilingual device reminder footer with muted-device icons.

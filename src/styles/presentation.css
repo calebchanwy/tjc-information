@@ -37,9 +37,9 @@
 .slide-bible .slide-rule { top: max(24%, 97px); }
 .slide-content { position: absolute; top: max(14.8%, 60px); left: 22px; right: 22px; bottom: 65px; font-size: calc(23px * var(--text-scale)); overflow-wrap: anywhere; }
 .slide-hymnal .slide-content, .slide-prayer .slide-content { top: max(16.8%, 68px); }
-.slide-hymns .slide-content, .slide-bible .slide-content { display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: .45em; text-align: center; }
-.slide-hymns .slide-content { top: max(34%, 138px); }
-.slide-bible .slide-content { top: max(35.3%, 143px); bottom: 81px; }
+.slide-hymns .slide-content, .slide-bible .slide-content { display: flex; flex-direction: column; align-items: center; gap: .45em; text-align: center; }
+.slide-hymns .slide-content { top: max(34%, 138px); justify-content: center; }
+.slide-bible .slide-content { top: max(35.3%, 143px); bottom: 81px; justify-content: safe center; }
 .content-heading { font-size: calc(.9em * var(--field-scale, 1)); font-weight: 600; text-align: center; color: var(--accent); }
 .bible-label, .hymns-label { max-width: 100%; padding: .25em .8em; border-radius: 1em; background: #eaf3f7; color: var(--accent); font-size: .65em; font-weight: 600; letter-spacing: .06em; }
 .hymns-label { display: table; width: fit-content; margin-inline: auto; }
@@ -54,7 +54,7 @@
 .hymn-plan-choice { flex: 1; min-width: 0; text-align: left; padding: 4px; border-radius: 4px; }
 .hymn-plan-choice[aria-pressed=true] { font-weight: 600; }
 .hymn-plan-choice:focus-visible { outline: 2px solid #2b3b76; outline-offset: 2px; }
-.hymn-plan-item { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px; }
+.hymn-plan-item { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px; padding-block: 3px; }
 .hymn-plan-item:has(.hymn-plan-choice[aria-pressed=true]) { color: var(--identity-navy); }
 .hymn-plan-item:has(.hymn-plan-choice[aria-pressed=true]):not(.hymn-drop-target) { background: #edf3f7; }
 .hymn-plan-item.hymn-drop-target { border-color: #2b3b76; background: #eef2ff; }
@@ -68,8 +68,8 @@
 .hymn-plan-choice[aria-pressed=true] .hymn-highlight-state path:first-child { fill: currentColor; }
 .hymn-plan-choice[aria-pressed=true] .hymn-highlight-state path:last-child { stroke: white; }
 .hymn-reorder-actions { display: flex; align-items: center; gap: 6px; color: #64748b; font-size: 12px; }
-.hymn-reorder-button { padding: 6px; border: 1px solid #cbd5e1; border-radius: 4px; background: white; color: #475569; }
-.hymn-reorder-button svg { width: 22px; height: 22px; }
+.hymn-reorder-button { padding: 4px; border: 1px solid #cbd5e1; border-radius: 4px; background: white; color: #475569; }
+.hymn-reorder-button svg { width: 20px; height: 20px; }
 .hymn-reorder-button:hover:not(:disabled) { background: #f1f5f9; }
 .hymn-reorder-button:disabled { opacity: .45; cursor: not-allowed; }
 .hymn-reorder-button:focus-visible { outline: 2px solid #2b3b76; outline-offset: 2px; }
@@ -163,9 +163,9 @@
 }
 .editor-workspace { display: grid; gap: 16px; min-width: 0; }
 .control-card { padding: 18px; background: white; border: 1px solid #e2e8f0; border-radius: 12px; min-width: 0; }
-.control-card h2 { font-size: 18px; font-weight: 600; margin-bottom: 12px; }
+.control-card h2 { font-size: 18px; font-weight: 600; margin-bottom: 6px; }
 .slide-picker { margin: 0 0 20px; min-width: 0; }
-.slide-picker legend { font-size: 14px; font-weight: 600; }
+#slide-picker-label { margin-top: 0; }
 .slide-picker-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr)); gap: 8px; margin-top: 10px; }
 #slideType .slide-picker-grid { grid-template-columns: repeat(auto-fill, minmax(min(170px, 100%), 1fr)); }
 #slide-type-more { display: grid; grid-template-rows: 1fr; margin-inline: -8px; transition: grid-template-rows 220ms ease; }
@@ -235,6 +235,7 @@
 .workspace-details .control-fields { margin-top: 12px; }
 .hymn-plan { margin-top: 16px; padding-top: 14px; border-top: 1px solid #e2e8f0; }
 .hymn-plan h3 { font-size: 14px; font-weight: 600; }
+#selected-hymns { display: grid; gap: 4px; margin-top: 8px; }
 :is(#hymn-suggestions, .book-suggestions) [aria-selected=true] { background: #edf3f7; color: #23356f; }
 .hymn-plan[hidden] { display: none; }
 .editor-update { position: sticky; bottom: 0; background: #fff; padding: 12px 0 4px; margin-top: 12px; border-top: 1px solid #e2e8f0; z-index: 10; }

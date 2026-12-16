@@ -195,7 +195,11 @@ function makeHost() {
   const host = {
     ownerDocument: document, children: [], style: { setProperty() {} },
     replaceChildren() { this.children = [] },
-    appendChild(child) { this.children.push(child) }
+    appendChild(child) { this.children.push(child) },
+    querySelector(selector) {
+      const className = selector.slice(1)
+      return nodes.find(node => node.className.split(' ').includes(className)) || null
+    }
   }
   return { host, nodes }
 }
@@ -663,6 +667,52 @@ test('welcome dates show day numbers without ordinal suffixes', () => {
   assert.equal(presentation.clock({}, new Date(2026, 11, 19)).date, 'Saturday 19 December 2026')
 })
 
+test('welcome clock refresh updates existing text and requests a redraw only when the next service changes', () => {
+  const originalGetComputedStyle = global.getComputedStyle
+  const now = new Date(2026, 11, 19, 9, 59, 59)
+  const data = {
+    ...presentation.defaults('welcome'),
+    serviceSchedule: [{ name: 'Sabbath Service', day: 6, start: '10:00' }]
+  }
+  const { host } = makeHost()
+  let clockFits = 0
+  global.getComputedStyle = () => {
+    clockFits++
+    return { fontSize: '80px', getPropertyValue: () => '1' }
+  }
+  try {
+    presentation.render(host, data, now)
+    const time = host.querySelector('.clock-time')
+    const date = host.querySelector('.clock-date')
+    const next = host.querySelector('.welcome-next-service')
+    assert.equal(presentation.updateWelcomeClock(host, data, now), false)
+    assert.equal(presentation.updateWelcomeClock(host, data, new Date(2026, 11, 19, 9, 59, 58)), false)
+    assert.equal(host.querySelector('.clock-time'), time)
+    assert.equal(host.querySelector('.clock-date'), date)
+    assert.equal(host.querySelector('.welcome-next-service'), next)
+    assert.equal(time.textContent, presentation.clock(data, new Date(2026, 11, 19, 9, 59, 58)).time)
+    assert.equal(clockFits, 0)
+    assert.equal(presentation.updateWelcomeClock(host, data, new Date(2026, 11, 19, 10)), true)
+    assert.equal(clockFits, 0)
+
+    const withoutSchedule = { ...data, scheduleEnabled: false }
+    const noScheduleHost = makeHost()
+    presentation.render(noScheduleHost.host, withoutSchedule, now)
+    const dateNode = noScheduleHost.host.querySelector('.clock-date')
+    dateNode.clientWidth = 408
+    Object.defineProperty(dateNode, 'scrollWidth', {
+      get: () => (parseFloat(dateNode.style.fontSize) || 80) * 13
+    })
+    assert.equal(presentation.updateWelcomeClock(noScheduleHost.host, withoutSchedule, new Date(2026, 11, 20)), false)
+    assert.equal(dateNode.textContent, presentation.clock(withoutSchedule, new Date(2026, 11, 20)).date)
+    assert.equal(dateNode.style.fontSize, '31px')
+    assert.equal(clockFits, 2)
+  } finally {
+    if (originalGetComputedStyle === undefined) delete global.getComputedStyle
+    else global.getComputedStyle = originalGetComputedStyle
+  }
+})
+
 test('fixed projector ratios fit within the screen without stretching', () => {
   assert.deepEqual(presentation.projectorFrameSize(1920, 1080, 'auto'), { width: 1920, height: 1080 })
   assert.deepEqual(presentation.projectorFrameSize(1920, 1080, '4/3'), { width: 1440, height: 1080 })
@@ -724,6 +774,51 @@ test('bilingual slide headings omit blank title lines', () => {
   }
 })
 
+test('service hymns keep equal insets from the divider and a changing footer on a scaled slide', () => {
+  const originalGetComputedStyle = global.getComputedStyle
+  const scale = 2
+  const canvas = { top: 40, bottom: 850 }
+  const title = { textContent: 'Service', style: {}, getBoundingClientRect: () => ({ bottom: 240 }) }
+  const rule = {
+    style: {},
+    getBoundingClientRect() {
+      const top = canvas.top + scale * parseFloat(this.style.top || '122px')
+      return { top, bottom: top + scale }
+    }
+  }
+  const content = {
+    style: {},
+    getBoundingClientRect() {
+      return { top: canvas.top + scale * parseFloat(this.style.top), bottom: canvas.bottom - scale * parseFloat(this.style.bottom) }
+    }
+  }
+  const footer = { top: 730 }
+  const host = {
+    parentElement: { clientWidth: 1440, clientHeight: 810 }, style: {},
+    classList: { contains: name => name === 'slide-hymns' },
+    getBoundingClientRect: () => canvas,
+    querySelector: selector => ({
+      '.slide-title, .slide-heading, .service-title': title,
+      '.slide-rule': rule,
+      '.slide-content': content,
+      '.slide-footer, .slide-service-label': { getBoundingClientRect: () => footer }
+    })[selector],
+    querySelectorAll: () => []
+  }
+  global.getComputedStyle = () => ({ fontSize: '23px' })
+  try {
+    for (const top of [730, 690]) {
+      footer.top = top
+      assert.equal(presentation.fit(host), true)
+      const bounds = content.getBoundingClientRect()
+      assert.equal(bounds.top - rule.getBoundingClientRect().bottom, footer.top - bounds.bottom)
+    }
+  } finally {
+    if (originalGetComputedStyle === undefined) delete global.getComputedStyle
+    else global.getComputedStyle = originalGetComputedStyle
+  }
+})
+
 test('fit reduces an oversized service title while preserving its style as the base', () => {
   const originalGetComputedStyle = global.getComputedStyle
   const title = {
@@ -770,6 +865,33 @@ test('fit retains clock auto-sizing for styled fields', () => {
   try {
     assert.equal(presentation.fit(host), true)
     assert.equal(time.style.fontSize, '80px')
+  } finally {
+    if (originalGetComputedStyle === undefined) delete global.getComputedStyle
+    else global.getComputedStyle = originalGetComputedStyle
+  }
+})
+
+test('fit finds the largest readable font with logarithmic overflow checks', () => {
+  const originalGetComputedStyle = global.getComputedStyle
+  let heightChecks = 0
+  const content = {
+    style: { fontSize: '' }, clientWidth: 676, clientHeight: 100, scrollWidth: 676,
+    get scrollHeight() {
+      heightChecks++
+      return parseFloat(this.style.fontSize || '80') > 20 ? 102 : 100
+    }
+  }
+  const host = {
+    parentElement: { clientWidth: 720, clientHeight: 405 }, style: {},
+    querySelector: selector => selector === '.slide-content' ? content : null,
+    querySelectorAll: selector => selector === '.slide-content, .bilingual, .bible-numbers, .device-banner, .slide-reminder, .clock-date, .slide-service-label, .clock-time, .welcome-next-service'
+      ? [content] : []
+  }
+  global.getComputedStyle = node => ({ fontSize: node.style.fontSize || '80px' })
+  try {
+    assert.equal(presentation.fit(host), true)
+    assert.equal(content.style.fontSize, '20px')
+    assert.ok(heightChecks < 20, `Expected fewer than 20 layout checks, got ${heightChecks}`)
   } finally {
     if (originalGetComputedStyle === undefined) delete global.getComputedStyle
     else global.getComputedStyle = originalGetComputedStyle

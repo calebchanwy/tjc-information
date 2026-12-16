@@ -22,28 +22,8 @@ async function loadJsonFile(path) {
   }
 }
 
-async function loadHymnLibrary() {
-  const hymnLibrary = await loadJsonFile('data/hymns.json')
-  window.hymnLibrary = hymnLibrary
-  window.hymnLibraryByTitle = Object.fromEntries(
-    Object.entries(hymnLibrary).map(([number, title]) => [String(title).toLowerCase(), number])
-  )
-  return hymnLibrary
-}
-
-async function loadBookData() {
-  const bookMap = await loadJsonFile('data/books.json')
-  window.bookMap = bookMap
-  return bookMap
-}
-
-async function renderTabModules() {
-  const target = document.getElementById('tab-content')
-  if (!target) return
-
-  target.innerHTML = ''
-
-  const panels = await Promise.all(tabOrder.map(async tabName => {
+function loadTabModules() {
+  return Promise.all(tabOrder.map(async tabName => {
     const module = moduleRegistry[tabName]
     if (!module?.file) return ''
 
@@ -56,8 +36,10 @@ async function renderTabModules() {
       return `<section class="tab-panel hidden" data-tab-panel="${tabName}"><div class="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">Unable to load ${tabName} tab.</div></section>`
     }
   }))
-  target.innerHTML = panels.join('')
+}
 
+function renderTabModules(panels) {
+  document.getElementById('tab-content').innerHTML = panels.join('')
   navTabs = Array.from(document.querySelectorAll('.nav-tab'))
   tabPanels = Array.from(document.querySelectorAll('.tab-panel'))
   if (navTabs.length) {
@@ -164,23 +146,24 @@ function bindServiceInputHandlers() {
   })
 }
 
-Promise.all([loadHymnLibrary(), loadBookData(), window.ServiceTypesReady]).then(() => {
-  return renderTabModules().then(() => {
-    setActiveTab('Service')
-    if (typeof window.initHymnPanel === 'function') {
-      window.initHymnPanel()
-    }
-    window.initServiceControls()
-    bindServiceInputHandlers()
-    window.initSettings()
-  }).catch(error => {
-    console.error('Unable to initialize admin controls', error)
-    const message = document.createElement('p')
-    message.className = 'control-status error'
-    message.setAttribute('role', 'alert')
-    message.textContent = 'Unable to load admin controls. Please restart the application.'
-    document.getElementById('tab-content').replaceChildren(message)
-  })
+Promise.all([
+  loadTabModules(), loadJsonFile('data/hymns.json'), loadJsonFile('data/books.json'), window.ServiceTypesReady
+]).then(([panels, hymns, books]) => {
+  window.hymnLibrary = hymns
+  window.bookMap = books
+  renderTabModules(panels)
+  setActiveTab('Service')
+  if (typeof window.initHymnPanel === 'function') window.initHymnPanel()
+  window.initServiceControls()
+  bindServiceInputHandlers()
+  window.initSettings()
+}).catch(error => {
+  console.error('Unable to initialize admin controls', error)
+  const message = document.createElement('p')
+  message.className = 'control-status error'
+  message.setAttribute('role', 'alert')
+  message.textContent = 'Unable to load admin controls. Please restart the application.'
+  document.getElementById('tab-content').replaceChildren(message)
 })
 
 let bookMap
@@ -191,6 +174,14 @@ function getBookMaps() {
   bookMap = window.bookMap || {}
   const englishBookOptions = Object.keys(bookMap).map((key) => capitalizeWords(key))
   const chineseBookOptions = [...new Set(Object.values(bookMap))]
+  const englishBookSearchOptions = englishBookOptions.map(option => [option, normalizeBookSuggestion(option)])
+  const chineseBookSearchOptions = chineseBookOptions.map(option => [option, normalizeBookSuggestion(option)])
+  const englishEntries = Object.entries(bookMap).map(([english, chinese]) => ({
+    english: capitalizeWords(english),
+    chinese,
+    englishKey: normalizeBookKey(english),
+    chineseKey: normalizeBookKey(chinese)
+  }))
   const englishToChineseMap = Object.fromEntries(
     Object.entries(bookMap).map(([english, chinese]) => [normalizeBookKey(english), chinese])
   )
@@ -198,7 +189,7 @@ function getBookMaps() {
     Object.entries(bookMap).map(([english, chinese]) => [normalizeBookKey(chinese), capitalizeWords(english)])
   )
 
-  bookMaps = { englishBookOptions, chineseBookOptions, englishToChineseMap, chineseToEnglishMap }
+  bookMaps = { englishBookOptions, chineseBookOptions, englishBookSearchOptions, chineseBookSearchOptions, englishEntries, englishToChineseMap, chineseToEnglishMap }
   return bookMaps
 }
 
@@ -218,22 +209,24 @@ function getTranslatedEnglishBook(inputValue) {
   const normalized = normalizeBookKey(inputValue)
   if (!normalized) return null
 
-  const direct = Object.keys(bookMap).find((key) => normalizeBookKey(key) === normalized)
-  if (direct) return capitalizeWords(direct)
+  const entries = getBookMaps().englishEntries
+  const direct = entries.find(entry => entry.englishKey === normalized)
+  if (direct) return direct.english
 
-  const partial = Object.keys(bookMap).find((key) => normalizeBookKey(key).includes(normalized) || normalized.includes(normalizeBookKey(key)))
-  return partial ? capitalizeWords(partial) : null
+  const partial = entries.find(({ englishKey }) => englishKey.includes(normalized) || normalized.includes(englishKey))
+  return partial?.english || null
 }
 
 function getTranslatedChineseBook(inputValue) {
   const normalized = normalizeBookKey(inputValue)
   if (!normalized) return null
 
-  const direct = Object.keys(bookMap).find((key) => normalizeBookKey(bookMap[key]) === normalized)
-  if (direct) return bookMap[direct]
+  const entries = getBookMaps().englishEntries
+  const direct = entries.find(entry => entry.chineseKey === normalized)
+  if (direct) return direct.chinese
 
-  const partial = Object.keys(bookMap).find((key) => normalizeBookKey(bookMap[key]).includes(normalized) || normalized.includes(normalizeBookKey(bookMap[key])))
-  return partial ? bookMap[partial] : null
+  const partial = entries.find(({ chineseKey }) => chineseKey.includes(normalized) || normalized.includes(chineseKey))
+  return partial?.chinese || null
 }
 
 function setBookPair(englishValue, chineseValue) {
@@ -271,11 +264,11 @@ function renderBookSuggestions(inputId, listId, isEnglish) {
   closeBookSuggestions(input, list)
   list.replaceChildren()
 
-  const options = isEnglish ? bookData.englishBookOptions : bookData.chineseBookOptions
+  const options = isEnglish ? bookData.englishBookSearchOptions : bookData.chineseBookSearchOptions
   const normalized = normalizeBookSuggestion(typed)
   const matches = typed
-    ? options.filter((option) => normalizeBookSuggestion(option).includes(normalized)).slice(0, 30)
-    : options.slice(0, 20)
+    ? options.filter(([, searchText]) => searchText.includes(normalized)).slice(0, 30).map(([option]) => option)
+    : (isEnglish ? bookData.englishBookOptions : bookData.chineseBookOptions).slice(0, 20)
 
   if (!matches.length) return
 

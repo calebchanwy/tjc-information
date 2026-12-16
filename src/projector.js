@@ -30,7 +30,7 @@ window.electronAPI?.getProjectorSize?.().then(updateProjectorAspectRatio)
   .catch(error => console.error('Unable to read the projector aspect ratio', error))
 window.addEventListener('resize', resizeProjector)
 setInterval(() => {
-  if (liveSlide.type === 'welcome') showSlide(liveSlide)
+  if (window.Presentation.updateWelcomeClock(projectorSlide, liveSlide)) showSlide(liveSlide)
 }, 1000)
 document.fonts.ready.then(() => window.Presentation.fit(projectorSlide))
 document.fonts.addEventListener('loadingdone', () => window.Presentation.fit(projectorSlide))

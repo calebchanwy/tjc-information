@@ -54,7 +54,8 @@ window.initServiceControls = function () {
     const slide = slides.find(item => item.id === id)
     return (presentation.isCustomSlide(id) && drafts[id]?.customTitle?.trim()) || slide?.label
   }
-  let shared = Object.fromEntries(sharedKeys.map(key => [key, presentation.defaults()[key]]))
+  const initialDefaults = presentation.defaults()
+  let shared = Object.fromEntries(sharedKeys.map(key => [key, initialDefaults[key]]))
   let savedShared = shared
   let currentType = 'hymns'
   let storageError = ''
@@ -85,6 +86,7 @@ window.initServiceControls = function () {
     error.hidden = !message
   }
   function refreshDraftSaveStatus() {
+    if (get('slide-update-actions').hidden) return
     const indicator = get('slide-status')
     const stored = savedDrafts[currentType]
     const current = presentation.normalize(slideDraft(currentType))
@@ -134,6 +136,7 @@ window.initServiceControls = function () {
     get('live-summary').textContent = !liveSlide ? 'Projector is closed' : liveType === 'blank' ? 'Projector is blank' : `Live: ${label}`
     get('output-slides').querySelectorAll('button').forEach(button => {
       const active = button.dataset.slide === liveType
+      if (button.getAttribute('aria-pressed') === String(active)) return
       button.setAttribute('aria-pressed', String(active))
       button.querySelector('.output-slide-state').textContent = active ? 'LIVE' : 'Show slide'
     })
@@ -320,7 +323,6 @@ window.initServiceControls = function () {
     radio.name = 'slide-type'
     radio.value = slide.id
     radio.checked = slide.id === currentType
-    radio.setAttribute('aria-describedby', 'slide-picker-help')
     const icon = lineIcon(slideIcons[slide.id] || slideIcons.service)
     const caption = document.createElement('span')
     caption.textContent = labelFor(slide.id)
@@ -379,6 +381,21 @@ window.initServiceControls = function () {
     splitEditorSlideRows()
     selectStyleSlide(styleType && !hiddenSlides.has(styleType) ? styleType : currentType)
     if (liveSlide) paintLive()
+  }
+  function updateCustomSlideLabel(id, label) {
+    const radio = get('slideType').querySelector(`input[value="${id}"]`)
+    const card = radio.closest('.slide-picker-card')
+    radio.setAttribute('aria-label', label)
+    card.querySelector('span').textContent = label
+    const remove = card.querySelector('.slide-delete')
+    remove.title = `Delete ${label}`
+    remove.setAttribute('aria-label', remove.title)
+    const output = get('output-slides').querySelector(`button[data-slide="${id}"]`)
+    output.setAttribute('aria-label', `Show ${label}`)
+    output.querySelector('span').textContent = label
+    get('style-slide').querySelector(`option[value="${id}"]`).textContent = label
+    get('editor-title').textContent = `Edit content: ${label}`
+    if (liveType === id) paintLive()
   }
   function splitEditorSlideRows() {
     const first = get('slide-type-first')
@@ -654,6 +671,7 @@ window.initServiceControls = function () {
     if (type === currentType) readEditorDraft()
     else revision++
     if (savesAutomatically(type)) saveSlide(type, savedShared)
+    else if (type === currentType) refreshDraftSaveStatus()
     previewAppearance()
     if (storageError) {
       get('style-status').textContent = storageError
@@ -739,7 +757,7 @@ window.initServiceControls = function () {
   get('style-slide').addEventListener('change', event => selectStyleSlide(event.target.value))
   get('style-element').addEventListener('change', showTextFormatting)
   function preview() {
-    const data = presentation.slideForOutput(gather(), drafts.service)
+    const data = presentation.slideForOutput(slideDraft(currentType), drafts.service)
     const deck = googleSlidesDeck(data)
     const previewSection = get('draft-preview')
     const canvas = get('preview-slide')
@@ -777,24 +795,22 @@ window.initServiceControls = function () {
     drafts[currentType] = data
     shared = Object.fromEntries(sharedKeys.map(key => [key, data[key]]))
     configureWebsite()
-    refreshDraftSaveStatus()
-    if (labelFor(currentType) !== previousLabel) {
-      renderSlidePickers()
-      get('editor-title').textContent = `Edit content: ${labelFor(currentType)}`
-    }
-    preview()
-    return data
+    const label = labelFor(currentType)
+    if (label !== previousLabel) updateCustomSlideLabel(currentType, label)
+    return { data, fits: preview() }
   }
   function update() {
     slideError(storageError)
     const previousShared = shared
-    const data = readEditorDraft()
+    const { data } = readEditorDraft()
     const changedShared = sharedKeys.filter(key => previousShared[key] !== shared[key])
     const changedLiveShared = changedShared.filter(key => liveSharedKeys.includes(key))
     if (savesAutomatically(data.type)) {
       saveSlide(data.type, shared)
     } else if (changedLiveShared.length) {
       save(savedDrafts, { ...savedShared, ...Object.fromEntries(changedLiveShared.map(key => [key, shared[key]])) })
+    } else {
+      refreshDraftSaveStatus()
     }
     if (liveUpdatingSlides.includes(data.type) && liveType === data.type) updateLiveDraft(data)
     else if (changedLiveShared.length && liveType && sharedChangesAffectSlide(liveType, changedLiveShared)) {
@@ -809,7 +825,7 @@ window.initServiceControls = function () {
   }
   function updateWebsite() {
     slideError(storageError)
-    const { type, embedWebsite, websiteUrl } = readEditorDraft()
+    const { type, embedWebsite, websiteUrl } = readEditorDraft().data
     const saved = savedDrafts[type] || presentation.defaults(type)
     save({ ...savedDrafts, [type]: { ...saved, embedWebsite, websiteUrl } })
   }
@@ -960,8 +976,9 @@ window.initServiceControls = function () {
         ...Object.fromEntries(bibleReferenceKeys.map(key => [key, get(key).value]))
       }
     }
+    let draft
     if (!savesAutomatically(currentType)) {
-      readEditorDraft()
+      draft = readEditorDraft()
       if (!saveSlide(currentType)) return
       if (currentType !== liveType) return
     }
@@ -986,11 +1003,11 @@ window.initServiceControls = function () {
         return
       }
     }
-    if (!preview()) {
+    if (!(draft?.fits ?? preview())) {
       slideError('Slide not updated: text exceeds the safe area. Shorten the text first.')
       return
     }
-    updateLiveDraft(gather())
+    updateLiveDraft(draft?.data ?? slideDraft(currentType))
   }
   get('update-slide').addEventListener('click', updateCurrentSlide)
   for (const id of presentation.optionalSlides) {
@@ -1068,7 +1085,6 @@ window.initServiceControls = function () {
     currentType = event.target.value
     selectSlide()
   })
-  get('serviceType').addEventListener('input', update)
   get('embedWebsite').addEventListener('change', updateWebsite)
   get('websiteUrl').addEventListener('input', updateWebsite)
   serviceInput.addEventListener('input', () => {
@@ -1150,8 +1166,9 @@ window.initServiceControls = function () {
         event.preventDefault()
         if (event.repeat) return
         applyBibleField(key)
-        if (key === 'chapter') verseInput.focus()
-        else if (bibleBookKeys.includes(key)) get('chapter').focus()
+        const next = get(key === 'verse' ? 'englishBook' : key === 'chapter' ? 'verse' : 'chapter')
+        next.focus()
+        next.select()
         return
       }
       if (event.key === 'Tab') {
@@ -1260,10 +1277,14 @@ window.initServiceControls = function () {
   }
   new ResizeObserver(preview).observe(get('preview-slide').parentElement)
   new ResizeObserver(previewAppearance).observe(get('appearance-frame'))
+  function tickWelcomePreview(id, redraw) {
+    const canvas = get(id)
+    if (canvas.getClientRects().length && presentation.updateWelcomeClock(canvas, slideDraft('welcome'))) redraw()
+  }
   setInterval(() => {
     if (document.hidden) return
-    if (currentType === 'welcome' && get('preview-slide').getClientRects().length) preview()
-    if (get('style-slide').value === 'welcome') previewAppearance()
+    if (currentType === 'welcome') tickWelcomePreview('preview-slide', preview)
+    if (get('style-slide').value === 'welcome') tickWelcomePreview('appearance-slide', previewAppearance)
   }, 1000)
   document.addEventListener('visibilitychange', scheduleGoogleSlidesPreview)
   document.addEventListener('admin-tab-change', scheduleGoogleSlidesPreview)

@@ -21,9 +21,8 @@
         <div class="editor-heading">
           <h2 id="editor-title">Edit content</h2>
         </div>
-        <fieldset id="editor-slide-picker" class="slide-picker">
-          <legend>Choose a slide to edit</legend>
-          <p id="slide-picker-help" class="control-help">Tab focuses the choices; arrow keys switch slides.</p>
+        <fieldset id="editor-slide-picker" class="slide-picker" aria-labelledby="slide-picker-label">
+          <p id="slide-picker-label" class="control-help">Choose a slide to edit</p>
           <div id="slideType">
             <div id="slide-type-first" class="slide-picker-grid"></div>
             <div id="slide-type-more" inert>
@@ -89,7 +88,7 @@
               <div class="relative">
                 <div id="hymn-suggestions" role="listbox" aria-label="Matching hymns" class="absolute left-0 right-0 top-full z-20 mt-2 hidden max-h-64 overflow-y-auto rounded-md border border-slate-200 bg-white shadow-lg"></div>
               </div>
-              <div id="selected-hymns" class="space-y-2 mt-4"></div>
+              <div id="selected-hymns"></div>
               <div id="hymn-empty-state" class="control-help">Use the arrow keys to choose a hymn and Enter to add it. Drag or use the move buttons to reorder.</div>
             </section>
           </div>

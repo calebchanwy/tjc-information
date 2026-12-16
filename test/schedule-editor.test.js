@@ -99,6 +99,20 @@ test('schedule autosaves complete rows, deletions and the toggle independently o
   assert.deepEqual(editor.saved, [{ name: 'Worship', day: 6, start: '10:00' }])
 })
 
+test('weekly and special events keep independent accessible numbers when rows change', () => {
+  const editor = createEditor([
+    { name: 'Study', day: 2, start: '18:00' },
+    { name: 'Conference', date: '2026-12-26', start: '09:00' },
+    { name: 'Service', day: 6, start: '10:00' }
+  ])
+  const labels = () => editor.rows().map(row => row.getAttribute('aria-label'))
+  assert.deepEqual(labels(), ['Weekly event 1', 'Weekly event 2', 'Special event 1'])
+  editor.rows()[0].querySelector('.schedule-delete').dispatch('click')
+  editor.elements['schedule-add-special'].dispatch('click')
+  assert.deepEqual(labels(), ['Weekly event 1', 'Special event 1', 'Special event 2'])
+  assert.equal(editor.rows()[0].querySelector('.schedule-delete').getAttribute('aria-label'), 'Delete weekly event 1')
+})
+
 test('failed automatic saves expose a retry without discarding edits', () => {
   const editor = createEditor()
   editor.elements['schedule-add'].dispatch('click')

@@ -6,10 +6,17 @@ window.initHymnPanel = function () {
   const suggestions = document.getElementById('hymn-suggestions')
   const list = document.getElementById('selected-hymns')
   const empty = document.getElementById('hymn-empty-state')
-  const entries = Object.entries(window.hymnLibrary || {}).sort(([a], [b]) => {
-    const number = value => parseInt(value.replace(/[^0-9]/g, ''), 10) || 0
-    return number(a) - number(b) || a.localeCompare(b)
-  })
+  const searchableEntries = Object.entries(window.hymnLibrary || {}).map(([number, title]) => {
+    const entry = [number, title]
+    const label = `${number} - ${title}`
+    return {
+      entry,
+      label,
+      searchText: label.toLowerCase(),
+      exactLabels: [number, title, label].map(value => value.toLowerCase()),
+      sortNumber: parseInt(number.replace(/[^0-9]/g, ''), 10) || 0
+    }
+  }).sort((a, b) => a.sortNumber - b.sortNumber || a.entry[0].localeCompare(b.entry[0]))
   let selected = []
   const current = document.getElementById('selectedHymn')
   let draggedIndex = null
@@ -35,7 +42,7 @@ window.initHymnPanel = function () {
     empty.hidden = Boolean(selected.length)
     selected.forEach(([number, title], index) => {
       const item = document.createElement('div')
-      item.className = 'hymn-plan-item rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm'
+      item.className = 'hymn-plan-item rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm'
       item.draggable = true
       const label = document.createElement('button')
       label.type = 'button'
@@ -161,7 +168,7 @@ window.initHymnPanel = function () {
     const value = search.value.trim().toLowerCase()
     closeSuggestions()
     suggestions.replaceChildren()
-    const matches = value ? entries.filter(([number, title]) => `${number} - ${title}`.toLowerCase().includes(value)).slice(0, 80) : []
+    const matches = value ? searchableEntries.filter(entry => entry.searchText.includes(value)).slice(0, 80) : []
     if (!matches.length) return
     suggestions.classList.remove('hidden')
     search.setAttribute('aria-expanded', 'true')
@@ -173,9 +180,9 @@ window.initHymnPanel = function () {
       button.setAttribute('role', 'option')
       button.setAttribute('aria-selected', 'false')
       button.className = 'block w-full border-b border-slate-100 px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-100'
-      button.textContent = `${entry[0]} - ${entry[1]}`
+      button.textContent = entry.label
       button.addEventListener('mousedown', event => event.preventDefault())
-      button.addEventListener('click', () => add(entry))
+      button.addEventListener('click', () => add(entry.entry))
       suggestions.appendChild(button)
     })
   }
@@ -211,8 +218,8 @@ window.initHymnPanel = function () {
       return
     }
     const value = search.value.trim().toLowerCase()
-    const match = entries.find(([number, title]) => [number, title, `${number} - ${title}`].some(label => label.toLowerCase() === value))
-    if (match) add(match)
+    const match = searchableEntries.find(entry => entry.exactLabels.includes(value))
+    if (match) add(match.entry)
     else {
       const error = document.getElementById('slide-status-error')
       error.textContent = 'No exact hymn match. Choose a search result or enter a known hymn number.'

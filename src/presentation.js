@@ -1,6 +1,12 @@
 (function (root) {
   const reminderEn = 'Please Turn Off/Silence Your Devices'
   const reminderZh = '請靜音或關閉所有電子設備'
+  const dateFormatters = {
+    weekday: new Intl.DateTimeFormat('en-GB', { weekday: 'long' }),
+    month: new Intl.DateTimeFormat('en-GB', { month: 'long' }),
+    time12: new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true }),
+    time24: new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
+  }
   const websiteSlides = ['requests', 'announcements', 'communion', 'prayer', 'devices', 'times']
   const optionalSlides = ['requests', 'announcements', 'times']
   const projectorRatios = ['auto', '16/9', '4/3', '16/10', '21/9', '3/2', '5/4']
@@ -160,6 +166,13 @@
   ]))
   const alignments = ['', 'left', 'center', 'right']
   const lineSpacings = ['', '1', '1.2', '1.5', '1.8']
+  const styleDefaults = new Map([...Object.values(textStyleFields), customStyleFields].map(fields => [
+    fields, Object.fromEntries(fields.flatMap(field => [
+      [`style${field.key}Font`, ''], [`style${field.key}Size`, 100], [`style${field.key}Color`, field.color],
+      [`style${field.key}Bold`, ''], [`style${field.key}Italic`, ''], [`style${field.key}Underline`, ''],
+      [`style${field.key}Align`, ''], [`style${field.key}LineSpacing`, ''], [`style${field.key}LetterSpacing`, 0]
+    ]))
+  ]))
 
   function defaults(type = 'bible') {
     return {
@@ -175,11 +188,7 @@
       bodyZh: type === 'prayer'
         ? '帶著謙卑的心跪下。\n闔上雙眼，專心一意。\n先頌：「奉主耶穌聖名禱告」\n複頌讚詞：「哈利路亞，讚美主耶穌」\n用心靈與神對話，祈求祂賜聖靈充滿我們。\n最後以「阿們」結束禱告。'
         : '',
-      ...Object.fromEntries(styleFieldsFor(type).flatMap(field => [
-        [`style${field.key}Font`, ''], [`style${field.key}Size`, 100], [`style${field.key}Color`, field.color],
-        [`style${field.key}Bold`, ''], [`style${field.key}Italic`, ''], [`style${field.key}Underline`, ''],
-        [`style${field.key}Align`, ''], [`style${field.key}LineSpacing`, ''], [`style${field.key}LetterSpacing`, 0]
-      ]))
+      ...styleDefaults.get(styleFieldsFor(type))
     }
   }
 
@@ -270,7 +279,10 @@
   }
 
   function visibleHymns(payload) {
-    const data = normalize(payload)
+    return hymnWindow(normalize(payload))
+  }
+
+  function hymnWindow(data) {
     const numbers = hymnNumbers(data.hymnNumbers)
     const index = numbers.indexOf(data.selectedHymn)
     const start = Math.max(0, Math.min(index, numbers.length - data.maxHymns))
@@ -280,15 +292,23 @@
   }
 
   function formatDate(now, includeYear = true) {
-    return `${now.toLocaleDateString('en-GB', { weekday: 'long' })} ${now.getDate()} ` +
-      `${now.toLocaleDateString('en-GB', { month: 'long' })}${includeYear ? ` ${now.getFullYear()}` : ''}`
+    return `${dateFormatters.weekday.format(now)} ${now.getDate()} ` +
+      `${dateFormatters.month.format(now)}${includeYear ? ` ${now.getFullYear()}` : ''}`
   }
 
   function clock(data, now = new Date()) {
     return {
-      time: now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: !data.clock24 }),
+      time: (data.clock24 ? dateFormatters.time24 : dateFormatters.time12).format(now),
       date: formatDate(now)
     }
+  }
+
+  function localDateKey(now) {
+    return `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`
+  }
+
+  function localMinuteKey(now) {
+    return `${localDateKey(now)}-${now.getHours()}-${now.getMinutes()}`
   }
 
   function validServiceSchedule(schedule) {
@@ -308,6 +328,7 @@
   }
 
   function nextService(schedule, now = new Date()) {
+    if (Array.isArray(schedule) && schedule.length === 0) return null
     if (!validServiceSchedule(schedule)) throw new Error('Invalid service schedule')
     const specialDates = new Set(schedule.filter(entry => entry.date).map(entry => entry.date))
     const localDate = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
@@ -412,7 +433,7 @@
       } else {
         textStyle(list, 'HymnNumbers', true)
       }
-      for (const entry of visibleHymns(data)) {
+      for (const entry of hymnWindow(data)) {
         const line = element('div', `hymn-line${entry.selected || !data.selectedHymn ? ' hymn-current' : ''}`, entry.number, lines)
         if (data.type === 'communion' && data.communionHymnsBold) {
           line.style.fontWeight = data.communionHymnsFont === 'Source Sans Pro' ? '600' : '700'
@@ -447,11 +468,15 @@
       }
       const panel = element('div', 'welcome-clock')
       const values = clock(data, now)
-      textStyle(element('div', 'clock-time', values.time, panel), 'Clock')
-      textStyle(element('div', 'clock-date', values.date, panel), 'Date')
+      const time = textStyle(element('div', 'clock-time', values.time, panel), 'Clock')
+      time.dataset.scheduleMinute = localMinuteKey(now)
+      const date = textStyle(element('div', 'clock-date', values.date, panel), 'Date')
+      date.dataset.date = localDateKey(now)
       const next = data.scheduleEnabled ? nextService(data.serviceSchedule, now) : null
       if (next) {
         const section = element('div', 'welcome-next-service', undefined, panel)
+        section.dataset.name = next.name
+        section.dataset.start = String(next.start.getTime())
         element('div', 'welcome-next-label', 'NEXT SERVICE · 下一個聚會', section)
         element('div', 'welcome-next-name', next.name, section)
         const time = next.start.toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', hour12: !data.clock24 })
@@ -579,13 +604,70 @@
     return node.scrollWidth > node.clientWidth + 1 || node.scrollHeight > node.clientHeight + 1
   }
 
-  function fitContentFont(node) {
+  function fitFontSize(node, minimum, isOverflowing = () => overflows(node)) {
     node.style.fontSize = ''
     let size = parseFloat(getComputedStyle(node).fontSize)
-    while (overflows(node) && size > 12) {
-      size = Math.max(12, size - 1)
-      node.style.fontSize = `${size}px`
+    if (!isOverflowing() || size <= minimum) return
+    node.style.fontSize = `${minimum}px`
+    if (isOverflowing()) return
+    let low = 1
+    let high = Math.ceil(size - minimum)
+    while (low < high) {
+      const step = Math.floor((low + high) / 2)
+      node.style.fontSize = `${Math.max(minimum, size - step)}px`
+      if (isOverflowing()) low = step + 1
+      else high = step
     }
+    node.style.fontSize = `${Math.max(minimum, size - low)}px`
+  }
+
+  function fitContentFont(node) {
+    fitFontSize(node, 12)
+  }
+
+  function fitClockTime(host) {
+    const time = host.querySelector('.clock-time')
+    if (!time) return
+    const date = host.querySelector('.clock-date')
+    time.style.fontSize = ''
+    const style = getComputedStyle(time)
+    let size = parseFloat(style.fontSize)
+    const dateWidth = date?.clientWidth
+    if (dateWidth) {
+      time.style.width = 'max-content'
+      const matchedSize = size * dateWidth / time.clientWidth
+      size = style.getPropertyValue('--field-scale').trim() === '1' ? matchedSize * 0.95 : Math.min(size, matchedSize)
+      time.style.fontSize = `${size}px`
+    }
+    while ((overflows(time) || (dateWidth && time.clientWidth > dateWidth + 1)) && size > 24) {
+      time.style.fontSize = `${--size}px`
+    }
+    time.style.width = ''
+  }
+
+  function updateWelcomeClock(host, data, now = new Date()) {
+    if (data.type !== 'welcome') return false
+    const time = host.querySelector('.clock-time')
+    if (!time) return true
+    const timeValue = (data.clock24 ? dateFormatters.time24 : dateFormatters.time12).format(now)
+    if (time.textContent !== timeValue) time.textContent = timeValue
+    const scheduleMinute = localMinuteKey(now)
+    if (time.dataset.scheduleMinute === scheduleMinute) return false
+    time.dataset.scheduleMinute = scheduleMinute
+
+    const section = host.querySelector('.welcome-next-service')
+    const next = data.scheduleEnabled ? nextService(data.serviceSchedule, now) : null
+    if (next?.name !== section?.dataset.name || (next && section.dataset.start !== String(next.start.getTime()))) return true
+
+    const date = host.querySelector('.clock-date')
+    const dateKey = localDateKey(now)
+    if (date && date.dataset.date !== dateKey) {
+      date.textContent = formatDate(now)
+      date.dataset.date = dateKey
+      fitContentFont(date)
+      fitClockTime(host)
+    }
+    return false
   }
 
   function fit(host) {
@@ -601,8 +683,6 @@
     const content = host.querySelector('.slide-content')
     let titleLimit
     if (title) {
-      title.style.fontSize = ''
-      let size = parseFloat(getComputedStyle(title).fontSize)
       if (rule) {
         rule.hidden = false
         rule.style.top = ''
@@ -616,9 +696,7 @@
           return bounds.left < canvas.left || bounds.right > canvas.right
             || bounds.top < canvas.top || bounds.bottom > canvas.bottom
         })()
-      while (titleOverflows() && size > 14) {
-        title.style.fontSize = `${--size}px`
-      }
+      fitFontSize(title, 14, titleOverflows)
       if (rule && content) {
         const hasTitle = Boolean(title.textContent.trim())
         const titleBottom = (title.getBoundingClientRect().bottom - host.getBoundingClientRect().top) / scale
@@ -628,18 +706,10 @@
         content.style.top = `${ruleTop + 14}px`
       }
     }
-    const communionBodies = Array.from(host.querySelectorAll('.communion-text, .communion-hymn-lines'))
-    if (communionBodies.length) communionBodies.forEach(fitContentFont)
-    else if (content) fitContentFont(content)
     for (const selector of ['.welcome-message', '.welcome-reminder', '.welcome-next-service', '.device-banner', '.slide-service-label']) {
       const node = host.querySelector(selector)
       if (!node) continue
-      node.style.fontSize = ''
-      let size = parseFloat(getComputedStyle(node).fontSize)
-      const minimum = selector === '.device-banner' ? 14 : 8
-      while ((node.scrollWidth > node.clientWidth + 1 || node.scrollHeight > node.clientHeight + 1) && size > minimum) {
-        node.style.fontSize = `${--size}px`
-      }
+      fitFontSize(node, selector === '.device-banner' ? 14 : 8)
     }
     const reminder = host.querySelector('.slide-reminder')
     if (reminder) {
@@ -649,31 +719,20 @@
       const overflow = reminder.scrollWidth - reminder.clientWidth
       if (overflow > 0) text.style.zoom = (text.offsetWidth - overflow - 1) / text.offsetWidth
     }
+    if (rule && !rule.hidden && host.classList.contains('slide-hymns')) {
+      const footer = host.querySelector('.slide-footer, .slide-service-label') || reminder || host.querySelector('.slide-logo')
+      const inset = content.getBoundingClientRect().top - rule.getBoundingClientRect().bottom
+      const footerHeight = host.getBoundingClientRect().bottom - footer.getBoundingClientRect().top
+      content.style.bottom = `${(footerHeight + inset) / scale}px`
+    }
+    const communionBodies = Array.from(host.querySelectorAll('.communion-text, .communion-hymn-lines'))
+    if (communionBodies.length) communionBodies.forEach(fitContentFont)
+    else if (content) fitContentFont(content)
     for (const node of host.querySelectorAll('.renderer-text-field')) {
       if (node === time || node.classList.contains('slide-service-label')) continue
-      node.style.fontSize = ''
-      let size = parseFloat(getComputedStyle(node).fontSize)
-      while ((node.scrollWidth > node.clientWidth + 1 || node.scrollHeight > node.clientHeight + 1) && size > 12) {
-        node.style.fontSize = `${--size}px`
-      }
+      fitFontSize(node, 12)
     }
-    if (time) {
-      const date = host.querySelector('.clock-date')
-      time.style.fontSize = ''
-      const style = getComputedStyle(time)
-      let size = parseFloat(style.fontSize)
-      const dateWidth = date?.clientWidth
-      if (dateWidth) {
-        time.style.width = 'max-content'
-        const matchedSize = size * dateWidth / time.clientWidth
-        size = style.getPropertyValue('--field-scale').trim() === '1' ? matchedSize * 0.95 : Math.min(size, matchedSize)
-        time.style.fontSize = `${size}px`
-      }
-      while ((overflows(time) || (dateWidth && time.clientWidth > dateWidth + 1)) && size > 24) {
-        time.style.fontSize = `${--size}px`
-      }
-      time.style.width = ''
-    }
+    if (time) fitClockTime(host)
     const titleFits = !title || (rule
       ? title.getBoundingClientRect().bottom <= titleLimit
       : !title.classList.contains('service-title') || (() => {
@@ -686,7 +745,7 @@
       !Array.from(host.querySelectorAll('.slide-content, .bilingual, .bible-numbers, .device-banner, .slide-reminder, .clock-date, .slide-service-label, .clock-time, .welcome-next-service')).some(overflows)
   }
 
-  const api = { slides, optionalSlides, projectorRatios, projectorFrameSize, layouts, isCustomSlide, textStyleFields, styleFieldsFor, defaults, migrateLabelColors, normalize, slideForOutput, hymnNumbers, visibleHymns, communionParts, communionStyles, fontFamilies, websiteSlides, websiteURL, googleSlidesEmbedURL, clock, validServiceSchedule, nextService, render, fit }
+  const api = { slides, optionalSlides, projectorRatios, projectorFrameSize, layouts, isCustomSlide, textStyleFields, styleFieldsFor, defaults, migrateLabelColors, normalize, slideForOutput, hymnNumbers, visibleHymns, communionParts, communionStyles, fontFamilies, websiteSlides, websiteURL, googleSlidesEmbedURL, clock, validServiceSchedule, nextService, render, updateWelcomeClock, fit }
   if (typeof module !== 'undefined' && module.exports) module.exports = api
   else root.Presentation = api
 })(typeof window !== 'undefined' ? window : globalThis)
