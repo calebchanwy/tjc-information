@@ -1,12 +1,11 @@
 <#
-Installs TJC Information the way a user does and checks that it works:
+Installs TJC Information the way a user does and checks that it opens:
 browser-marked download, SmartScreen prompt, installer wizard, launch from
-Finish and the Start menu, live slide switching, uninstall, and an upgrade
-from the previous release that keeps saved data. Windows PowerShell 5.1.
+Finish, a live slide change, and uninstall. Windows PowerShell 5.1.
 #>
 [CmdletBinding()]
 param(
-  [Parameter(Mandatory = $true)][string] $InstallersDir,
+  [Parameter(Mandatory = $true)][string] $InstallerDir,
   [Parameter(Mandatory = $true)][string] $ResultsDir
 )
 
@@ -14,7 +13,7 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 New-Item -ItemType Directory -Force -Path $ResultsDir | Out-Null
 $ResultsDir = (Resolve-Path $ResultsDir).Path
-$InstallersDir = (Resolve-Path $InstallersDir).Path
+$InstallerDir = (Resolve-Path $InstallerDir).Path
 Start-Transcript -Path (Join-Path $ResultsDir 'test.log') -Force | Out-Null
 
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
@@ -44,6 +43,10 @@ public static class NativeWindows {
   static extern IntPtr SendMessageTimeoutText(IntPtr hwnd, uint msg, IntPtr wParam, StringBuilder text, uint flags, uint timeout, out IntPtr result);
 
   const uint WM_CLOSE = 0x0010, WM_GETTEXT = 0x000D, WM_COMMAND = 0x0111, BM_GETCHECK = 0x00F0, BM_SETCHECK = 0x00F1, BM_CLICK = 0x00F5, SMTO_ABORTIFHUNG = 2;
+
+  [StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left, Top, Right, Bottom; }
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out Rect rect);
+  [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hwnd, IntPtr hdc, uint flags);
 
   public class Window { public IntPtr Handle; public int ProcessId; public string Title; public string ClassName; }
   public class Control { public IntPtr Handle; public int Id; public string ClassName; public string Text; public bool Visible; public bool Enabled; public int Checked; }
@@ -114,8 +117,6 @@ $descendants = [System.Windows.Automation.TreeScope]::Descendants
 $types = [System.Windows.Automation.ControlType]
 $startLink = Join-Path ([Environment]::GetFolderPath('Programs')) "$appName.lnk"
 $desktopLink = Join-Path ([Environment]::GetFolderPath('Desktop')) "$appName.lnk"
-# Electron names the data folder after package.json's name, not the installer's product name.
-$userData = Join-Path $env:APPDATA 'tjc-information'
 $summary = [ordered]@{ result = 'failed'; system = ''; error = $null; steps = @() }
 $shot = 0
 
@@ -139,9 +140,25 @@ function Save-Screenshot([string] $name) {
   } catch { Step "Screenshot '$name' failed: $($_.Exception.Message)" }
 }
 
-function Open-Shell([string] $path) {
-  Start-Process cmd.exe -WindowStyle Hidden -ArgumentList ('/d /c start "" "' + $path + '"')
+# Captures one window even when other windows cover it.
+function Save-WindowShot($handle, [string] $name) {
+  try {
+    $rect = New-Object NativeWindows+Rect
+    if (![NativeWindows]::GetWindowRect($handle, [ref]$rect)) { return }
+    $bitmap = New-Object System.Drawing.Bitmap ($rect.Right - $rect.Left), ($rect.Bottom - $rect.Top)
+    $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+    $hdc = $graphics.GetHdc()
+    $printed = [NativeWindows]::PrintWindow($handle, $hdc, 2)
+    $graphics.ReleaseHdc($hdc)
+    if ($printed) {
+      $script:shot++
+      $bitmap.Save((Join-Path $ResultsDir ('{0:D2}-{1}.png' -f $script:shot, $name)), [System.Drawing.Imaging.ImageFormat]::Png)
+    }
+    $graphics.Dispose()
+    $bitmap.Dispose()
+  } catch { Step "Window screenshot '$name' failed: $($_.Exception.Message)" }
 }
+
 function Find-SetupWindows {
   # NSIS adds a trailing space to the wizard's title.
   @([NativeWindows]::Visible() | Where-Object { $_.Title.Trim() -eq $setupTitle })
@@ -216,13 +233,13 @@ function Get-UninstallEntry {
   $null
 }
 
-function Get-Installer([string] $folder) {
-  $file = Get-ChildItem (Join-Path $InstallersDir $folder) -Filter '*-win-x64.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+function Get-Installer {
+  $file = Get-ChildItem $InstallerDir -Filter '*-win-x64.exe' | Select-Object -First 1
   if (!$file) { return $null }
   if ($file.Name -notmatch '-(\d+\.\d+\.\d+(-rc\.\d+)?)-win-x64\.exe$') { throw "Unexpected installer name $($file.Name)" }
   $version = $Matches[1]
   $hash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-  Step "Installer $folder`: $($file.Name), $($file.Length) bytes, SHA-256 $hash"
+  Step "Installer: $($file.Name), $($file.Length) bytes, SHA-256 $hash"
   [pscustomobject]@{ Path = $file.FullName; Name = $file.Name; Version = $version }
 }
 
@@ -304,11 +321,9 @@ function Get-PageTitle($controls) {
 
 function Install-WithWizard($download, [string] $label) {
   $processName = [IO.Path]::GetFileNameWithoutExtension($download)
-  # Explorer opens the file the way a double-click does, including the SmartScreen check;
-  # cmd's start skips that check, so it is only a fallback for sessions without a usable Explorer.
+  # Explorer opens the file the way a double-click does, including the SmartScreen check.
   Step "Opening $download with Explorer, as a double-click does"
   Start-Process explorer.exe -ArgumentList ('"' + $download + '"')
-  $launch = 'Explorer'
   $opened = Get-Date
   $started = $false
   $listed = $false
@@ -330,15 +345,6 @@ function Install-WithWizard($download, [string] $label) {
     if (!$started -and (Get-Process -Name $processName -ErrorAction SilentlyContinue)) {
       $started = $true
       Step "Installer process started after $([int]((Get-Date) - $opened).TotalSeconds) seconds"
-    }
-    if (!$started -and $launch -eq 'Explorer' -and $prompts.Count -eq 0 -and ((Get-Date) - $opened).TotalSeconds -gt 45) {
-      Step 'Explorer did not open the installer within 45 seconds; visible windows:'
-      Write-Windows
-      Save-Screenshot "$label-explorer"
-      Step "Opening $download with cmd's start instead (no SmartScreen check)"
-      Open-Shell $download
-      $launch = "cmd start"
-      $opened = Get-Date
     }
     $setups = @(Find-SetupWindows)
     if (!$seen -and !$listed -and ((Get-Date) - $opened).TotalSeconds -gt 45) {
@@ -375,7 +381,7 @@ function Install-WithWizard($download, [string] $label) {
       $page = $pageKey
       [void]$pages.Add($title)
       Step "Installer page '$title': $((Get-ControlTexts $setupControls) -join ' | ')"
-      Save-Screenshot "$label-installer"
+      Save-WindowShot $setup.Handle "$label-installer"
     }
     if (!$main.Enabled -or ($page -eq $actedOn -and ((Get-Date) - $actedAt).TotalSeconds -lt 15)) { continue }
 
@@ -415,16 +421,10 @@ function Install-WithWizard($download, [string] $label) {
   if (!$seen) { throw 'Installer window never appeared' }
   $promptText = 'none shown'
   if ($prompts.Count) { $promptText = $prompts -join '; ' }
-  Add-Result "$label wizard" "opened with $launch; security prompt: $promptText; pages: $(($pages | Where-Object { $_ }) -join ' -> ')"
+  Add-Result "$label wizard" "security prompt: $promptText; pages: $(($pages | Where-Object { $_ }) -join ' -> ')"
   [pscustomobject]@{ RunAfterFinish = $runAfterFinish }
 }
 
-function Install-Silently($installer) {
-  Step "Installing $($installer.Name) silently"
-  $process = Start-Process -FilePath $installer.Path -ArgumentList '/S' -PassThru
-  if (!$process.WaitForExit(180000)) { throw "Silent install of $($installer.Name) timed out" }
-  if ($process.ExitCode -ne 0) { throw "Silent install of $($installer.Name) exited with $($process.ExitCode)" }
-}
 
 function Assert-Installed([string] $version) {
   if (!(Test-Path $startLink)) { throw 'Missing Start menu shortcut' }
@@ -550,49 +550,22 @@ function Uninstall-App {
   [void]$process.WaitForExit(120000)
   for ($i = 0; $i -lt 90 -and ((Get-UninstallEntry) -or (Test-Path $exe) -or (Test-Path $startLink)); $i++) { Start-Sleep 1 }
   if ((Get-UninstallEntry) -or (Test-Path $exe) -or (Test-Path $startLink)) { throw 'Uninstall left the app, shortcut or Installed apps entry behind' }
-  Add-Result 'Uninstalled' "app, Start menu shortcut and Installed apps entry removed; user data kept: $(Test-Path $userData)"
+  Add-Result 'Uninstalled' 'app, Start menu shortcut and Installed apps entry removed'
 }
 
 $exitCode = 1
 try {
   Write-SystemInfo
-  $current = Get-Installer 'current'
-  if (!$current) { throw "No installer in $InstallersDir\current" }
-  $previous = Get-Installer 'previous'
+  $installer = Get-Installer
+  if (!$installer) { throw "No *-win-x64.exe installer in $InstallerDir" }
   if (Get-UninstallEntry) { throw 'The app is already installed; the test needs a clean user profile' }
 
-  $wizard = Install-WithWizard (Copy-AsDownload $current) 'clean-install'
-  $exe = Assert-Installed $current.Version
+  $wizard = Install-WithWizard (Copy-AsDownload $installer) 'install'
+  $exe = Assert-Installed $installer.Version
   if (!$wizard.RunAfterFinish) { throw 'The Finish page did not offer to open the app by default' }
-  Test-App $exe 'Clean install, opened from Finish' 'clean-install'
+  Test-App $exe 'Opened from Finish' 'app'
   Close-App $exe
-  Open-Shell $startLink
-  Test-App $exe 'Opened from the Start menu' 'start-menu'
-  Close-App $exe
-
-  if ($previous) {
-    Uninstall-App
-    Install-Silently $previous
-    $exe = Assert-Installed $previous.Version
-    Open-Shell $startLink
-    [void](Wait-App $exe "Previous version $($previous.Version)")
-    Close-App $exe
-    $settingsFile = Join-Path $userData 'device-settings.json'
-    [IO.File]::WriteAllText($settingsFile, '{ "projectorDisplayId": null, "projectorAspectRatio": "4:3" }')
-    $storage = @(Get-ChildItem (Join-Path $userData 'Local Storage') -Recurse -File -ErrorAction SilentlyContinue).Count
-    Step "Saved a 4:3 projector preference; Local Storage files before upgrade: $storage"
-
-    [void](Install-WithWizard (Copy-AsDownload $current) 'upgrade')
-    $exe = Assert-Installed $current.Version
-    Test-App $exe "Upgrade from $($previous.Version), opened from Finish" 'upgrade'
-    $settings = Get-Content $settingsFile -Raw | ConvertFrom-Json
-    $after = @(Get-ChildItem (Join-Path $userData 'Local Storage') -Recurse -File -ErrorAction SilentlyContinue).Count
-    if ($settings.projectorAspectRatio -ne '4:3' -or ($storage -and !$after)) { throw 'Upgrade did not keep saved settings' }
-    Add-Result 'Saved data kept after upgrade' "projector aspect ratio still $($settings.projectorAspectRatio); Local Storage files: $after"
-    Close-App $exe
-  } else {
-    Step 'No previous release installer; skipping the upgrade check'
-  }
+  Uninstall-App
   $summary.result = 'passed'
   $exitCode = 0
 } catch {

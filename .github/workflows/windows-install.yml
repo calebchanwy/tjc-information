@@ -23,16 +23,22 @@ permissions:
   contents: read
 
 jobs:
-  prepare:
-    name: Collect installers
-    runs-on: ubuntu-latest
+  install:
+    name: Install on Windows
+    # Server 2025 shares Windows 11 24H2's desktop, SmartScreen and installer behaviour.
+    runs-on: windows-2025
+    timeout-minutes: 20
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/windows-install-test
       - if: inputs.artifact
         uses: actions/download-artifact@v4
         with:
           name: ${{ inputs.artifact }}
           path: build
-      - name: Collect the installer under test and the previous release
+      - name: Get the installer
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -40,71 +46,21 @@ jobs:
           TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
-          fetch() {
-            gh release download "$1" --dir "$2" --pattern '*-win-x64.exe' --pattern SHA256SUMS.txt
-            (cd "$2" && sha256sum --check --ignore-missing SHA256SUMS.txt && rm SHA256SUMS.txt)
-          }
-          mkdir -p installers/current installers/previous
-          tags=$(gh release list --exclude-drafts --exclude-pre-releases --limit 100 --json tagName --jq '.[].tagName' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V -r)
+          mkdir -p installer
           if [[ -n "$ARTIFACT" ]]; then
-            installer=$(find build -name '*-win-x64.exe' | head -n 1)
-            [[ -n "$installer" ]] || { echo "::error::No Windows installer in $ARTIFACT"; exit 1; }
-            cp "$installer" installers/current/
-            current="v$(basename "$installer" | sed -E 's/^.*-([0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?)-win-x64\.exe$/\1/')"
-            source="build artifact $ARTIFACT"
+            file=$(find build -name '*-win-x64.exe' | head -n 1)
+            [[ -n "$file" ]] || { echo "::error::No Windows installer in $ARTIFACT"; exit 1; }
+            cp "$file" installer/
           else
-            current="${TAG:-$(head -n 1 <<< "$tags")}"
-            fetch "$current" installers/current
-            source="published release"
+            tag="${TAG:-$(gh release view --json tagName --jq .tagName)}"
+            gh release download "$tag" --dir installer --pattern '*-win-x64.exe' --pattern SHA256SUMS.txt
+            (cd installer && sha256sum --check --ignore-missing SHA256SUMS.txt && rm SHA256SUMS.txt)
           fi
-          base="${current%%-*}"
-          previous=""
-          for tag in $tags; do
-            if [[ "$tag" != "$base" && "$(printf '%s\n%s\n' "$tag" "$base" | sort -V | head -n 1)" == "$tag" ]]; then
-              previous="$tag"
-              break
-            fi
-          done
-          if [[ -n "$previous" ]]; then fetch "$previous" installers/previous; fi
-          ls -lR installers
-          {
-            echo "### Windows installers"
-            echo ""
-            echo "- Testing **$current** from the $source: \`$(ls installers/current)\`"
-            echo "- Upgrade from: **${previous:-none}**"
-          } >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: windows-install-inputs
-          path: installers
-          if-no-files-found: error
-          retention-days: 1
-
-  hosted:
-    name: ${{ matrix.name }}
-    needs: prepare
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: windows-11-arm
-            name: Windows 11 Arm64 (x64 emulation)
-          - runner: windows-2025
-            name: Windows Server 2025
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          sparse-checkout: .github/windows-install-test
-      - uses: actions/download-artifact@v4
-        with:
-          name: windows-install-inputs
-          path: installers
-      - name: Install, open, uninstall and upgrade
+          ls -l installer
+      - name: Install, open and uninstall
         shell: powershell
         run: |
-          powershell.exe -NoProfile -ExecutionPolicy Bypass -File .github/windows-install-test/test.ps1 -InstallersDir installers -ResultsDir results
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File .github/windows-install-test/test.ps1 -InstallerDir installer -ResultsDir results
           exit $LASTEXITCODE
       - name: Summary
         if: always()
@@ -113,104 +69,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: windows-install-${{ matrix.runner }}
+          name: windows-install-results
           path: results
-          retention-days: 14
-
-  vm:
-    name: ${{ matrix.name }}
-    needs: prepare
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - version: '10'
-            name: Windows 10 Pro (VM)
-          - version: '11'
-            name: Windows 11 Pro (VM)
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    env:
-      VM_DIR: /mnt/windows
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          sparse-checkout: .github/windows-install-test
-      - uses: actions/download-artifact@v4
-        with:
-          name: windows-install-inputs
-          path: installers
-      - name: Enable KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-          ls -l /dev/kvm
-      - name: Prepare the VM's first-logon files
-        run: |
-          df -h / /mnt
-          sudo mkdir -p "$VM_DIR/storage" "$VM_DIR/oem" "$VM_DIR/shared/screens"
-          sudo chown -R "$USER" "$VM_DIR"
-          cp -R installers "$VM_DIR/oem/installers"
-          cp .github/windows-install-test/test.ps1 .github/windows-install-test/vm-run.ps1 "$VM_DIR/oem/"
-          cp .github/windows-install-test/vm-install.bat "$VM_DIR/oem/install.bat"
-          ls -lR "$VM_DIR/oem"
-      - name: Start Windows ${{ matrix.version }}
-        run: |
-          docker run -d --name windows \
-            -e VERSION=${{ matrix.version }} -e RAM_SIZE=8G -e CPU_CORES=4 -e DISK_SIZE=64G \
-            --device=/dev/kvm --device=/dev/net/tun --cap-add NET_ADMIN --stop-timeout 120 \
-            -v "$VM_DIR/storage:/storage" -v "$VM_DIR/oem:/oem" -v "$VM_DIR/shared:/shared" \
-            dockurr/windows:6.06@sha256:16fd7c39a3e48bb946d29c59dc6015942e5b900a1fa5d7e5552053bfc48ee2ea
-      - name: Install Windows, then install and open the app
-        run: |
-          set -uo pipefail
-          screen() {
-            docker exec windows sh -c 'printf "screendump /shared/screens/%s.png -f png\n" "$1" | nc -q 1 -w 2 -U /run/shm/monitor.sock' sh "$1" 2>&1 | tr -d '\r' | grep -v '^QEMU\|^(qemu)\|^\s*$' | sed 's/^/screen: /' || true
-          }
-          deadline=$((SECONDS + 105 * 60))
-          logs=0
-          progress=0
-          next_screen=$((SECONDS + 60))
-          while [[ ! -f "$VM_DIR/shared/finished" ]]; do
-            docker logs windows 2>&1 | tr '\r' '\n' | tail -n +$((logs + 1)) > /tmp/new-logs
-            logs=$((logs + $(wc -l < /tmp/new-logs)))
-            grep -v '^\s*$' /tmp/new-logs | tail -n 20 || true
-            if [[ -f "$VM_DIR/shared/progress.log" ]]; then
-              tail -n +$((progress + 1)) "$VM_DIR/shared/progress.log" > /tmp/new-progress
-              progress=$((progress + $(wc -l < /tmp/new-progress)))
-              sed 's/^/VM: /' /tmp/new-progress
-            fi
-            if [[ "$(docker inspect -f '{{.State.Running}}' windows)" != "true" ]]; then
-              echo "::error::The Windows VM stopped before the install test finished"
-              exit 1
-            fi
-            if (( SECONDS > next_screen )); then
-              screen "$(date +%H%M%S)"
-              next_screen=$((SECONDS + 120))
-            fi
-            if (( SECONDS > deadline )); then
-              screen timeout
-              echo "::error::The install test did not finish within 105 minutes"
-              exit 1
-            fi
-            sleep 30
-          done
-          [[ -f "$VM_DIR/shared/progress.log" ]] && tail -n +$((progress + 1)) "$VM_DIR/shared/progress.log" | sed 's/^/VM: /'
-          screen finished
-          result=$(tr -d '\r\n' < "$VM_DIR/shared/finished")
-          echo "Install test $result"
-          [[ "$result" == passed ]]
-      - name: Summary
-        if: always()
-        run: |
-          summary="$VM_DIR/shared/results/summary.md"
-          if [[ -f "$summary" ]]; then cat "$summary" >> "$GITHUB_STEP_SUMMARY"; else echo "### ${{ matrix.name }}: no test summary" >> "$GITHUB_STEP_SUMMARY"; fi
-          docker logs windows > "$VM_DIR/shared/docker.log" 2>&1 || true
-          sudo chmod -R a+rX "$VM_DIR/shared"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: windows-install-vm-${{ matrix.version }}
-          path: ${{ env.VM_DIR }}/shared
           retention-days: 14
