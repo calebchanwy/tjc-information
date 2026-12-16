@@ -67,6 +67,7 @@ $startLink = Join-Path ([Environment]::GetFolderPath('Programs')) "$appName.lnk"
 $desktopLink = Join-Path ([Environment]::GetFolderPath('Desktop')) "$appName.lnk"
 $userData = Join-Path $env:APPDATA $appName
 $summary = [ordered]@{ result = 'failed'; system = ''; error = $null; steps = @() }
+$uiaError = ''
 $shot = 0
 
 function Step([string] $message) { Write-Host "[$((Get-Date).ToString('HH:mm:ss'))] $message" }
@@ -121,13 +122,21 @@ function Get-Names($element) {
 }
 
 function Find-Named($parent, [string] $pattern, $controlType = $null) {
-  try {
-    foreach ($element in $parent.FindAll($descendants, $all)) {
-      $current = $element.Current
-      if ($current.Name -match $pattern -and ($null -eq $controlType -or $current.ControlType -eq $controlType)) { return $element }
-    }
-  } catch { }
+  $condition = $all
+  if ($controlType) { $condition = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, $controlType) }
+  try { $elements = $parent.FindAll($descendants, $condition) } catch { $script:uiaError = $_.Exception.Message; return $null }
+  foreach ($element in $elements) {
+    try { if ($element.Current.Name -match $pattern) { return $element } } catch { $script:uiaError = $_.Exception.Message }
+  }
   $null
+}
+
+function Get-Tree($element) {
+  try {
+    @($element.FindAll($descendants, $all) | ForEach-Object {
+      try { "$($_.Current.ControlType.ProgrammaticName -replace '^ControlType\.')='$($_.Current.Name)'#$($_.Current.AutomationId)" } catch { '?' }
+    }) -join ' | '
+  } catch { "tree unavailable: $($_.Exception.Message)" }
 }
 
 function Invoke-Element($element) {
@@ -246,6 +255,7 @@ function Install-WithWizard($download, [string] $label) {
   $opened = Get-Date
   $started = $false
   $listed = $false
+  $unknownAt = $null
   $deadline = (Get-Date).AddMinutes(8)
   $seen = $false
   $page = $null
@@ -284,7 +294,16 @@ function Install-WithWizard($download, [string] $label) {
         throw "Installer showed a message: $((Get-Names $candidate) -join ' | ')"
       }
     }
-    if (!$setup) { continue }
+    if (!$setup) {
+      if (!$unknownAt) { $unknownAt = Get-Date }
+      if (((Get-Date) - $unknownAt).TotalSeconds -gt 20) {
+        Step "Installer window has no recognised buttons; last UI Automation error: '$script:uiaError'; elements: $(Get-Tree $setups[0])"
+        Save-Screenshot "$label-installer-unknown"
+        $unknownAt = (Get-Date).AddMinutes(1)
+      }
+      continue
+    }
+    $unknownAt = $null
     $title = Get-PageTitle $setup
     if ($title -ne $page) {
       $page = $title
