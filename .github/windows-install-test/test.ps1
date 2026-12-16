@@ -58,7 +58,6 @@ public static class NativeWindows {
 
 $appName = 'True Jesus Church Information'
 $setupTitle = "$appName Setup"
-$root = [System.Windows.Automation.AutomationElement]::RootElement
 $all = [System.Windows.Automation.Condition]::TrueCondition
 $children = [System.Windows.Automation.TreeScope]::Children
 $descendants = [System.Windows.Automation.TreeScope]::Descendants
@@ -90,17 +89,15 @@ function Save-Screenshot([string] $name) {
   } catch { Step "Screenshot '$name' failed: $($_.Exception.Message)" }
 }
 
-function Get-TopWindows {
-  for ($i = 0; $i -lt 5; $i++) {
-    try { return @($root.FindAll($children, $all)) } catch { Start-Sleep -Milliseconds 500 }
-  }
-  @()
-}
-
 function Open-Shell([string] $path) {
-  # cmd's start uses ShellExecute like a double-click, so Windows still checks downloads with SmartScreen;
-  # cmd waits on any prompt instead of this script.
   Start-Process cmd.exe -WindowStyle Hidden -ArgumentList ('/d /c start "" "' + $path + '"')
+}
+function Find-SetupWindows {
+  foreach ($native in [NativeWindows]::Visible()) {
+    # NSIS adds a trailing space to the wizard's title.
+    if ($native.Title.Trim() -ne $setupTitle) { continue }
+    try { [System.Windows.Automation.AutomationElement]::FromHandle($native.Handle) } catch { $script:uiaError = $_.Exception.Message }
+  }
 }
 
 function Get-Name($element) {
@@ -114,7 +111,11 @@ function Write-Windows {
 }
 
 function Get-AppWindows($ids) {
-  @(Get-TopWindows | Where-Object { try { $ids -contains $_.Current.ProcessId } catch { $false } })
+  # EnumWindows is more reliable than UI Automation's desktop children, which can miss windows.
+  @(foreach ($native in [NativeWindows]::Visible()) {
+    if ($ids -notcontains $native.ProcessId -or !$native.Title) { continue }
+    try { [System.Windows.Automation.AutomationElement]::FromHandle($native.Handle) } catch { $script:uiaError = $_.Exception.Message }
+  })
 }
 
 function Get-Names($element) {
@@ -250,8 +251,11 @@ function Get-PageTitle($setup) {
 
 function Install-WithWizard($download, [string] $label) {
   $processName = [IO.Path]::GetFileNameWithoutExtension($download)
-  Step "Opening $download the way a double-click does"
-  Open-Shell $download
+  # Explorer opens the file the way a double-click does, including the SmartScreen check;
+  # cmd's start skips that check, so it is only a fallback for sessions without a usable Explorer.
+  Step "Opening $download with Explorer, as a double-click does"
+  Start-Process explorer.exe -ArgumentList ('"' + $download + '"')
+  $launch = 'Explorer'
   $opened = Get-Date
   $started = $false
   $listed = $false
@@ -266,15 +270,22 @@ function Install-WithWizard($download, [string] $label) {
   $runAfterFinish = $null
   while ((Get-Date) -lt $deadline) {
     Start-Sleep -Milliseconds 800
-    $windows = Get-TopWindows
     $prompt = Approve-SecurityPrompt
     if ($prompt) { [void]$prompts.Add($prompt); continue }
     if (!$started -and (Get-Process -Name $processName -ErrorAction SilentlyContinue)) {
       $started = $true
       Step "Installer process started after $([int]((Get-Date) - $opened).TotalSeconds) seconds"
     }
-    # NSIS adds a trailing space to the wizard's title.
-    $setups = @($windows | Where-Object { "$(Get-Name $_)".Trim() -eq $setupTitle })
+    if (!$started -and $launch -eq 'Explorer' -and $prompts.Count -eq 0 -and ((Get-Date) - $opened).TotalSeconds -gt 45) {
+      Step 'Explorer did not open the installer within 45 seconds; visible windows:'
+      Write-Windows
+      Save-Screenshot "$label-explorer"
+      Step "Opening $download with cmd's start instead (no SmartScreen check)"
+      Open-Shell $download
+      $launch = "cmd start"
+      $opened = Get-Date
+    }
+    $setups = @(Find-SetupWindows)
     if (!$seen -and !$listed -and ((Get-Date) - $opened).TotalSeconds -gt 45) {
       $listed = $true
       Step 'No installer window after 45 seconds; visible windows:'
@@ -353,7 +364,7 @@ function Install-WithWizard($download, [string] $label) {
   if (!$seen) { throw 'Installer window never appeared' }
   $promptText = 'none shown'
   if ($prompts.Count) { $promptText = $prompts -join '; ' }
-  Add-Result "$label wizard" "security prompt: $promptText; pages: $(($pages | Where-Object { $_ }) -join ' -> ')"
+  Add-Result "$label wizard" "opened with $launch; security prompt: $promptText; pages: $(($pages | Where-Object { $_ }) -join ' -> ')"
   [pscustomobject]@{ RunAfterFinish = $runAfterFinish }
 }
 

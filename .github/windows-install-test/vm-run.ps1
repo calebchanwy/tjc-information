@@ -10,7 +10,11 @@ $progress = Join-Path $share 'progress.log'
 function Note([string] $message) {
   Add-Content -Path $progress -Value "[$((Get-Date).ToString('HH:mm:ss'))] $message"
 }
-Note "VM signed in as $env:USERNAME; starting install test"
+Note "VM signed in as $env:USERNAME"
+# Wait for the first sign-in animation and Explorer so the test starts on a usable desktop.
+for ($i = 0; $i -lt 120 -and ((Get-Process FirstLogonAnim -ErrorAction SilentlyContinue) -or !(Get-Process explorer -ErrorAction SilentlyContinue)); $i++) { Start-Sleep 5 }
+Start-Sleep 20
+Note 'Desktop ready; starting install test'
 
 $test = Start-Process powershell.exe -PassThru -ArgumentList @(
   '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'C:\OEM\test.ps1',
