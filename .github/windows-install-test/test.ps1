@@ -263,7 +263,8 @@ function Install-WithWizard($download, [string] $label) {
       $started = $true
       Step "Installer process started after $([int]((Get-Date) - $opened).TotalSeconds) seconds"
     }
-    $setups = @($windows | Where-Object { (Get-Name $_) -eq $setupTitle })
+    # NSIS adds a trailing space to the wizard's title.
+    $setups = @($windows | Where-Object { "$(Get-Name $_)".Trim() -eq $setupTitle })
     if (!$seen -and !$listed -and ((Get-Date) - $opened).TotalSeconds -gt 45) {
       $listed = $true
       Step 'No installer window after 45 seconds; visible windows:'
