@@ -18,8 +18,43 @@ $InstallersDir = (Resolve-Path $InstallersDir).Path
 Start-Transcript -Path (Join-Path $ResultsDir 'test.log') -Force | Out-Null
 
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
-Add-Type -Namespace Native -Name Dpi -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetProcessDPIAware();'
-[void][Native.Dpi]::SetProcessDPIAware()
+Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+
+public static class NativeWindows {
+  delegate bool EnumProc(IntPtr hwnd, IntPtr data);
+  [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc callback, IntPtr data);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int count);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr hwnd, StringBuilder text, int count);
+  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+
+  public class Window { public IntPtr Handle; public int ProcessId; public string Title; public string ClassName; }
+
+  // Unlike UI Automation's desktop children, EnumWindows also returns immersive
+  // windows such as the SmartScreen prompt.
+  public static List<Window> Visible() {
+    var windows = new List<Window>();
+    EnumWindows((hwnd, data) => {
+      if (!IsWindowVisible(hwnd)) return true;
+      uint pid;
+      GetWindowThreadProcessId(hwnd, out pid);
+      var title = new StringBuilder(512);
+      var className = new StringBuilder(256);
+      GetWindowText(hwnd, title, title.Capacity);
+      GetClassName(hwnd, className, className.Capacity);
+      windows.Add(new Window { Handle = hwnd, ProcessId = (int)pid, Title = title.ToString(), ClassName = className.ToString() });
+      return true;
+    }, IntPtr.Zero);
+    return windows;
+  }
+}
+'@
+[void][NativeWindows]::SetProcessDPIAware()
 
 $appName = 'True Jesus Church Information'
 $setupTitle = "$appName Setup"
@@ -72,8 +107,8 @@ function Get-Name($element) {
 }
 
 function Write-Windows {
-  foreach ($window in (Get-TopWindows)) {
-    try { Step "  window '$($window.Current.Name)' class '$($window.Current.ClassName)' process '$(Get-ProcessName $window.Current.ProcessId)'" } catch { }
+  foreach ($window in [NativeWindows]::Visible()) {
+    if ($window.Title -or $window.ClassName -ne 'IME') { Step "  window '$($window.Title)' class '$($window.ClassName)' process '$(Get-ProcessName $window.ProcessId)'" }
   }
 }
 
@@ -162,14 +197,15 @@ function Copy-AsDownload($installer) {
   $target
 }
 
-function Approve-SecurityPrompt($windows) {
-  foreach ($window in $windows) {
-    try {
-      $name = $window.Current.Name
-      $process = Get-ProcessName $window.Current.ProcessId
-    } catch { continue }
-    $named = $name -match 'Windows protected your PC|SmartScreen|Security Warning'
+function Approve-SecurityPrompt {
+  foreach ($native in [NativeWindows]::Visible()) {
+    $process = Get-ProcessName $native.ProcessId
+    $named = $native.Title -match 'Windows protected your PC|SmartScreen|Security Warning'
     if (!$named -and $process -ne 'smartscreen') { continue }
+    try {
+      $window = [System.Windows.Automation.AutomationElement]::FromHandle($native.Handle)
+      $name = $window.Current.Name
+    } catch { continue }
     $more = Find-Named $window '^More info$'
     $run = Find-Named $window '^Run anyway$' $types::Button
     if (!$run) { $run = Find-Named $window '^Run$' $types::Button }
@@ -209,6 +245,7 @@ function Install-WithWizard($download, [string] $label) {
   Open-Shell $download
   $opened = Get-Date
   $started = $false
+  $listed = $false
   $deadline = (Get-Date).AddMinutes(8)
   $seen = $false
   $page = $null
@@ -220,13 +257,19 @@ function Install-WithWizard($download, [string] $label) {
   while ((Get-Date) -lt $deadline) {
     Start-Sleep -Milliseconds 800
     $windows = Get-TopWindows
-    $prompt = Approve-SecurityPrompt $windows
+    $prompt = Approve-SecurityPrompt
     if ($prompt) { [void]$prompts.Add($prompt); continue }
     if (!$started -and (Get-Process -Name $processName -ErrorAction SilentlyContinue)) {
       $started = $true
       Step "Installer process started after $([int]((Get-Date) - $opened).TotalSeconds) seconds"
     }
     $setups = @($windows | Where-Object { (Get-Name $_) -eq $setupTitle })
+    if (!$seen -and !$listed -and ((Get-Date) - $opened).TotalSeconds -gt 45) {
+      $listed = $true
+      Step 'No installer window after 45 seconds; visible windows:'
+      Write-Windows
+      Save-Screenshot "$label-waiting"
+    }
     if ($setups.Count -eq 0) {
       if ($seen -and !(Get-Process -Name $processName -ErrorAction SilentlyContinue)) { break }
       continue

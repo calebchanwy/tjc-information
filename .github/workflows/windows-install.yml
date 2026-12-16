@@ -166,7 +166,7 @@ jobs:
         run: |
           set -uo pipefail
           screen() {
-            docker exec windows sh -c 'sock=$(find /run /dev/shm /tmp -name monitor.sock 2>/dev/null | head -n 1); [ -n "$sock" ] && printf "screendump -f png /shared/screens/%s.png\n" "$1" | nc -q 1 -w 2 -U "$sock" >/dev/null' sh "$1" || true
+            docker exec windows sh -c 'printf "screendump -f png /shared/screens/%s.png\n" "$1" | nc -q 1 -w 2 -U /run/shm/monitor.sock' sh "$1" 2>&1 | tr -d '\r' | grep -v '^QEMU\|^(qemu)\|^\s*$' | sed 's/^/screen: /' || true
           }
           deadline=$((SECONDS + 105 * 60))
           logs=0
