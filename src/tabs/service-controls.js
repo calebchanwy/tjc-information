@@ -68,6 +68,7 @@ window.initServiceControls = function () {
   const savesAutomatically = type => liveUpdatingSlides.includes(type)
   let draftSaveFailed = false
   let pendingType = null
+  let queuedOutput = null
   let queuedLiveUpdate = null
   let steppingGoogleSlides = false
   let readingGoogleSlidesPreview = false
@@ -77,6 +78,7 @@ window.initServiceControls = function () {
   let previewBurstUntil = 0
   let revision = 0
   let projectorShape = '16/9'
+  const validatedSlides = new Map()
   let liveSlide = null
   let liveType = null
 
@@ -236,7 +238,7 @@ window.initServiceControls = function () {
       for (const slide of slides) {
         if (saved.drafts[slide.id]) {
           const draft = { ...saved.drafts[slide.id], type: slide.id }
-          drafts[slide.id] = presentation.normalize(presentation.migrateLabelColors(draft, saved.labelColorVersion === 1))
+          drafts[slide.id] = presentation.normalize(presentation.migrateLabelColors(draft, saved.labelColorVersion))
         }
       }
       if (Array.isArray(saved.hiddenSlides)) {
@@ -345,7 +347,6 @@ window.initServiceControls = function () {
     if (!['service', 'blank'].includes(slide.id)) get('slide-type-first').appendChild(card)
     const show = document.createElement('button')
     show.type = 'button'
-    show.disabled = Boolean(pendingType)
     show.className = 'slide-picker-card output-slide-card'
     if (blank) show.classList.add('output-slide-blank')
     show.dataset.slide = slide.id
@@ -355,6 +356,14 @@ window.initServiceControls = function () {
     state.className = 'output-slide-state'
     state.textContent = 'Show slide'
     show.append(icon.cloneNode(true), caption.cloneNode(true), state)
+    if (!blank && slide.id !== 'welcome') {
+      const prepare = () => requestIdleCallback(() => {
+        if (!show.isConnected || !show.matches(':hover, :focus-visible')) return
+        fitsProjector(presentation.slideForOutput(slideDraft(slide.id), drafts.service))
+      })
+      show.addEventListener('pointerenter', prepare)
+      show.addEventListener('focus', prepare)
+    }
     show.addEventListener('click', () => {
       if (blank) return broadcast({ type: 'blank' })
       broadcast(slideDraft(slide.id))
@@ -467,9 +476,14 @@ window.initServiceControls = function () {
         radio.setAttribute('aria-label', layout.label)
         choice.title = layout.label
         radio.addEventListener('change', () => {
+          const draft = drafts[currentType]
+          if (draft.styleBodyZhColor === presentation.defaultBodyZhColor(currentType, input.value)) {
+            draft.styleBodyZhColor = presentation.defaultBodyZhColor(currentType, radio.value)
+          }
           input.value = radio.value
           syncContentFields()
           update()
+          if (get('style-slide').value === currentType && get('style-element').value === 'styleBodyZh') showTextFormatting()
         })
         const name = document.createElement('span')
         name.textContent = layoutCaptions[layout.id]
@@ -636,7 +650,7 @@ window.initServiceControls = function () {
   function save(nextDrafts = savedDrafts, nextShared = savedShared) {
     try {
       localStorage.setItem(storageKey, JSON.stringify({
-        drafts: nextDrafts, shared: nextShared, currentType, settings, hiddenSlides: [...hiddenSlides], labelColorVersion: 1
+        drafts: nextDrafts, shared: nextShared, currentType, settings, hiddenSlides: [...hiddenSlides], labelColorVersion: 2
       }))
       savedDrafts = nextDrafts
       savedShared = nextShared
@@ -898,6 +912,11 @@ window.initServiceControls = function () {
     preview()
   }
   function fitsProjector(data) {
+    if (data.type === 'blank' || data.embedWebsite) return true
+    // Welcome content changes with the clock and schedule, even for an unchanged draft.
+    const signature = data.type === 'welcome' ? null : JSON.stringify([projectorShape, window.devicePixelRatio, data])
+    if (signature && document.fonts.status === 'loaded' && validatedSlides.get(data.type) === signature) return true
+
     const frame = document.createElement('div')
     frame.className = 'slide-frame'
     frame.style.cssText = `position:fixed;left:-10000px;top:0;width:720px;aspect-ratio:${projectorShape};visibility:hidden`
@@ -907,13 +926,18 @@ window.initServiceControls = function () {
     document.body.appendChild(frame)
     try {
       presentation.render(canvas, data)
-      return presentation.fit(canvas)
+      const fits = presentation.fit(canvas)
+      if (fits && signature && document.fonts.status === 'loaded') validatedSlides.set(data.type, signature)
+      return fits
     } finally {
       frame.remove()
     }
   }
   async function broadcast(payload, fromEditor = false) {
-    if (pendingType) return
+    if (pendingType) {
+      queuedOutput = payload.type === pendingType ? null : payload
+      return
+    }
     const data = presentation.slideForOutput(payload, drafts.service)
     const action = fromEditor ? 'updated' : 'shown'
     const selectedType = payload.type
@@ -930,7 +954,7 @@ window.initServiceControls = function () {
         return
       }
     }
-    if (!isGoogleSlides && !fitsProjector(data)) {
+    if (!fitsProjector(data)) {
       reportError(`Slide not ${action}: text exceeds the projector safe area. Shorten the draft first.`)
       return
     }
@@ -943,13 +967,13 @@ window.initServiceControls = function () {
     updateGoogleSlidesButtons()
     const sentRevision = revision
     get('update-slide').disabled = true
-    get('output-slides').querySelectorAll('button').forEach(button => { button.disabled = true })
+    get('output-slides').setAttribute('aria-busy', 'true')
     try {
       const result = await window.electronAPI.sendVerse(data, { selectedType, onlyIfLive: fromEditor })
       if (!result?.ok) throw new Error(result?.error || 'Projector did not accept the slide.')
       markLive(data, selectedType)
       const draftChanged = revision !== sentRevision
-      if (!fromEditor && isGoogleSlides && !draftChanged && !hiddenSlides.has(data.type)) {
+      if (!fromEditor && !queuedOutput && isGoogleSlides && !draftChanged && !hiddenSlides.has(data.type)) {
         if (currentType !== data.type) {
           currentType = data.type
           selectSlide()
@@ -963,10 +987,13 @@ window.initServiceControls = function () {
       pendingType = null
       updateGoogleSlidesButtons()
       get('update-slide').disabled = false
-      get('output-slides').querySelectorAll('button').forEach(button => { button.disabled = false })
+      get('output-slides').removeAttribute('aria-busy')
+      const nextOutput = queuedOutput
+      queuedOutput = null
       const latestUpdate = queuedLiveUpdate
       queuedLiveUpdate = null
-      if (latestUpdate && latestUpdate.type === liveType) broadcast(latestUpdate, true)
+      if (nextOutput) broadcast(nextOutput)
+      else if (latestUpdate && latestUpdate.type === liveType) broadcast(latestUpdate, true)
     }
   }
   function updateCurrentSlide(applyBibleInputs = true) {
@@ -1025,7 +1052,10 @@ window.initServiceControls = function () {
     get('slide-visibility').appendChild(label)
     input.addEventListener('change', () => {
       if (input.checked) hiddenSlides.delete(id)
-      else hiddenSlides.add(id)
+      else {
+        hiddenSlides.add(id)
+        if (queuedOutput?.type === id) queuedOutput = null
+      }
       const changedSelection = hiddenSlides.has(currentType)
       if (changedSelection) currentType = 'bible'
       renderSlidePickers()
@@ -1072,6 +1102,8 @@ window.initServiceControls = function () {
   function deleteCustomSlide(id) {
     if (!window.confirm(`Delete “${labelFor(id)}”? Its draft will be removed; the projector is not changed.`)) return
     slides.splice(slides.findIndex(slide => slide.id === id), 1)
+    validatedSlides.delete(id)
+    if (queuedOutput?.type === id) queuedOutput = null
     delete drafts[id]
     const remaining = { ...savedDrafts }
     delete remaining[id]
@@ -1289,6 +1321,8 @@ window.initServiceControls = function () {
   document.addEventListener('visibilitychange', scheduleGoogleSlidesPreview)
   document.addEventListener('admin-tab-change', scheduleGoogleSlidesPreview)
   document.fonts.ready.then(preview)
+  document.fonts.addEventListener('loadingdone', () => validatedSlides.clear())
+  document.fonts.addEventListener('loadingerror', () => validatedSlides.clear())
   document.fonts.addEventListener('loadingdone', preview)
   document.fonts.addEventListener('loadingdone', previewAppearance)
 }

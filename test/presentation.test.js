@@ -115,15 +115,27 @@ test('legacy hymn and Bible label defaults migrate once without changing other c
     ['hymns', 'styleHymnsLabelEnColor', 'styleHymnsLabelZhColor']
   ]) {
     const draft = { type, [english]: '#23356F', [chinese]: '#123456', styleTitleZhColor: '#23356f' }
-    const migrated = presentation.migrateLabelColors(draft, false)
+    const migrated = presentation.migrateLabelColors(draft)
     assert.equal(migrated[english], '#000000')
     assert.equal(migrated[chinese], '#123456')
     assert.equal(migrated.styleTitleZhColor, '#23356f')
     assert.equal(draft[english], '#23356F')
-    assert.equal(presentation.migrateLabelColors(draft, true)[english], '#23356F')
+    assert.equal(presentation.migrateLabelColors(draft, 1)[english], '#23356F')
   }
   const communion = { type: 'communion', styleCommunionHymnsLabelEnColor: '#23356f' }
-  assert.deepEqual(presentation.migrateLabelColors(communion, false), communion)
+  assert.deepEqual(presentation.migrateLabelColors(communion), communion)
+})
+
+test('legacy two-column drafts adopt black once without resetting personalised colours', () => {
+  for (const type of ['announcements', 'requests', 'times', 'custom-1']) {
+    const draft = { type, layout: 'wide-right', styleBodyZhColor: '#23356f', styleBodyEnColor: '#123456' }
+    assert.deepEqual(presentation.migrateLabelColors(draft, 1), { ...draft, styleBodyZhColor: '#000000' })
+    assert.deepEqual(presentation.migrateLabelColors(draft, 2), draft)
+    const custom = { ...draft, styleBodyZhColor: '#456789' }
+    assert.deepEqual(presentation.migrateLabelColors(custom, 1), custom)
+  }
+  const stacked = { type: 'times', layout: 'one', styleBodyZhColor: '#23356f' }
+  assert.deepEqual(presentation.migrateLabelColors(stacked, 1), stacked)
 })
 
 test('text appearance controls normalize safely and render per field', () => {
@@ -449,6 +461,19 @@ test('custom slides keep independent titles and both content blocks through norm
     assert.deepEqual(content.className.split(' ').filter(name => name.startsWith('text-columns-')), expected)
     assert.deepEqual(content.children.map(column => column.children[0].textContent),
       expected.includes('text-columns-stacked') ? ['Bring lunch'] : ['Bring lunch', '12:30 PM'])
+  }
+})
+
+test('two-column content renders in black by default while stacked translations retain navy', () => {
+  for (const type of ['announcements', 'requests', 'times', 'custom-1']) {
+    for (const { id: layout, columns } of presentation.layouts) {
+      const { host, nodes } = makeHost()
+      presentation.render(host, { type, layout, bodyEn: 'Notice', bodyZh: '通知' })
+      const colors = nodes.filter(node => node.className.split(' ').includes('text-column')).map(node => node.style.color)
+      if (columns === 2) assert.deepEqual(colors, ['#000000', '#000000'])
+      else if (type === 'custom-1') assert.deepEqual(colors, ['#000000'])
+      else assert.deepEqual(colors, ['#000000', '#23356f'])
+    }
   }
 })
 

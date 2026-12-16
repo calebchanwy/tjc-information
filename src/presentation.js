@@ -108,7 +108,7 @@
       { key: 'HeadingEn', label: 'Heading (English)', color: '#000000' },
       { key: 'HeadingZh', label: 'Heading (Chinese)', color: '#000000' },
       { key: 'BodyEn', label: 'Text (English)', color: '#000000' },
-      { key: 'BodyZh', label: 'Text (Chinese)', color: '#23356f' },
+      { key: 'BodyZh', label: 'Text (Chinese)', color: '#000000' },
       { key: 'ReminderEn', label: 'Device reminder (English)', color: '#ffffff' },
       { key: 'ReminderZh', label: 'Device reminder (Chinese)', color: '#ffffff' }
     ],
@@ -116,7 +116,7 @@
       { key: 'HeadingEn', label: 'Heading (English)', color: '#000000' },
       { key: 'HeadingZh', label: 'Heading (Chinese)', color: '#000000' },
       { key: 'BodyEn', label: 'Text (English)', color: '#000000' },
-      { key: 'BodyZh', label: 'Text (Chinese)', color: '#23356f' },
+      { key: 'BodyZh', label: 'Text (Chinese)', color: '#000000' },
       { key: 'ReminderEn', label: 'Device reminder (English)', color: '#ffffff' },
       { key: 'ReminderZh', label: 'Device reminder (Chinese)', color: '#ffffff' }
     ],
@@ -148,7 +148,7 @@
       { key: 'HeadingEn', label: 'Heading (English)', color: '#000000' },
       { key: 'HeadingZh', label: 'Heading (Chinese)', color: '#000000' },
       { key: 'BodyEn', label: 'Text (English)', color: '#000000' },
-      { key: 'BodyZh', label: 'Text (Chinese)', color: '#23356f' },
+      { key: 'BodyZh', label: 'Text (Chinese)', color: '#000000' },
       { key: 'ReminderEn', label: 'Device reminder (English)', color: '#ffffff' },
       { key: 'ReminderZh', label: 'Device reminder (Chinese)', color: '#ffffff' }
     ]
@@ -192,11 +192,18 @@
     }
   }
 
-  function migrateLabelColors(data, migrated) {
+  function defaultBodyZhColor(type, layout) {
+    const stacked = optionalSlides.includes(type) && layouts.find(item => item.id === layout)?.columns === 1
+    return stacked ? '#23356f' : '#000000'
+  }
+
+  function migrateLabelColors(data, version = 0) {
     const result = { ...data }
-    if (migrated) return result
-    const fields = data.type === 'bible' ? ['BibleLabelEn', 'BibleLabelZh']
-      : data.type === 'hymns' ? ['HymnsLabelEn', 'HymnsLabelZh'] : []
+    const fields = []
+    if (version < 1 && data.type === 'bible') fields.push('BibleLabelEn', 'BibleLabelZh')
+    if (version < 1 && data.type === 'hymns') fields.push('HymnsLabelEn', 'HymnsLabelZh')
+    if (version < 2 && (optionalSlides.includes(data.type) || isCustomSlide(data.type)) &&
+        defaultBodyZhColor(data.type, data.layout) === '#000000') fields.push('BodyZh')
     for (const field of fields) {
       const key = `style${field}Color`
       if (typeof result[key] === 'string' && result[key].toLowerCase() === '#23356f') result[key] = '#000000'
@@ -226,7 +233,9 @@
       if (!fontFamilies.includes(result[fontKey])) result[fontKey] = ''
       result[sizeKey] = Number.isFinite(result[sizeKey])
         ? Math.min(200, Math.max(50, result[sizeKey])) : 100
-      if (!/^#[0-9a-f]{6}$/i.test(result[colorKey])) result[colorKey] = field.color
+      if (typeof data[colorKey] !== 'string' || !/^#[0-9a-f]{6}$/i.test(data[colorKey])) {
+        result[colorKey] = field.key === 'BodyZh' ? defaultBodyZhColor(type, result.layout) : field.color
+      }
       if (!alignments.includes(result[`style${field.key}Align`])) result[`style${field.key}Align`] = ''
       if (!lineSpacings.includes(result[`style${field.key}LineSpacing`])) result[`style${field.key}LineSpacing`] = ''
       for (const suffix of ['Bold', 'Italic', 'Underline']) {
@@ -745,7 +754,7 @@
       !Array.from(host.querySelectorAll('.slide-content, .bilingual, .bible-numbers, .device-banner, .slide-reminder, .clock-date, .slide-service-label, .clock-time, .welcome-next-service')).some(overflows)
   }
 
-  const api = { slides, optionalSlides, projectorRatios, projectorFrameSize, layouts, isCustomSlide, textStyleFields, styleFieldsFor, defaults, migrateLabelColors, normalize, slideForOutput, hymnNumbers, visibleHymns, communionParts, communionStyles, fontFamilies, websiteSlides, websiteURL, googleSlidesEmbedURL, clock, validServiceSchedule, nextService, render, updateWelcomeClock, fit }
+  const api = { slides, optionalSlides, projectorRatios, projectorFrameSize, layouts, isCustomSlide, textStyleFields, styleFieldsFor, defaults, defaultBodyZhColor, migrateLabelColors, normalize, slideForOutput, hymnNumbers, visibleHymns, communionParts, communionStyles, fontFamilies, websiteSlides, websiteURL, googleSlidesEmbedURL, clock, validServiceSchedule, nextService, render, updateWelcomeClock, fit }
   if (typeof module !== 'undefined' && module.exports) module.exports = api
   else root.Presentation = api
 })(typeof window !== 'undefined' ? window : globalThis)
