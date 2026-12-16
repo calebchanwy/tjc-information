@@ -114,7 +114,8 @@ $descendants = [System.Windows.Automation.TreeScope]::Descendants
 $types = [System.Windows.Automation.ControlType]
 $startLink = Join-Path ([Environment]::GetFolderPath('Programs')) "$appName.lnk"
 $desktopLink = Join-Path ([Environment]::GetFolderPath('Desktop')) "$appName.lnk"
-$userData = Join-Path $env:APPDATA $appName
+# Electron names the data folder after package.json's name, not the installer's product name.
+$userData = Join-Path $env:APPDATA 'tjc-information'
 $summary = [ordered]@{ result = 'failed'; system = ''; error = $null; steps = @() }
 $shot = 0
 
