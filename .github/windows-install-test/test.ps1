@@ -54,7 +54,18 @@ function Save-Screenshot([string] $name) {
   } catch { Step "Screenshot '$name' failed: $($_.Exception.Message)" }
 }
 
-function Get-TopWindows { @($root.FindAll($children, $all)) }
+function Get-TopWindows {
+  for ($i = 0; $i -lt 5; $i++) {
+    try { return @($root.FindAll($children, $all)) } catch { Start-Sleep -Milliseconds 500 }
+  }
+  @()
+}
+
+function Open-Shell([string] $path) {
+  # cmd's start uses ShellExecute like a double-click, so Windows still checks downloads with SmartScreen;
+  # cmd waits on any prompt instead of this script.
+  Start-Process cmd.exe -WindowStyle Hidden -ArgumentList ('/d /c start "" "' + $path + '"')
+}
 
 function Get-Name($element) {
   try { $element.Current.Name } catch { '' }
@@ -194,8 +205,10 @@ function Get-PageTitle($setup) {
 
 function Install-WithWizard($download, [string] $label) {
   $processName = [IO.Path]::GetFileNameWithoutExtension($download)
-  Step "Opening $download through Explorer, as when double-clicking the download"
-  Start-Process explorer.exe -ArgumentList "`"$download`""
+  Step "Opening $download the way a double-click does"
+  Open-Shell $download
+  $opened = Get-Date
+  $started = $false
   $deadline = (Get-Date).AddMinutes(8)
   $seen = $false
   $page = $null
@@ -209,6 +222,10 @@ function Install-WithWizard($download, [string] $label) {
     $windows = Get-TopWindows
     $prompt = Approve-SecurityPrompt $windows
     if ($prompt) { [void]$prompts.Add($prompt); continue }
+    if (!$started -and (Get-Process -Name $processName -ErrorAction SilentlyContinue)) {
+      $started = $true
+      Step "Installer process started after $([int]((Get-Date) - $opened).TotalSeconds) seconds"
+    }
     $setups = @($windows | Where-Object { (Get-Name $_) -eq $setupTitle })
     if ($setups.Count -eq 0) {
       if ($seen -and !(Get-Process -Name $processName -ErrorAction SilentlyContinue)) { break }
@@ -420,7 +437,7 @@ try {
   if (!$wizard.RunAfterFinish) { throw 'The Finish page did not offer to open the app by default' }
   Test-App $exe 'Clean install, opened from Finish' 'clean-install'
   Close-App $exe
-  Start-Process explorer.exe -ArgumentList "`"$startLink`""
+  Open-Shell $startLink
   Test-App $exe 'Opened from the Start menu' 'start-menu'
   Close-App $exe
 
@@ -428,7 +445,7 @@ try {
     Uninstall-App
     Install-Silently $previous
     $exe = Assert-Installed $previous.Version
-    Start-Process explorer.exe -ArgumentList "`"$startLink`""
+    Open-Shell $startLink
     [void](Wait-App $exe "Previous version $($previous.Version)")
     Close-App $exe
     $settingsFile = Join-Path $userData 'device-settings.json'
