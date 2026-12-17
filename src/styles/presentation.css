@@ -110,7 +110,7 @@
 .slide-communion .slide-content { display: grid; grid-template: minmax(0, 1fr) / repeat(2, minmax(0, 1fr)); bottom: 20px; font-size: calc(23px * var(--text-scale)); }
 .communion-hymns, .communion-part { display: grid; grid-template-rows: auto minmax(0, 1fr); }
 .communion-hymns { border-right: 1px solid var(--accent); padding-right: 12px; }
-.communion-hymns .hymn-number { display: grid; grid-template-rows: minmax(0, 1fr); font-size: 1.45em; margin-top: 20px; }
+.communion-hymns .hymn-number { display: grid; grid-template-rows: minmax(0, 1fr); font-size: 1.55em; margin-top: 20px; }
 .communion-elements { display: grid; grid-template-rows: repeat(2, minmax(0, 1fr)); padding-left: 14px; }
 .communion-hymn-lines, .communion-text { font-size: var(--communion-part-size, 1em); overflow: hidden; }
 .communion-text { text-align: center; white-space: pre-wrap; margin-top: 14px; }
