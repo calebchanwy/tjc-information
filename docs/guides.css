@@ -74,7 +74,8 @@ video { display: block; width: 100%; height: auto; background: #1c2a42; }
 figure { margin: 1.15rem auto; break-inside: avoid; }
 figure a { display: block; width: fit-content; max-width: 100%; margin: auto; padding: 0.25rem; border: 1px solid #d5e0e8; }
 figure a:hover { border-color: #777; }
-img { display: block; max-width: 100%; height: auto; margin: auto; cursor: zoom-in; }
+img { display: block; max-width: 100%; height: auto; margin: auto; }
+figure a img { cursor: zoom-in; }
 figcaption { margin-top: 0.4rem; font-size: 0.9rem; color: #444; }
 dialog { border: 1px solid #888; padding: 0.5rem; max-width: 96vw; max-height: 96dvh; }
 dialog::backdrop { background: #0009; }
