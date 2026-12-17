@@ -23,6 +23,8 @@ ol, ul { padding-left: 1.5rem; }
 li + li { margin-top: 0.65rem; }
 li::marker { color: #006886; font-weight: bold; }
 aside { padding: 1rem; border-left: 0.25rem solid #007da4; background: #f3f6f8; }
+summary { cursor: pointer; padding: 0.75rem 1rem; background: #f3f6f8; color: #006886; font-weight: 600; }
+video { display: block; width: 100%; height: auto; background: #1c2a42; }
 figure { margin: 1.5rem 0; break-inside: avoid; }
 figure a { display: block; padding: 0.5rem; border: 1px solid #d5e0e8; border-radius: 0.5rem; }
 img { display: block; max-width: 100%; height: auto; margin: auto; cursor: zoom-in; }
@@ -31,7 +33,7 @@ code, kbd { background: #f3f6f8; padding: 0.1em 0.3em; overflow-wrap: anywhere; 
 footer { margin-top: 2rem; padding-top: 1rem; border-top: 1px solid #d5e0e8; }
 
 @media print {
-  header, nav, footer { display: none; }
+  header, nav, footer, details { display: none; }
   main { margin: 0; max-width: none; }
   h1, h2 { break-after: avoid; }
   li, aside { break-inside: avoid; }
