@@ -13,7 +13,7 @@ function isNewer(stable, installed) {
 
 function installerSuffix({ platform, arch, appImage }) {
   if (platform === 'darwin' && (arch === 'arm64' || arch === 'x64')) return `mac-${arch}.dmg`
-  if (platform === 'win32' && arch === 'x64') return 'win-x64.exe'
+  if (platform === 'win32' && (arch === 'x64' || arch === 'arm64')) return `win-${arch}.exe`
   if (platform === 'linux' && arch === 'x64') return appImage ? 'linux-x86_64.AppImage' : 'linux-amd64.deb'
   throw new Error('No update installer is available for this platform and processor.')
 }

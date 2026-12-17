@@ -8,7 +8,8 @@ const endMarker = '<!-- install-instructions:end -->'
 const legacyNote = /^macOS builds are ad-hoc signed but not notarized, so Gatekeeper may block them\. See the \[installation instructions\]\([^)\n]*\)\.[ \t]*(?:\r?\n)*/m
 
 const downloads = [
-  { key: 'windows', label: 'Windows 10 or 11 (64-bit)', suffix: '-win-x64.exe' },
+  { key: 'windows', label: 'Windows 10 or 11 (Intel or AMD, x64)', suffix: '-win-x64.exe' },
+  { key: 'windowsArm', label: 'Windows on Arm (ARM64)', suffix: '-win-arm64.exe' },
   { key: 'macArm', label: 'Mac with Apple silicon (M1 or later)', suffix: '-mac-arm64.dmg' },
   { key: 'macIntel', label: 'Mac with an Intel processor', suffix: '-mac-x64.dmg' },
   { key: 'deb', label: 'Debian or Ubuntu Linux', suffix: '-linux-amd64.deb' },
@@ -41,14 +42,17 @@ function renderInstallInstructions(tag, assetNames, repository = defaultReposito
     `These builds aren't signed by a verified publisher, so your browser, Windows or macOS may warn you before opening them. Only continue if you downloaded the file from this release page on \`github.com/${repository}\`.`
   ]
   if (knownIssues[tag]) lines.push('', `> [!WARNING]\n> ${knownIssues[tag]}`)
-  if (assets.windows) {
-    const file = assets.windows
+  if (assets.windows || assets.windowsArm) {
+    const files = [assets.windows, assets.windowsArm].filter(Boolean)
+    const choose = files.length === 2
+      ? `Check **Settings → System → About → System type**. For an ARM-based processor, download **${assets.windowsArm}**. For an x64-based processor, download **${assets.windows}**.`
+      : `Download **${files[0]}**.`
     lines.push(
       '',
       '### Windows 10 or 11',
       '',
-      `1. Download **${file}**. If your browser says the file isn't commonly downloaded, choose to keep it. In Microsoft Edge, select **…** (More actions) → **Keep** → **Show more** → **Keep anyway**.`,
-      `2. Open the downloaded file. When **Windows protected your PC** appears, select **More info**. Check that the app is \`${file}\` and the publisher is **Unknown publisher**, then select **Run anyway**. If **Open File - Security Warning** appears instead, select **Run**.`,
+      `1. ${choose} If your browser says the file isn't commonly downloaded, choose to keep it. In Microsoft Edge, select **…** (More actions) → **Keep** → **Show more** → **Keep anyway**.`,
+      `2. Open the downloaded file. When **Windows protected your PC** appears, select **More info**. Check that the app is ${files.map(file => `\`${file}\``).join(' or ')} and the publisher is **Unknown publisher**, then select **Run anyway**. If **Open File - Security Warning** appears instead, select **Run**.`,
       '3. In the installer, keep **Only for me** and select **Next**. Keep the suggested folder or choose another, then select **Install**.',
       '4. Select **Finish** to open the app. Later, open **True Jesus Church Information** from the Start menu or desktop shortcut.',
       '',
@@ -56,7 +60,9 @@ function renderInstallInstructions(tag, assetNames, repository = defaultReposito
       '',
       'To update, close the app and run the newer installer the same way. Your saved slides and settings are kept.',
       '',
-      `To check the download, run \`Get-FileHash "$HOME\\Downloads\\${file}"\` in PowerShell and compare the hash with the line for this file in **SHA256SUMS.txt**.`
+      'To check the download, run the command for your installer in PowerShell and compare the hash with its line in **SHA256SUMS.txt**.',
+      '',
+      ...files.map(file => `- \`Get-FileHash "$HOME\\Downloads\\${file}"\``)
     )
   }
   if (assets.macArm || assets.macIntel) {

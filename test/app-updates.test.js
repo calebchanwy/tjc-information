@@ -23,6 +23,7 @@ function respond(data) {
 test('chooses the browser download for the platform, architecture, and Linux package format', async () => {
   const targets = [
     [win, 'win-x64.exe'],
+    [{ platform: 'win32', arch: 'arm64' }, 'win-arm64.exe'],
     [{ platform: 'darwin', arch: 'x64' }, 'mac-x64.dmg'],
     [{ platform: 'darwin', arch: 'arm64' }, 'mac-arm64.dmg'],
     [{ platform: 'linux', arch: 'x64' }, 'linux-amd64.deb'],

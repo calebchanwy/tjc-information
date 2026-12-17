@@ -298,7 +298,7 @@ async function runUpdateCheck() {
   try {
     availableUpdate = await checkForUpdate(app.getVersion(), {
       platform: process.platform,
-      arch: process.platform === 'darwin' && app.runningUnderARM64Translation ? 'arm64' : process.arch,
+      arch: app.runningUnderARM64Translation ? 'arm64' : process.arch,
       appImage: process.platform === 'linux' && Boolean(process.env.APPIMAGE)
     })
     return { ok: true, version: availableUpdate?.version ?? null }

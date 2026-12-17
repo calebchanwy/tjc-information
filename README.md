@@ -20,7 +20,8 @@ Skip the **Source code** downloads. You don't need Node.js or npm to run the app
 
 | Your computer | Download and install |
 | --- | --- |
-| **Windows 10 or 11 (64-bit)** | Download `-win-x64.exe` and follow the [Windows steps](#install-on-windows) below. |
+| **Windows 10 or 11 (Intel or AMD)** | Download `-win-x64.exe` and follow the [Windows steps](#install-on-windows) below. |
+| **Windows on Arm (ARM64)** | Download `-win-arm64.exe` and follow the same Windows steps. |
 | **Mac with Apple Silicon** | Download `-mac-arm64.dmg`. Open it, drag the app into **Applications**, and launch it from there. |
 | **Mac with Intel** | Download `-mac-x64.dmg` and follow the same steps. To check which Mac you have, open **Apple menu → About This Mac**. |
 | **Linux x64** | On Debian or Ubuntu, open the `-linux-amd64.deb` in your package installer. For other distributions, download `-linux-x86_64.AppImage`, make it executable, and run it. AppImages may require FUSE. |
@@ -42,7 +43,9 @@ developer or replace Apple notarization.
 
 ### Install on Windows
 
-1. Download `TJC-Information-<version>-win-x64.exe`. If your browser says the
+1. Check **Settings → System → About → System type**. For an ARM-based processor,
+   download `TJC-Information-<version>-win-arm64.exe`. For an x64-based processor,
+   download `TJC-Information-<version>-win-x64.exe`. If your browser says the
    file isn't commonly downloaded, choose to keep it. In Microsoft Edge, select
    **…** (More actions) → **Keep** → **Show more** → **Keep anyway**.
 2. Open the downloaded file. Windows shows **Windows protected your PC** because

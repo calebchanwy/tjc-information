@@ -23,6 +23,9 @@ jobs:
           - os: windows-latest
             platform: win
             arch: x64
+          - os: windows-latest
+            platform: win
+            arch: arm64
           - os: macos-latest
             platform: mac
             arch: x64
@@ -64,6 +67,19 @@ jobs:
         run: npm run package -- --${{ matrix.platform }} --${{ matrix.arch }}
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      - name: Verify Windows ARM64 application
+        if: matrix.platform == 'win' && matrix.arch == 'arm64'
+        shell: pwsh
+        run: |
+          $app = Get-Item 'dist/win-arm64-unpacked/True Jesus Church Information.exe'
+          $reader = [System.Reflection.PortableExecutable.PEReader]::new($app.OpenRead())
+          try {
+            $machine = $reader.PEHeaders.CoffHeader.Machine
+            if ($machine -ne 'Arm64') { throw "Expected ARM64 application, found $machine" }
+          } finally {
+            $reader.Dispose()
+          }
+          if (!(Test-Path 'dist/*-win-arm64.exe')) { throw 'Missing Windows ARM64 installer' }
       - uses: actions/upload-artifact@v4
         with:
           name: TJC-Information-${{ matrix.platform }}-${{ matrix.arch }}
