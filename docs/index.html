@@ -5,31 +5,41 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>User guides | True Jesus Church Information</title>
   <link rel="stylesheet" href="guides.css">
+  <script defer src="guides.js"></script>
 </head>
 <body>
-  <header>True Jesus Church Information</header>
+  <header>
+    <a href="index.html">True Jesus Church Information</a>
+    <button id="menu" hidden aria-controls="sidebar" aria-expanded="false">Guides</button>
+    <a href="https://github.com/calebchanwy/tjc-information/releases/latest">Download app &darr;</a>
+  </header>
+  <div class="sidebar" id="sidebar">
+    <nav aria-label="User guides">
+      <strong>User guides</strong>
+      <a href="index.html" aria-current="page">Your first service</a>
+      <a href="setup.html">Install &amp; set up</a>
+      <a href="service.html">Sermons &amp; hymns</a>
+      <a href="slides.html">Welcome &amp; notices</a>
+      <a href="customise.html">Custom slides &amp; websites</a>
+      <a href="google-slides.html">Google Slides</a>
+    </nav>
+  </div>
   <main>
     <h1>Run your first service</h1>
-    <p>True Jesus Church Information is a desktop app for showing English and Chinese slides during worship. You work in the <strong>Control Center</strong> on your computer. The congregation sees a separate full-screen slide on the projector.</p>
-    <nav aria-label="User guides">
-      <ol>
-        <li><a href="setup.html">Install the app and connect a projector</a></li>
-        <li><a href="#first-slide">Learn the controls and try a practice slide</a></li>
-        <li><a href="service.html">Prepare the title, Bible references, hymns and Communion</a></li>
-        <li><a href="slides.html">Add a welcome, schedule, announcements and prayers</a></li>
-        <li><a href="customise.html">Customise slides</a> or <a href="customise.html#websites">show a website or Google Slides</a></li>
-        <li><a href="#checklist">Follow the service checklist</a></li>
-      </ol>
-    </nav>
+    <p>Prepare slides on your computer. Show them on a separate screen.</p>
+    <div class="start">
+      <a href="setup.html">Install &amp; connect &rarr;</a>
+      <a href="#practice">Try a slide &rarr;</a>
+      <a href="#checklist">Service checklist &rarr;</a>
+    </div>
 
-    <h2 id="first-slide">Find your way around</h2>
-    <p>Use the arrow at the bottom of the left sidebar to show the tab names. Choose <strong>English</strong> or <strong lang="zh-Hant">中文</strong> at the top of the window. This changes the controls, not the slides.</p>
-    <ul>
-      <li><strong>Service</strong> is where you prepare and show slides.</li>
-      <li><strong>Personalisation</strong> changes how the text looks.</li>
-      <li><strong>Settings</strong> controls the projector, editing preferences and updates.</li>
-    </ul>
-    <aside><strong>Why are slides listed twice?</strong> In the editor, choosing a slide opens it for editing. <strong>Preview</strong> shows your draft. Under <strong>Projector output</strong>, choosing a slide shows it to everyone. Look for <strong>LIVE</strong> to see which slide is on screen.</aside>
+    <h2 id="first-slide">Meet the Control Center</h2>
+    <p>Open <strong>Service</strong>. The editor and <strong>Preview</strong> show your draft. Choose a slide under <strong>Projector output</strong> to show it to everyone. The green <strong class="live">LIVE</strong> label marks the slide on screen.</p>
+    <figure>
+      <a href="images/practice.png"><img src="images/practice.png" width="1370" height="940" alt="Control Center with Practice marked LIVE on the left and an unsaved 10:30 message in the editor on the right."></a>
+      <figcaption>Projector controls on the left, editor on the right. Select any screenshot to enlarge it.</figcaption>
+    </figure>
+    <p>Use the bottom-left arrow to show tab names. <strong>Personalisation</strong> changes text styles. <strong>Settings</strong> controls the projector and editing options. <strong>English</strong> and <strong lang="zh-Hant">中文</strong> change the controls, not the slides.</p>
 
     <h2 id="practice">Try a practice slide</h2>
     <details>
@@ -39,28 +49,26 @@
       </video>
     </details>
     <ol>
-      <li>Before anyone arrives, open <strong>Service</strong>. Under <strong>Projector output</strong>, choose <strong>Blank screen</strong>.</li>
-      <li>In the editor, select <strong>Add custom slide</strong>. Enter <strong>Practice</strong> as the slide title and <strong>We start at 10:00</strong> as the main content.</li>
-      <li>Choose <strong>Save draft</strong>. The message appears in <strong>Preview</strong>, but the projector stays blank. Drafts are saved on this computer.</li>
-      <li>Under <strong>Projector output</strong>, select <strong>Practice</strong>. Check that the projector shows 10:00.</li>
-      <li>Change the time to 10:30 in the editor. Only the preview changes until you select <strong>Save &amp; update live slide</strong>. Check the projector again.</li>
-      <li>Choose <strong>Blank screen</strong>. In the editor, open <strong>More slides</strong> if needed, select <strong>&times;</strong> on Practice and confirm to delete it.</li>
+      <li>Choose <strong>Blank screen</strong>, then <strong>Add custom slide</strong>.</li>
+      <li>Title it <strong>Practice</strong>. In <strong>Main content</strong>, type <em>We start at 10:00</em>.</li>
+      <li>Choose <strong>Save draft</strong>. Your computer saves the message; the projector stays blank.</li>
+      <li>Under <strong>Projector output</strong>, choose <strong>Practice</strong>. The projector now shows 10:00.</li>
+      <li>Change the time to 10:30. Check the preview, then select <strong>Save &amp; update live slide</strong> to show the correction.</li>
+      <li>Choose <strong>Blank screen</strong>. In the editor, find Practice under <strong>More slides</strong>, select <strong>&times;</strong> and confirm.</li>
     </ol>
-    <figure>
-      <a href="images/practice.png"><img src="images/practice.png" width="1370" height="940" alt="Control Center with Practice marked LIVE on the left and an unsaved 10:30 message in the editor on the right."></a>
-      <figcaption>Step 5: the preview says 10:30, but the projector still says 10:00. Select any screenshot to enlarge it.</figcaption>
-    </figure>
-    <p><strong>Some edits go live immediately.</strong> Shared titles, service type, the welcome schedule and the Service hymns and Hymnal plans update live slides that use them. Choose <strong>Blank screen</strong> first to work privately.</p>
-    <p><a href="service.html">Next: Prepare the sermon and hymns</a></p>
+    <aside><strong>To edit privately, choose Blank screen first.</strong> Titles, service type, the welcome schedule and the Service hymns and Hymnal plans can change the live slide immediately.</aside>
 
     <h2 id="checklist">Service checklist</h2>
-    <ol>
-      <li><strong>Before people arrive:</strong> check the projector, preview each slide and save your drafts. Test any websites.</li>
-      <li><strong>As people arrive:</strong> show <strong>Welcome / clock</strong>. Check the next session is correct.</li>
-      <li><strong>During worship:</strong> follow the service order. For example, select <strong>Service title</strong>, then <strong>Service hymns</strong>, then <strong>Bible reference</strong> under <strong>Projector output</strong>. You control each change.</li>
-      <li><strong>At the end:</strong> choose <strong>Blank screen</strong>. Turn off the projector before quitting the app so the desktop stays private.</li>
-    </ol>
-    <footer><a href="setup.html#updates">Check for updates</a> &middot; <a href="setup.html#projector">Fix a display problem</a></footer>
+    <div class="checklist">
+      <ol>
+        <li><strong>Before:</strong> check the <a href="setup.html#projector">projector</a>, save your drafts and test any websites.</li>
+        <li><strong>As people arrive:</strong> show <a href="slides.html#welcome">Welcome / clock</a> and check the next session.</li>
+        <li><strong>During worship:</strong> choose each slide under <strong>Projector output</strong> as needed, for example <strong>Service title</strong>, <a href="service.html#hymns">Service hymns</a>, then <a href="service.html#bible">Bible reference</a>.</li>
+        <li><strong>After:</strong> choose <strong>Blank screen</strong>. Turn off the projector before quitting so nobody sees your desktop.</li>
+      </ol>
+      <figure><a href="images/output.png"><img src="images/output.png" width="220" height="673" alt="Projector output with Service title live and Blank screen at the bottom."></a></figure>
+    </div>
+    <footer><a href="setup.html">Install &amp; set up</a><a href="service.html">Prepare a service &rarr;</a></footer>
   </main>
 </body>
 </html>

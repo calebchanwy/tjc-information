@@ -3,63 +3,74 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Installation and projector setup | True Jesus Church Information</title>
+  <title>Install and set up | True Jesus Church Information</title>
   <link rel="stylesheet" href="guides.css">
+  <script defer src="guides.js"></script>
 </head>
 <body>
-  <header><a href="index.html">True Jesus Church Information / User guides</a></header>
+  <header>
+    <a href="index.html">True Jesus Church Information</a>
+    <button id="menu" hidden aria-controls="sidebar" aria-expanded="false">Guides</button>
+    <a href="https://github.com/calebchanwy/tjc-information/releases/latest">Download app &darr;</a>
+  </header>
+  <div class="sidebar" id="sidebar">
+    <nav aria-label="User guides">
+      <strong>User guides</strong>
+      <a href="index.html">Your first service</a>
+      <a href="setup.html" aria-current="page">Install &amp; set up</a>
+      <a href="service.html">Sermons &amp; hymns</a>
+      <a href="slides.html">Welcome &amp; notices</a>
+      <a href="customise.html">Custom slides &amp; websites</a>
+      <a href="google-slides.html">Google Slides</a>
+    </nav>
+  </div>
   <main>
-    <h1>Install the app</h1>
-    <p>Use the computer you'll connect to the projector or second screen. Follow just the steps for your computer, then <a href="#projector">connect the projector</a>.</p>
-    <p>Open the <a href="https://github.com/calebchanwy/tjc-information/releases/latest">latest release</a> and expand <strong>Assets</strong>. Match the end of the filename to your computer below. Skip the <strong>Source code</strong> files.</p>
-    <p>The publisher is not verified. Only proceed if the download came from the release page and your organisation allows it. If installation is blocked, ask the person who manages the computer.</p>
-
-    <h2>Windows 10 or 11 (64-bit)</h2>
-    <ol>
-      <li>Open <strong>Settings &rarr; System &rarr; About</strong> and check <strong>System type</strong>. For an ARM-based processor, download <code>-win-arm64.exe</code>. For an x64-based processor (Intel or AMD), download <code>-win-x64.exe</code>. Open the downloaded file.</li>
-      <li>If Windows says <strong>Windows protected your PC</strong>, select <strong>More info</strong>. Check the filename before choosing <strong>Run anyway</strong>.</li>
-      <li>Choose <strong>Only for me</strong>, then <strong>Next</strong>, <strong>Install</strong> and <strong>Finish</strong>. To reopen the app, find <strong>True Jesus Church Information</strong> in the Start menu.</li>
-    </ol>
-
-    <h2>Mac</h2>
-    <ol>
-      <li>Open <strong>Apple menu &rarr; About This Mac</strong>. For an Apple chip, download <code>-mac-arm64.dmg</code>. For an Intel processor, download <code>-mac-x64.dmg</code>.</li>
-      <li>Open the file, drag the app to <strong>Applications</strong> and open it from there.</li>
-      <li>If macOS cannot verify the developer, see <a href="https://support.apple.com/en-us/102445">Apple's guidance</a> on <strong>Privacy &amp; Security &rarr; Open Anyway</strong>. Do not open an app marked as damaged.</li>
-    </ol>
-
-    <h2>Linux (64-bit x86)</h2>
+    <h1>Install and set up</h1>
+    <h2 id="install">Download and install</h2>
+    <p>Open the <a href="https://github.com/calebchanwy/tjc-information/releases/latest">latest release</a> on the computer you'll use. Choose your installer from the table, not the source code.</p>
+    <figure>
+      <a href="images/downloads.png"><img src="images/downloads.png" width="674" height="261" alt="Download table with Windows x64 and Arm, Mac Apple silicon and Intel, Debian or Ubuntu, and other Linux installers."></a>
+      <figcaption>The version number changes. Match the end of the filename.</figcaption>
+    </figure>
+    <aside>The publisher is unverified. Only install from the release page with your organisation's approval. If blocked, ask your computer administrator.</aside>
     <ul>
-      <li><strong>Debian or Ubuntu:</strong> open <code>-linux-amd64.deb</code> with your software installer and select <strong>Install</strong>.</li>
-      <li><strong>Other distributions:</strong> download <code>-linux-x86_64.AppImage</code>. In the file's properties, allow it to run as a program, then open it.</li>
+      <li><strong>Windows 10 or 11:</strong> check <strong>Settings &rarr; System &rarr; About &rarr; System type</strong>. Choose <code>-win-arm64.exe</code> for Arm or <code>-win-x64.exe</code> for Intel and AMD. Open it, then choose <strong>Only for me &rarr; Next &rarr; Install &rarr; Finish</strong>.</li>
+      <li><strong>Mac:</strong> check <strong>Apple menu &rarr; About This Mac</strong>. Open <code>-mac-arm64.dmg</code> for Apple silicon or <code>-mac-x64.dmg</code> for Intel. Drag the app to <strong>Applications</strong> and open it there.</li>
+      <li><strong>Linux:</strong> on Debian or Ubuntu, open <code>-linux-amd64.deb</code> and select <strong>Install</strong>. Otherwise, download <code>-linux-x86_64.AppImage</code>, allow it to run as a program in its properties and open it.</li>
     </ul>
+    <details>
+      <summary>Windows or Mac showing a warning?</summary>
+      <p>On Windows, choose <strong>More info</strong> and verify the filename before selecting <strong>Run anyway</strong>. On Mac, follow <a href="https://support.apple.com/en-us/102445">Apple's guidance</a>. Never open an app marked as damaged.</p>
+    </details>
 
     <h2 id="projector">Connect the projector</h2>
     <ol>
-      <li>Connect and turn on the projector. In your computer's display settings, <strong>extend</strong> the desktop instead of mirroring or duplicating it.</li>
-      <li>Open the app. Look for the Control Center on your computer and <strong>Welcome / clock</strong> on the projector. Use the arrow at the bottom of the sidebar to see the tab names.</li>
-      <li>In <strong>Settings &rarr; Projector monitor</strong>, choose the projector and select <strong>Apply &amp; save</strong>. The slide moves there now and the app remembers the display.</li>
-      <li>Set <strong>Projector aspect ratio</strong> to <strong>Match display</strong> and <strong>Preview aspect ratio</strong> to <strong>Match projector</strong>.</li>
+      <li>Turn on the projector. In your computer's display settings, choose <strong>Extend</strong>, not Mirror or Duplicate.</li>
+      <li>Open the app. In <strong>Settings &rarr; Projector monitor</strong>, select the external screen and choose <strong>Apply &amp; save</strong>.</li>
+      <li>Check that the computer shows the Control Center and the projector shows <strong>Welcome / clock</strong>.</li>
     </ol>
     <figure>
-      <a href="images/projector.png"><img src="images/projector.png" width="609" height="341" alt="Projector and preview settings with the built-in display active and the Apply &amp; save button beside it."></a>
-      <figcaption>Here the built-in screen is active. Choose the external display instead before selecting <strong>Apply &amp; save</strong>.</figcaption>
+      <a href="images/projector.png"><img src="images/projector.png" width="609" height="341" alt="Projector monitor selector, Apply &amp; save and both aspect ratio settings."></a>
+      <figcaption>Choose your projector instead of the built-in display shown here.</figcaption>
     </figure>
-    <p><strong>Black bars?</strong> A fixed projector ratio such as 4:3 takes effect immediately and can leave bars. Changing the preview ratio affects only your computer.</p>
-    <p><strong>Missing display?</strong> Reconnect the cable and select the monitor again. If the projector window was closed, quit and reopen the app.</p>
-    <p><a href="index.html#first-slide">Next: Learn the controls and try a practice slide</a></p>
+    <p><strong>Black bars?</strong> Set the projector ratio to <strong>Match display</strong> and preview to <strong>Match projector</strong>. Only the projector ratio changes the live picture.</p>
+    <p><strong>No picture?</strong> Reconnect the cable and reselect the screen. If you closed the projector window, quit and reopen the app.</p>
 
     <h2 id="updates">Update the app</h2>
+    <p>The app checks at launch. Choose <strong>Later</strong> during a service. Afterwards:</p>
     <ol>
-      <li>The app checks for updates when it opens. If a service is about to start, choose <strong>Later</strong>.</li>
-      <li>When ready, open <strong>Settings &rarr; App updates</strong> to see your version. Select <strong>Check for updates</strong>, then <strong>Download from GitHub</strong> if available.</li>
-      <li>Save your drafts and quit the app. On macOS press <kbd>Command</kbd> + <kbd>Q</kbd>, drag the new app to <strong>Applications</strong> and choose <strong>Replace</strong>. On Windows run the new installer. On Linux replace the old AppImage.</li>
+      <li>Open <strong>Settings &rarr; App updates &rarr; Check for updates</strong>. If offered, choose <strong>Download from GitHub</strong>.</li>
+      <li>Save your drafts and quit the app (<kbd>Command</kbd> + <kbd>Q</kbd> on Mac). Run the installer, replace the app in <strong>Applications</strong> or replace the old AppImage.</li>
     </ol>
-    <p>Saved slides and settings are kept separately from the app. Use the same account and keep the app&rsquo;s data when updating.</p>
+    <figure><a href="images/updates.png"><img loading="lazy" src="images/updates.png" width="564" height="231" alt="App updates shows your installed version above Check for updates."></a></figure>
+    <p>Use the same computer account and keep the app data to retain saved slides and settings.</p>
+
     <h2 id="backups">Back up and restore</h2>
-    <p>Save your drafts, then choose <strong>Settings &rarr; Slides and settings &rarr; Back up</strong>. Keep the JSON file somewhere safe. It includes slides, schedules, language and projector preferences, but not unsaved edits.</p>
-    <p>Choose <strong>Restore from file</strong> and select your backup. If an older Mac profile is available, you can also choose <strong>Restore from v1.0.0</strong>. Back up your current data first. Confirming a restore replaces your settings and restarts the app, so wait until the service has ended.</p>
-    <footer><a href="index.html">All guides</a> &middot; <a href="index.html#first-slide">Next: Your first slide</a></footer>
+    <p>Save your drafts. Under <strong>Settings &rarr; Slides and settings</strong>, select <strong>Back up</strong>. Keep the JSON file safe. It includes saved slides, schedules, language and projector settings.</p>
+    <figure><a href="images/backups.png"><img loading="lazy" src="images/backups.png" width="526" height="74" alt="Back up and Restore from file under Slides and settings."></a></figure>
+    <aside><strong>Restore only after the service.</strong> It replaces your saved data and restarts the app. Back up the current data first.</aside>
+    <p>Select <strong>Restore from file</strong>, choose the backup and confirm. On Mac, <strong>Restore from v1.0.0</strong> appears if an old profile is available.</p>
+    <footer><a href="index.html#practice">&larr; Try a practice slide</a><a href="service.html">Sermons &amp; hymns &rarr;</a></footer>
   </main>
 </body>
 </html>

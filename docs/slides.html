@@ -3,58 +3,89 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Welcome, notices and prayer | True Jesus Church Information</title>
+  <title>Welcome and notices | True Jesus Church Information</title>
   <link rel="stylesheet" href="guides.css">
+  <script defer src="guides.js"></script>
 </head>
 <body>
-  <header><a href="index.html">True Jesus Church Information / User guides</a></header>
+  <header>
+    <a href="index.html">True Jesus Church Information</a>
+    <button id="menu" hidden aria-controls="sidebar" aria-expanded="false">Guides</button>
+    <a href="https://github.com/calebchanwy/tjc-information/releases/latest">Download app &darr;</a>
+  </header>
+  <div class="sidebar" id="sidebar">
+    <nav aria-label="User guides">
+      <strong>User guides</strong>
+      <a href="index.html">Your first service</a>
+      <a href="setup.html">Install &amp; set up</a>
+      <a href="service.html">Sermons &amp; hymns</a>
+      <a href="slides.html" aria-current="page">Welcome &amp; notices</a>
+      <a href="customise.html">Custom slides &amp; websites</a>
+      <a href="google-slides.html">Google Slides</a>
+    </nav>
+  </div>
   <main>
-    <h1>Welcome, notices and prayer</h1>
-    <p>Open <strong>Service</strong> and choose a slide in the editor. Select <strong>More slides</strong> to see the rest. When ready, choose the slide under <strong>Projector output</strong>.</p>
+    <h1>Welcome and notices</h1>
+    <p>Choose a slide in <strong>Service</strong>. Open <strong>More slides</strong> if needed. Save your draft, then select it under <strong>Projector output</strong>. Already live? Choose <strong>Save &amp; update live slide</strong>.</p>
 
-    <h2>Set the welcome message and clock</h2>
-    <ol>
-      <li>Choose <strong>Welcome / clock</strong>. Edit the English and Chinese greetings.</li>
-      <li>Turn on <strong>24-hour clock</strong> to show 14:00 instead of 2:00 pm. The clock and date follow the computer's local time.</li>
-      <li>Choose <strong>Save draft</strong> or, if the welcome slide is already live, <strong>Save &amp; update live slide</strong>.</li>
-    </ol>
+    <h2 id="welcome">Set the welcome clock</h2>
+    <p>Choose <strong>Welcome / clock</strong>. Edit the English and Chinese greetings. For 14:00 instead of 2:00 pm, turn on <strong>24-hour clock</strong>.</p>
+    <figure>
+      <a href="images/welcome.png"><img src="images/welcome.png" width="1024" height="576" alt="Bilingual greeting beside the clock, date and next Sabbath Service."></a>
+      <figcaption>The date and time come from your computer.</figcaption>
+    </figure>
 
     <h2 id="schedule">Show the next session</h2>
     <ol>
-      <li>On <strong>Welcome / clock</strong>, find <strong>Service schedule</strong> and turn on <strong>Show next session</strong>.</li>
-      <li>Choose <strong>Add weekly event</strong>. Enter the name, day and start time, for example, Sabbath Service, Saturday, 10:00 am.</li>
-      <li>For a one-off change, choose <strong>Add special event</strong> and enter a name, date and start time. Special events replace <strong>all</strong> weekly events on that date. Add every session you want shown that day.</li>
+      <li>In <strong>Welcome / clock &rarr; Service schedule</strong>, turn on <strong>Show next session</strong>.</li>
+      <li>Choose <strong>Add weekly event</strong>. Enter the name, day and start time.</li>
+      <li>For a one-off change, choose <strong>Add special event</strong> and enter a date instead of a weekday.</li>
     </ol>
+    <aside><strong>Special events replace all weekly events on that date.</strong> Add every session you want shown that day.</aside>
     <figure>
-      <a href="images/schedule.png"><img src="images/schedule.png" width="960" height="317" alt="Service schedule with Show next session ticked and Sabbath Service saved for Saturdays at 10:00."></a>
-      <figcaption>Look for <strong>Schedule saved.</strong> below the event list.</figcaption>
+      <a href="images/schedule.png"><img src="images/schedule.png" width="960" height="317" alt="Show next session enabled with Sabbath Service saved for Saturdays at 10:00."></a>
+      <figcaption>Complete rows save automatically and update the live clock. At each start time, the next session appears.</figcaption>
     </figure>
-    <p>Complete rows save automatically and update the live welcome slide. If an edit is incomplete, the previous entry stays in use. If saving fails, choose <strong>Retry saving</strong>.</p>
-    <p>At each start time, the clock moves on to the next session. Select <strong>&times;</strong> to delete an event, or turn off <strong>Show next session</strong> to hide the schedule without deleting it.</p>
+    <p>Finish all fields or the previous entry stays in use. If saving fails, choose <strong>Retry saving</strong>. Select <strong>&times;</strong> to delete an event, or switch off <strong>Show next session</strong> to hide the schedule.</p>
 
-    <h2 id="notices">List announcements, prayer requests or service times</h2>
-    <ol>
-      <li>Choose <strong>Announcements</strong>, <strong>Prayer requests</strong> or <strong>Service times</strong>. Enter the timetable yourself for Service times; it is separate from the clock schedule.</li>
-      <li>Enter one item per line in each language. For example, put <strong>Lunch at 12:30</strong> on the first line and <strong>Choir practice at 2:00</strong> on the second.</li>
-      <li>Under <strong>Content layout</strong>, choose <strong>Stacked</strong> or <strong>Centred</strong> for one column. Choose <strong>Equal</strong>, <strong>Wide left</strong> or <strong>Wide right</strong> for two.</li>
-      <li>Check <strong>Preview</strong> and select <strong>Save draft</strong> or <strong>Save &amp; update live slide</strong>.</li>
-    </ol>
+    <h2 id="notices">Notices and service times</h2>
+    <p>Choose <strong>Announcements</strong>, <strong>Prayer requests</strong> or <strong>Service times</strong>. Enter one item per line in the same order in both languages.</p>
     <figure>
-      <a href="images/announcements.png"><img loading="lazy" src="images/announcements.png" width="1024" height="576" alt="Lunch at 12:30 and choir practice at 2:00 shown in English and Chinese side by side."></a>
-      <figcaption>Use <strong>Equal</strong> and keep the notices in the same order so each pair lines up.</figcaption>
+      <a href="images/announcements.png"><img loading="lazy" src="images/announcements.png" width="1024" height="576" alt="Lunch at 12:30 and choir practice at 2:00 in English and Chinese."></a>
+      <figcaption>Use <strong>Equal</strong> for matching columns. Choose <strong>Wide left</strong> or <strong>Wide right</strong> for longer text, or <strong>Stacked</strong> or <strong>Centred</strong> for one column.</figcaption>
     </figure>
-    <p><strong>Missing one of these slides?</strong> Tick it under <strong>Settings &rarr; Show on the Service tab</strong>. Hiding it keeps its draft and leaves the projector unchanged.</p>
+    <div class="examples">
+      <figure>
+        <a href="images/requests.png"><img loading="lazy" src="images/requests.png" width="1024" height="576" alt="Prayer requests for those who are unwell and for the youth seminar."></a>
+        <figcaption>Prayer requests</figcaption>
+      </figure>
+      <figure>
+        <a href="images/times.png"><img loading="lazy" src="images/times.png" width="1024" height="576" alt="Service times for Friday evening and the Sabbath."></a>
+        <figcaption>Enter service times manually. They don't come from the clock schedule.</figcaption>
+      </figure>
+    </div>
 
-    <h2>Show prayer instructions or a device reminder</h2>
+    <h2 id="prayer">Prayer and device reminders</h2>
+    <div class="examples">
+      <figure>
+        <a href="images/prayer.png"><img loading="lazy" src="images/prayer.png" width="1024" height="576" alt="How do I pray? with quoted words emphasised in both languages."></a>
+        <figcaption><strong>How do I pray?</strong> Edit the instructions or use them as supplied. Text in &ldquo;&hellip;&rdquo; or <span lang="zh-Hant">「…」</span> is emphasised automatically.</figcaption>
+      </figure>
+      <figure>
+        <a href="images/devices.png"><img loading="lazy" src="images/devices.png" width="1024" height="576" alt="Full-screen bilingual reminder with muted phone and bell icons."></a>
+        <figcaption><strong>Silence devices:</strong> choose it under Projector output for a full-screen reminder.</figcaption>
+      </figure>
+    </div>
+
+    <h2 id="visibility">Choose what appears</h2>
+    <p>Open <strong>Settings &rarr; Slide content</strong>.</p>
     <ul>
-      <li><strong>How do I pray?</strong> Use the supplied instructions or edit and save both languages. Text inside &ldquo;&hellip;&rdquo; or <span lang="zh-Hant">「…」</span> is emphasised automatically.</li>
-      <li><strong>Silence devices:</strong> choose this under <strong>Projector output</strong> for a full-screen reminder. For a smaller reminder on other slides, enable <strong>Show a reminder to silence devices in the slide footer</strong> in <strong>Settings</strong>, then show the slide again.</li>
+      <li>Tick a missing slide to show it again. Hiding it keeps its draft and leaves the projector unchanged.</li>
+      <li>Set <strong>Maximum hymns per slide</strong> for each plan. The displayed numbers follow the highlighted hymn without deleting others.</li>
+      <li>Enable the device reminder for a smaller footer, then show the slide again.</li>
     </ul>
-    <figure>
-      <a href="images/devices.png"><img loading="lazy" src="images/devices.png" width="1024" height="576" alt="The full-screen Silence devices slide with English and Chinese reminders and muted phone and bell icons."></a>
-      <figcaption>Use the full-screen reminder before worship, then choose the next slide under <strong>Projector output</strong>.</figcaption>
-    </figure>
-    <footer><a href="index.html">All guides</a> &middot; <a href="customise.html">Next: Custom slides and formatting</a></footer>
+    <figure><a href="images/visibility.png"><img loading="lazy" src="images/visibility.png" width="564" height="341" alt="Slide visibility, separate hymn limits and the device reminder checkbox."></a></figure>
+    <footer><a href="service.html">&larr; Sermons &amp; hymns</a><a href="customise.html">Custom slides &amp; websites &rarr;</a></footer>
   </main>
 </body>
 </html>

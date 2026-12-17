@@ -3,39 +3,58 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Prepare a service | True Jesus Church Information</title>
+  <title>Sermons and hymns | True Jesus Church Information</title>
   <link rel="stylesheet" href="guides.css">
+  <script defer src="guides.js"></script>
 </head>
 <body>
-  <header><a href="index.html">True Jesus Church Information / User guides</a></header>
+  <header>
+    <a href="index.html">True Jesus Church Information</a>
+    <button id="menu" hidden aria-controls="sidebar" aria-expanded="false">Guides</button>
+    <a href="https://github.com/calebchanwy/tjc-information/releases/latest">Download app &darr;</a>
+  </header>
+  <div class="sidebar" id="sidebar">
+    <nav aria-label="User guides">
+      <strong>User guides</strong>
+      <a href="index.html">Your first service</a>
+      <a href="setup.html">Install &amp; set up</a>
+      <a href="service.html" aria-current="page">Sermons &amp; hymns</a>
+      <a href="slides.html">Welcome &amp; notices</a>
+      <a href="customise.html">Custom slides &amp; websites</a>
+      <a href="google-slides.html">Google Slides</a>
+    </nav>
+  </div>
   <main>
-    <h1>Prepare a service</h1>
-    <p>Open <strong>Service</strong>. Choose <strong>Blank screen</strong> under <strong>Projector output</strong> before preparing content. In the editor, choose <strong>More slides</strong> if you don't see the one you need.</p>
+    <h1>Sermons and hymns</h1>
+    <p>Open <strong>Service</strong>. Choose <strong>Blank screen</strong> while preparing. To go live, choose the slide under <strong>Projector output</strong>.</p>
 
-    <h2>Set the sermon title</h2>
+    <h2 id="title">Set the sermon title</h2>
     <ol>
-      <li>Above the editor, fill in <strong>English title</strong> and <strong>Chinese title</strong>, for example, Walking by Faith and <span lang="zh-Hant">憑信心行事</span>. Leave either blank if you only need one language.</li>
-      <li>Under <strong>Service type</strong>, choose a suggestion such as <strong>Sabbath Service</strong> for a bilingual label, or type your own.</li>
-      <li>When ready, choose <strong>Service title</strong> under <strong>Projector output</strong>.</li>
+      <li>Above the editor, enter the title in English, Chinese or both.</li>
+      <li>Choose a <strong>Service type</strong> suggestion for a bilingual label, or type your own.</li>
+      <li>Show <strong>Service title</strong>.</li>
     </ol>
     <figure>
-      <a href="images/service.png"><img src="images/service.png" width="1024" height="576" alt="Walking by Faith and 憑信心行事 centred on the projector, with the Sabbath Service label at the top right."></a>
-      <figcaption>The congregation sees the sermon title in both languages.</figcaption>
+      <a href="images/service.png"><img src="images/service.png" width="1024" height="576" alt="Walking by Faith and 憑信心行事 with the Sabbath Service label at the top right."></a>
+      <figcaption>The title also appears on Service hymns and Bible reference. Edits go live as you type.</figcaption>
     </figure>
-    <p>The titles also appear on <strong>Service hymns</strong> and <strong>Bible reference</strong>. Changes to shared titles and service type save automatically and can appear as you type.</p>
 
     <h2 id="bible">Show a Bible reference</h2>
     <ol>
-      <li>Choose <strong>Bible reference</strong> in the editor. Type a book name in either language and choose a suggestion, such as <strong>John</strong>. The app fills in the other language.</li>
-      <li>Enter <strong>3</strong> for <strong>Chapter</strong> and <strong>16&ndash;18</strong> for <strong>Verse or range</strong>.</li>
-      <li>Select <strong>Save draft</strong>. Check that <strong>Preview</strong> shows John 3:16&ndash;18, then choose <strong>Bible reference</strong> under <strong>Projector output</strong>. This shows the reference, not the passage text.</li>
+      <li>Choose <strong>Bible reference</strong>. Type the book in either language. Pick a suggestion with the arrow keys and <kbd>Enter</kbd>.</li>
+      <li>Enter the chapter and verse range separately, for example <strong>3</strong> and <strong>16&ndash;18</strong>.</li>
+      <li>Choose <strong>Save draft</strong>. Check the preview, then show <strong>Bible reference</strong>.</li>
     </ol>
     <figure>
-      <a href="images/bible.png"><img src="images/bible.png" width="960" height="295" alt="English and Chinese book fields for John, chapter 3 and verses 16–18, beside the bilingual preview."></a>
-      <figcaption>Enter the chapter and verse range separately. The slide adds the colon.</figcaption>
+      <a href="images/bible.png"><img src="images/bible.png" width="960" height="295" alt="John and 約翰福音, chapter 3 and verses 16–18 beside the bilingual preview."></a>
+      <figcaption>The slide shows the reference, not the passage. An empty reference shows the sermon title.</figcaption>
     </figure>
-    <aside><strong>Changing a live reference?</strong> Use <kbd>Tab</kbd> between fields, then <strong>Save &amp; update live slide</strong> to send all changes together. <kbd>Enter</kbd> applies one field immediately and moves from book to chapter to verse and back to the English book.</aside>
-    <p>Use the up and down arrows and <kbd>Enter</kbd> to pick a book. In <strong>Settings &rarr; Editing preferences</strong>, you can turn off automatic book translation or enable Enter to update other single-line slide fields.</p>
+    <aside><strong>Already live?</strong> Use <kbd>Tab</kbd> between fields and <strong>Save &amp; update live slide</strong> to send everything together. <kbd>Enter</kbd> sends one field at a time, cycling through book, chapter and verse.</aside>
+    <details>
+      <summary>Change book auto-fill or Enter behaviour</summary>
+      <p>In <strong>Settings &rarr; Editing preferences</strong>, turn off automatic book translation or enable Enter for other single-line fields.</p>
+      <figure><a href="images/editing.png"><img loading="lazy" src="images/editing.png" width="564" height="231" alt="Editing preferences with Bible book auto-fill on and Enter outside Bible fields off."></a></figure>
+    </details>
 
     <h2 id="hymns">Plan and highlight hymns</h2>
     <details>
@@ -45,34 +64,39 @@
       </video>
     </details>
     <ol>
-      <li>Choose <strong>Service hymns</strong> to include the sermon title, or <strong>Hymnal</strong> for a separate list without the title.</li>
-      <li>Under <strong>Hymn plan</strong>, search by title or number. Choose a result or type an exact number and press <kbd>Enter</kbd>. Repeat for each hymn.</li>
-      <li>Drag hymns into order or use <strong>Move up</strong> and <strong>Move down</strong>. Select <strong>&times;</strong> to remove one.</li>
-      <li>Choose the same slide under <strong>Projector output</strong>. Select the current hymn in the plan to highlight its number. Select it again to clear the highlight.</li>
+      <li>Choose <strong>Service hymns</strong> for numbers with the sermon title, or <strong>Hymnal</strong> for a separate plan without it.</li>
+      <li>Search by title or number. Select a result or type an exact number and press <kbd>Enter</kbd>.</li>
+      <li>Drag hymns or use the arrows to reorder. Select <strong>&times;</strong> to remove one.</li>
+      <li>Show the slide. Select a hymn to highlight it, or select it again to clear the highlight.</li>
     </ol>
     <figure>
-      <a href="images/hymns.png"><img src="images/hymns.png" width="960" height="295" alt="Hymn plan with 184, 93 and 123. The tick beside 93 matches the highlighted number in the preview."></a>
-      <figcaption>With a two-hymn limit, selecting 93 shows 93 and 123. Hymn 184 stays in the plan.</figcaption>
+      <a href="images/hymns.png"><img src="images/hymns.png" width="960" height="295" alt="Hymns 184, 93 and 123 in the plan with 93 highlighted and 123 next."></a>
+      <figcaption>Both plans save automatically and update immediately when live.</figcaption>
     </figure>
-    <p>Both plans save automatically and update immediately when live. In <strong>Settings &rarr; Maximum hymns per slide</strong>, set how many numbers to show for each plan. The list follows the highlighted hymn and keeps the full plan.</p>
-    <p><strong>Seeing only the sermon title?</strong> An empty Bible reference or Service hymns plan shows the title until you add content.</p>
+    <p>An empty Service hymns plan shows the sermon title. To change how many hymns appear, use <a href="slides.html#visibility">Maximum hymns per slide</a>.</p>
+    <details>
+      <summary>See the separate Hymnal slide</summary>
+      <figure><a href="images/hymnal.png"><img loading="lazy" src="images/hymnal.png" width="1024" height="576" alt="Hymnal showing 184 highlighted above 93 and 123, without a sermon title."></a></figure>
+    </details>
 
     <h2 id="communion">Prepare Holy Communion</h2>
     <ol>
-      <li>Choose <strong>Holy Communion</strong>. Add hymns to its own plan as above.</li>
-      <li>Under <strong>Bread</strong>, list the people who will come forward to distribute the bread, one name per line. For example, enter <strong>Bro. John Doe</strong> and <strong>Bro. James Lee</strong>.</li>
-      <li>Under <strong>Cup</strong>, list those who will distribute the cup, such as <strong>Bro. David Chan</strong> and <strong>Bro. Daniel Lin</strong>.</li>
-      <li>Select <strong>Save draft</strong>, then show <strong>Holy Communion</strong> under <strong>Projector output</strong>. For live changes, including hymn highlights, select <strong>Save &amp; update live slide</strong>.</li>
+      <li>Choose <strong>Holy Communion</strong>. Add hymns to its own plan.</li>
+      <li>Under <strong>Bread</strong>, enter who will distribute the bread, one name per line. Do the same under <strong>Cup</strong> for the cup.</li>
+      <li>Check both lists, select <strong>Save draft</strong>, then show <strong>Holy Communion</strong>.</li>
     </ol>
-
     <figure>
-      <a href="images/communion.png"><img loading="lazy" src="images/communion.png" width="1024" height="576" alt="Hymn 184 beside two distribution lists: Bro. John Doe and Bro. James Lee for Bread, Bro. David Chan and Bro. Daniel Lin for Cup."></a>
-      <figcaption>Check that each name appears under the correct heading before showing the slide.</figcaption>
+      <a href="images/communion.png"><img loading="lazy" src="images/communion.png" width="1024" height="576" alt="Bro. John Doe and Bro. James Lee for Bread, Bro. David Chan and Bro. Daniel Lin for Cup, beside hymn 184."></a>
+      <figcaption>For live changes, including hymn highlights, choose <strong>Save &amp; update live slide</strong>.</figcaption>
     </figure>
 
-    <h2>Start the next sermon</h2>
-    <p>Select the reset arrow beside <strong>Service type</strong> and confirm <strong>Reset sermon and hymns</strong>. This clears both titles, the service type, Bible reference and Service hymns plan. It does not change the projected slide or clear the Hymnal and Communion plans.</p>
-    <footer><a href="index.html">All guides</a> &middot; <a href="slides.html">Next: Welcome and notices</a></footer>
+    <h2 id="reset">Start the next sermon</h2>
+    <p>Select the red reset arrow beside <strong>Service type</strong> and confirm. This clears both titles, service type, Bible reference and Service hymns.</p>
+    <figure>
+      <a href="images/titles.png" data-zoom="right"><img loading="lazy" src="images/titles.png" width="908" height="66" alt="Two sermon titles and a service type with the red reset arrow at the far right."></a>
+      <figcaption>The projector, Hymnal and Communion plans stay unchanged.</figcaption>
+    </figure>
+    <footer><a href="setup.html">&larr; Install &amp; set up</a><a href="slides.html">Welcome &amp; notices &rarr;</a></footer>
   </main>
 </body>
 </html>
