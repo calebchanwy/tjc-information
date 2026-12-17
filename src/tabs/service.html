@@ -1,28 +1,25 @@
 <section data-tab-panel="Service" class="tab-panel">
   <div class="service-controls">
     <section class="control-card projector-controls" aria-labelledby="projector-controls-title">
-      <h2 id="projector-controls-title">Projector output</h2>
-      <p id="live-summary" class="live-summary" role="status" aria-live="polite">Projector state not yet available.</p>
-      <div id="output-slides" class="slide-picker-grid" role="group" aria-label="Slides to show on projector"></div>
+      <h2 id="projector-controls-title" data-i18n="output.title">Projector output</h2>
+      <p id="live-summary" class="live-summary" role="status" aria-live="polite" data-i18n="live.unknown">Projector state not yet available.</p>
+      <div id="output-slides" class="slide-picker-grid" role="group" aria-label="Slides to show on projector" data-i18n-aria-label="output.slidesGroup"></div>
       <p id="output-status" class="control-status" role="status" aria-live="polite"></p>
     </section>
 
     <div class="editor-workspace">
-      <div id="shared-fields" class="control-fields shared-slide-fields" role="group" aria-label="Shared titles and service type">
+      <div id="shared-fields" class="control-fields shared-slide-fields" role="group" aria-label="Shared titles and service type" data-i18n-aria-label="editor.sharedFields">
         <div id="service-type-row" class="service-type-row">
           <div class="control-actions">
-            <button id="reset-sermon" type="button" aria-label="Reset sermon and hymns" title="Reset sermon and hymns">
+            <button id="reset-sermon" type="button" aria-label="Reset sermon and hymns" title="Reset sermon and hymns" data-i18n-aria-label="editor.resetSermon" data-i18n-title="editor.resetSermon">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 2v6h6" /><path d="M3.05 13A9 9 0 1 0 5.64 5.64L3 8" /></svg>
             </button>
           </div>
         </div>
       </div>
       <section class="control-card editor-controls" aria-labelledby="editor-title">
-        <div class="editor-heading">
-          <h2 id="editor-title">Edit content</h2>
-        </div>
-        <fieldset id="editor-slide-picker" class="slide-picker" aria-labelledby="slide-picker-label">
-          <p id="slide-picker-label" class="control-help">Choose a slide to edit</p>
+        <h2 id="editor-title" data-i18n="editor.title">Edit slide</h2>
+        <fieldset id="editor-slide-picker" class="slide-picker" aria-label="Choose a slide to edit" data-i18n-aria-label="editor.chooseSlide">
           <div id="slideType">
             <div id="slide-type-first" class="slide-picker-grid"></div>
             <div id="slide-type-more" inert>
@@ -30,86 +27,87 @@
                 <div id="slide-type-rest" class="slide-picker-grid"></div>
               </div>
             </div>
-            <button id="slide-type-toggle" type="button" aria-expanded="false" aria-controls="slide-type-more">See more slides</button>
+            <div class="slide-picker-actions">
+              <button id="slide-type-toggle" type="button" aria-expanded="false" aria-controls="slide-type-more" data-i18n="editor.seeMore">More slides</button>
+              <button id="add-slide" type="button"><span aria-hidden="true">+</span><span data-i18n="editor.addSlide">Add custom slide</span></button>
+            </div>
           </div>
         </fieldset>
 
         <div class="editor-content">
           <div class="editor-form">
             <div class="editor-fields">
-              <section id="website-controls" class="website-controls" aria-label="Website embedding" hidden>
+              <section id="website-controls" class="website-controls" aria-label="Website embedding" data-i18n-aria-label="website.group" hidden>
                 <label class="control-field website-toggle" for="embedWebsite">
-                  <input id="embedWebsite" type="checkbox" aria-controls="website-options" /> Embed a website
+                  <input id="embedWebsite" type="checkbox" aria-controls="website-options" /> <span data-i18n="website.embed">Embed a website</span>
                 </label>
                 <div id="website-options" hidden>
-                  <label class="control-field" for="websiteUrl">Embed URL
+                  <label class="control-field" for="websiteUrl"><span data-i18n="website.url">Website URL (HTTPS)</span>
                     <input id="websiteUrl" type="url" placeholder="https://…" aria-describedby="website-url-help" />
                   </label>
-                  <p id="website-url-help" class="control-help">Use an HTTPS link. It replaces the slide content.</p>
+                  <p id="website-url-help" class="control-help" data-i18n="website.urlHelp">The website replaces the slide content.</p>
                   <details class="website-help">
-                    <summary>Embedding help</summary>
-                    <p class="control-help">Published Google Slides links work directly. To get an embed URL, choose File → Share → Publish to web → Embed and paste the iframe URL, not the HTML.</p>
-                    <p class="control-help">Internet access is required. Some sites block embeds and may appear blank.</p>
+                    <summary data-i18n="website.help">Embedding help</summary>
+                    <p class="control-help" data-i18n="website.helpGoogle">In Google Slides, choose File → Share → Publish to web. Paste the published link or iframe URL, not the HTML.</p>
+                    <p class="control-help" data-i18n="website.helpInternet">Requires internet access. Some sites block embedding.</p>
                   </details>
                 </div>
               </section>
               <div id="slide-fields" class="control-fields"></div>
             </div>
             <section id="schedule-section" class="schedule-section" aria-labelledby="schedule-title" hidden>
-              <h3 id="schedule-title">Service schedule</h3>
-              <p id="schedule-help" class="control-help">Changes save automatically when an event is complete. Special events replace weekly services on the same date. The next session appears on the Welcome slide after the previous service starts.</p>
+              <h3 id="schedule-title" data-i18n="schedule.title">Service schedule</h3>
+              <p id="schedule-help" class="control-help" data-i18n="schedule.help">Events save when all fields are filled. Special events replace weekly events on the same date.</p>
               <fieldset id="schedule-editor" disabled aria-describedby="schedule-help">
                 <label class="schedule-toggle">
-                  <input id="schedule-enabled" type="checkbox" /> Show next session
+                  <input id="schedule-enabled" type="checkbox" /> <span data-i18n="schedule.showNext">Show next session</span>
                 </label>
-                <p class="control-help">Turning this off keeps your events.</p>
                 <div id="schedule-events" class="schedule-events">
                   <section aria-labelledby="schedule-weekly-title">
-                    <h4 id="schedule-weekly-title">Weekly events</h4>
+                    <h4 id="schedule-weekly-title" data-i18n="schedule.weekly">Weekly events</h4>
                     <div id="schedule-weekly" class="schedule-list"></div>
-                    <button id="schedule-add" class="schedule-add" type="button"><span aria-hidden="true">+</span> Add weekly event</button>
+                    <button id="schedule-add" class="schedule-add" type="button"><span aria-hidden="true">+</span> <span data-i18n="schedule.addWeekly">Add weekly event</span></button>
                   </section>
                   <section aria-labelledby="schedule-special-title">
-                    <h4 id="schedule-special-title">Special events</h4>
+                    <h4 id="schedule-special-title" data-i18n="schedule.special">Special events</h4>
                     <div id="schedule-special" class="schedule-list"></div>
-                    <button id="schedule-add-special" class="schedule-add" type="button"><span aria-hidden="true">+</span> Add special event</button>
+                    <button id="schedule-add-special" class="schedule-add" type="button"><span aria-hidden="true">+</span> <span data-i18n="schedule.addSpecial">Add special event</span></button>
                   </section>
                 </div>
-                <div class="control-actions"><button id="schedule-retry" type="button" class="primary" hidden>Retry saving</button></div>
+                <div class="control-actions"><button id="schedule-retry" type="button" class="primary" hidden data-i18n="schedule.retry">Retry saving</button></div>
               </fieldset>
-              <p id="schedule-status" class="control-status" role="status" aria-live="polite">Schedule editor is not connected.</p>
+              <p id="schedule-status" class="control-status" role="status" aria-live="polite" data-i18n="schedule.notConnected">Schedule editor is not connected.</p>
             </section>
             <section id="hymn-plan-editor" class="hymn-plan" aria-labelledby="hymn-plan-title" hidden>
-              <h3 id="hymn-plan-title">Hymn plan</h3>
+              <h3 id="hymn-plan-title" data-i18n="hymns.planTitle">Hymn plan</h3>
               <input id="selectedHymn" type="hidden" />
               <div class="control-field">
-                <input id="hymn-search" role="combobox" aria-label="Search hymn by number or title" aria-autocomplete="list" aria-controls="hymn-suggestions" aria-expanded="false" placeholder="e.g. 184 or Great is Thy Faithfulness" autocomplete="off" />
+                <input id="hymn-search" role="combobox" aria-label="Search hymns by number or title" data-i18n-aria-label="hymns.search" aria-autocomplete="list" aria-controls="hymn-suggestions" aria-expanded="false" placeholder="Search hymns by number or title" data-i18n-placeholder="hymns.search" autocomplete="off" />
               </div>
               <div class="relative">
-                <div id="hymn-suggestions" role="listbox" aria-label="Matching hymns" class="absolute left-0 right-0 top-full z-20 mt-2 hidden max-h-64 overflow-y-auto rounded-md border border-slate-200 bg-white shadow-lg"></div>
+                <div id="hymn-suggestions" role="listbox" aria-label="Matching hymns" data-i18n-aria-label="hymns.matches" class="absolute left-0 right-0 top-full z-20 mt-2 hidden max-h-64 overflow-y-auto rounded-md border border-slate-200 bg-white shadow-lg"></div>
               </div>
               <div id="selected-hymns"></div>
-              <div id="hymn-empty-state" class="control-help">Use the arrow keys to choose a hymn and Enter to add it. Drag or use the move buttons to reorder.</div>
             </section>
           </div>
           <div class="draft-preview">
             <section id="draft-preview" aria-labelledby="draft-preview-title">
-              <h3 id="draft-preview-title">Slide Preview</h3>
+              <h3 id="draft-preview-title" data-i18n="preview.title">Preview</h3>
               <div class="slide-frame"><div id="preview-slide"></div></div>
               <p id="layout-warning" class="control-status warning" role="status"></p>
             </section>
             <section id="google-slides-controls" aria-labelledby="google-slides-title" hidden>
-              <h3 id="google-slides-title" tabindex="-1">Google Slides controls</h3>
+              <h3 id="google-slides-title" tabindex="-1" data-i18n="google.title">Google Slides controls</h3>
               <p id="google-slides-help" class="control-help"></p>
-              <img id="google-slides-preview" alt="Live projector output" hidden />
+              <img id="google-slides-preview" alt="Live projector output" data-i18n-alt="google.previewAlt" hidden />
               <p id="google-slides-preview-status" class="control-status" role="status" hidden></p>
-              <div class="control-actions google-slides-navigation" role="group" aria-label="Live Google Slides navigation">
+              <div class="control-actions google-slides-navigation" role="group" aria-label="Live Google Slides navigation" data-i18n-aria-label="google.navigation">
                 <button id="google-slides-previous" type="button" disabled>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m15 18-6-6 6-6" /></svg>
-                  Previous slide
+                  <span data-i18n="google.previous">Previous slide</span>
                 </button>
                 <button id="google-slides-next" type="button" disabled>
-                  Next slide
+                  <span data-i18n="google.next">Next slide</span>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m9 6 6 6-6 6" /></svg>
                 </button>
               </div>
@@ -120,15 +118,8 @@
 
         <div class="editor-update">
           <div id="slide-update-actions" class="control-actions" hidden>
-            <button id="update-slide" type="button" class="primary">Update slide</button>
-            <div id="slide-status" class="slide-sync-status" role="status" aria-atomic="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M6.5 18.5a5 5 0 0 1-.7-9.95 6.5 6.5 0 0 1 12.35-1.1 5.55 5.55 0 0 1-.65 11.05Z" />
-                <path data-status-icon="check" d="m8.8 12.7 2.2 2.2 4.5-4.6" />
-                <path data-status-icon="unsaved" d="M12 9v3.5m0 2.7v.1" />
-              </svg>
-              <span class="slide-sync-label"></span>
-            </div>
+            <button id="update-slide" type="button" class="primary" data-i18n="editor.saveDraft">Save draft</button>
+            <span id="slide-status" class="slide-sync-status" role="status" aria-atomic="true"></span>
           </div>
           <p id="slide-status-error" class="control-status error" role="status" aria-live="polite" hidden></p>
         </div>

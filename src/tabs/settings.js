@@ -5,27 +5,32 @@ window.adminTabModules.Settings = {
 }
 
 function initAppUpdates() {
+  const i18n = window.I18n
   const api = window.electronAPI
   const version = document.getElementById('app-version')
   const check = document.getElementById('check-app-update')
   const download = document.getElementById('download-app-update')
   const status = document.getElementById('app-update-status')
-  function message(text, error = false) {
-    status.textContent = text
-    status.classList.toggle('error', error)
+  function message(key, params) {
+    i18n.setText(status, key, params)
+    status.classList.toggle('error', false)
+  }
+  function failure(text) {
+    i18n.setPlainText(status, text)
+    status.classList.toggle('error', true)
   }
   if (api?.getAppVersion) {
     api.getAppVersion().then(value => {
-      version.textContent = value
+      i18n.setPlainText(version, value)
     }).catch(error => {
       console.error('Unable to load application version', error)
-      version.textContent = 'Unavailable'
+      i18n.setText(version, 'settings.versionUnavailable')
     })
   } else {
-    version.textContent = 'Available in the desktop app'
+    i18n.setText(version, 'settings.versionDesktopOnly')
   }
   if (!api?.checkForAppUpdate || !api?.downloadAppUpdate) {
-    message('Update checks are available in the desktop app.')
+    message('settings.updatesDesktopOnly')
     return
   }
 
@@ -33,15 +38,16 @@ function initAppUpdates() {
   check.addEventListener('click', async () => {
     check.disabled = true
     download.hidden = true
-    message('Checking GitHub for updates…')
+    message('settings.checking')
     try {
       const result = await api.checkForAppUpdate()
       if (!result.ok) throw new Error(result.error)
       download.hidden = !result.version
-      message(result.version ? `Version ${result.version} is available.` : 'No newer stable version is available.')
+      if (result.version) message('settings.updateAvailable', { version: result.version })
+      else message('settings.upToDate')
     } catch (error) {
       console.error('Unable to check for app updates', error)
-      message(error.message, true)
+      failure(error.message)
     } finally {
       check.disabled = false
     }
@@ -52,10 +58,10 @@ function initAppUpdates() {
     try {
       const result = await api.downloadAppUpdate()
       if (!result.ok) throw new Error(result.error)
-      message('Download opened in your browser. When ready, close the app and install the update.')
+      message('settings.downloadOpened')
     } catch (error) {
       console.error('Unable to open app update', error)
-      message(error.message, true)
+      failure(error.message)
     } finally {
       check.disabled = false
       download.disabled = false
@@ -64,18 +70,19 @@ function initAppUpdates() {
 }
 
 window.initSettings = function () {
+  const i18n = window.I18n
   initAppUpdates()
   const githubLink = document.getElementById('app-github-link')
   const githubStatus = document.getElementById('app-github-status')
   if (window.electronAPI?.openGitHubProject) {
     githubLink.addEventListener('click', async event => {
       event.preventDefault()
-      githubStatus.textContent = ''
+      i18n.setText(githubStatus, '')
       try {
         await window.electronAPI.openGitHubProject()
       } catch (error) {
         console.error('Unable to open GitHub project', error)
-        githubStatus.textContent = 'Unable to open the browser. Please try again.'
+        i18n.setText(githubStatus, 'settings.githubOpenFailed')
       }
     })
   }
@@ -83,49 +90,62 @@ window.initSettings = function () {
   const apply = document.getElementById('apply-projector-monitor')
   const status = document.getElementById('projector-monitor-status')
   let applying = false
-  function message(text, error = false) {
-    status.textContent = text
+  let lastState
+  function message(key, error = false, params) {
+    i18n.setText(status, key, params)
     status.classList.toggle('error', error)
   }
+  function failure(text) {
+    i18n.setPlainText(status, text)
+    status.classList.toggle('error', true)
+  }
   function render(state) {
+    lastState = state
     const previous = Number(select.value)
     select.replaceChildren()
     state.displays.forEach((display, index) => {
       const option = document.createElement('option')
       option.value = String(display.id)
-      option.textContent = `${index + 1}. ${display.label} — ${display.width} × ${display.height}${display.primary ? ' (primary)' : ''}${display.id === state.activeDisplayId ? ' · projector here' : ''}${display.id === state.savedDisplayId ? ' · saved' : ''}`
+      const notes = [
+        display.id === state.activeDisplayId && i18n.t('monitors.projectorHere'),
+        display.id === state.savedDisplayId && i18n.t('monitors.saved')
+      ].filter(Boolean).map(note => ` · ${note}`).join('')
+      option.textContent = `${index + 1}. ${display.label} — ${display.width} × ${display.height}${display.primary ? i18n.t('monitors.primary') : ''}${notes}`
       select.appendChild(option)
     })
     const chosen = state.displays.find(display => display.id === previous)?.id
       ?? state.displays.find(display => display.id === state.savedDisplayId)?.id
       ?? state.activeDisplayId
     if (chosen !== null && chosen !== undefined) select.value = String(chosen)
-    document.getElementById('projector-monitor-warning').textContent = state.warning
+    i18n.setPlainText(document.getElementById('projector-monitor-warning'), state.warning)
     select.disabled = applying || !state.displays.length
     apply.disabled = select.disabled
   }
   if (!window.electronAPI?.getProjectorMonitors) {
-    message('Monitor settings are available when running the application in Electron.', true)
+    message('settings.monitorsElectronOnly', true)
     return
   }
   window.electronAPI.onProjectorMonitors(render)
   window.electronAPI.getProjectorMonitors().then(render).catch(error => {
     console.error('Unable to load projector monitors', error)
-    message(`Unable to load monitors: ${error.message}`, true)
+    message('settings.monitorsLoadFailed', true, { error: error.message })
+  })
+  document.addEventListener('language-change', () => {
+    if (lastState) render(lastState)
   })
   apply.addEventListener('click', async () => {
     applying = true
     select.disabled = true
     apply.disabled = true
-    message('Moving projector and saving monitor…')
+    message('settings.monitorMoving')
     try {
       const result = await window.electronAPI.selectProjectorMonitor(Number(select.value))
       if (result.state) render(result.state)
       if (!result.ok) throw new Error(result.error)
-      message('Projector monitor saved on this device. It will be used on the next launch.')
+      message('settings.monitorSaved')
     } catch (error) {
       console.error('Unable to apply projector monitor', error)
-      message(error.message, true)
+      failure(error.message)
     } finally {
       applying = false
       select.disabled = !select.options.length

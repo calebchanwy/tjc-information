@@ -2,10 +2,10 @@ window.adminTabModules = window.adminTabModules || {}
 window.adminTabModules.Service = { file: 'tabs/service.html' }
 
 window.initHymnPanel = function () {
+  const i18n = window.I18n
   const search = document.getElementById('hymn-search')
   const suggestions = document.getElementById('hymn-suggestions')
   const list = document.getElementById('selected-hymns')
-  const empty = document.getElementById('hymn-empty-state')
   const searchableEntries = Object.entries(window.hymnLibrary || {}).map(([number, title]) => {
     const entry = [number, title]
     const label = `${number} - ${title}`
@@ -39,8 +39,8 @@ window.initHymnPanel = function () {
   }
   function renderPlan() {
     list.replaceChildren()
-    empty.hidden = Boolean(selected.length)
-    selected.forEach(([number, title], index) => {
+    selected.forEach(([number, libraryTitle], index) => {
+      const title = libraryTitle ?? i18n.t('hymns.customNumber')
       const item = document.createElement('div')
       item.className = 'hymn-plan-item rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm'
       item.draggable = true
@@ -52,14 +52,14 @@ window.initHymnPanel = function () {
       const isSelected = current.value === number
       const selectTarget = document.createElement('span')
       selectTarget.className = 'hymn-select-target'
-      selectTarget.title = isSelected ? 'Clear hymn selection' : 'Select hymn'
+      selectTarget.title = i18n.t(isSelected ? 'hymns.clearSelection' : 'hymns.select')
       const selection = icon(isSelected
         ? ['M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20', 'M7 12l3 3 7-7']
         : ['M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20'])
       selection.setAttribute('class', 'hymn-highlight-state')
       selectTarget.appendChild(selection)
       label.append(caption, selectTarget)
-      label.setAttribute('aria-label', `Select hymn ${number}: ${title}`)
+      label.setAttribute('aria-label', i18n.t('hymns.selectNamed', { number, title }))
       label.setAttribute('aria-pressed', String(isSelected))
       label.addEventListener('click', () => {
         current.value = current.value === number ? '' : number
@@ -69,9 +69,10 @@ window.initHymnPanel = function () {
       item.appendChild(label)
       const remove = document.createElement('button')
       remove.type = 'button'
-      remove.className = 'text-red-600 px-2 py-1'
-      remove.textContent = '✕'
-      remove.setAttribute('aria-label', `Remove hymn ${number}`)
+      remove.className = 'hymn-remove'
+      remove.textContent = '×'
+      remove.title = i18n.t('hymns.remove', { number })
+      remove.setAttribute('aria-label', remove.title)
       remove.addEventListener('click', () => {
         selected.splice(index, 1)
         if (current.value === number) current.value = selected[Math.min(index, selected.length - 1)]?.[0] || ''
@@ -89,18 +90,18 @@ window.initHymnPanel = function () {
       const actions = document.createElement('div')
       actions.className = 'hymn-reorder-actions'
       actions.setAttribute('role', 'group')
-      actions.setAttribute('aria-label', `Reorder hymn ${number}`)
-      for (const [direction, labelText] of [[-1, 'earlier'], [1, 'later']]) {
+      actions.setAttribute('aria-label', i18n.t('hymns.reorder', { number }))
+      for (const [direction, phrase, titlePhrase] of [[-1, 'hymns.moveEarlier', 'hymns.moveEarlierTitle'], [1, 'hymns.moveLater', 'hymns.moveLaterTitle']]) {
         const move = document.createElement('button')
         move.type = 'button'
         move.appendChild(icon([
           'M3 6h8M3 12h8M3 18h8',
           direction === -1 ? 'M18 20V4m-4 4 4-4 4 4' : 'M18 4v16m-4-4 4 4 4-4'
         ]))
-        move.title = `Move hymn ${labelText} in plan`
+        move.title = i18n.t(titlePhrase)
         move.className = 'hymn-reorder-button'
         move.dataset.direction = String(direction)
-        move.setAttribute('aria-label', `Move hymn ${number} ${labelText}`)
+        move.setAttribute('aria-label', i18n.t(phrase, { number }))
         move.disabled = index + direction < 0 || index + direction >= selected.length
         move.addEventListener('click', () => {
           const [entry] = selected.splice(index, 1)
@@ -222,21 +223,21 @@ window.initHymnPanel = function () {
     if (match) add(match.entry)
     else {
       const error = document.getElementById('slide-status-error')
-      error.textContent = 'No exact hymn match. Choose a search result or enter a known hymn number.'
+      i18n.setText(error, 'hymns.noExactMatch')
       error.hidden = false
     }
   })
   window.hymnPlanController = {
-    setPlan(numbers, label, selectedHymn) {
+    setPlan(numbers, selectedHymn) {
       selected = window.Presentation.hymnNumbers(numbers)
-        .map(number => [number, window.hymnLibrary[number] || 'Custom hymn number'])
+        .map(number => [number, window.hymnLibrary[number] || null])
       current.value = selectedHymn === '' || selected.some(([number]) => number === selectedHymn) ? selectedHymn : selected[0]?.[0] || ''
       draggedIndex = null
       search.value = ''
       closeSuggestions()
-      document.getElementById('hymn-plan-title').textContent = `${label} · hymn plan`
       renderPlan()
     }
   }
+  document.addEventListener('language-change', () => renderPlan())
   renderPlan()
 }

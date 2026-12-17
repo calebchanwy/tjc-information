@@ -1,0 +1,132 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+const vm = require('node:vm')
+const languages = {
+  en: require('../src/i18n/en'),
+  'zh-Hant': require('../src/i18n/zh-Hant')
+}
+const i18n = require('../src/i18n/i18n')
+const presentation = require('../src/presentation')
+
+const src = path.join(__dirname, '../src')
+const english = languages.en.phrases
+const placeholders = text => [...text.matchAll(/\{(\w+)\}/g)].map(match => match[1]).sort()
+
+function sourceFiles(directory = src) {
+  return fs.readdirSync(directory, { withFileTypes: true }).flatMap(entry => {
+    const file = path.join(directory, entry.name)
+    if (entry.isDirectory()) return ['styles', 'i18n'].includes(entry.name) ? [] : sourceFiles(file)
+    return /\.(?:js|html)$/.test(entry.name) ? [file] : []
+  })
+}
+
+test('every language has every English phrase with the same placeholders', () => {
+  for (const [id, { name, phrases }] of Object.entries(languages)) {
+    assert.ok(name?.trim(), `${id} needs a name`)
+    assert.deepEqual(Object.keys(phrases).sort(), Object.keys(english).sort(), `${id} phrase keys`)
+    for (const [key, text] of Object.entries(phrases)) {
+      assert.ok(typeof text === 'string' && text.trim(), `${id} ${key} is empty`)
+      assert.deepEqual(placeholders(text), placeholders(english[key]), `${id} ${key} placeholders`)
+    }
+  }
+})
+
+test('translation fills parameters and falls back to English, then to the key', t => {
+  const warn = t.mock.method(console, 'warn', () => {})
+  assert.equal(i18n.translate('zh-Hant', 'live.showing', { label: '代禱事項' }), '投影中：代禱事項')
+  assert.equal(i18n.resolveLanguage('fr'), 'en')
+  assert.equal(i18n.resolveLanguage('toString'), 'en')
+  assert.equal(i18n.translate('fr', 'live.showing', { label: 'Prayer requests' }), 'Live: Prayer requests')
+  const chinese = languages['zh-Hant'].phrases
+  const blank = chinese['live.blank']
+  delete chinese['live.blank']
+  try {
+    assert.equal(i18n.translate('zh-Hant', 'live.blank'), 'Projector is blank')
+  } finally {
+    chinese['live.blank'] = blank
+  }
+  assert.equal(i18n.translate('zh-Hant', 'missing.phrase'), 'missing.phrase')
+  assert.equal(i18n.translate('en', 'missing.phrase'), 'missing.phrase')
+  assert.equal(warn.mock.callCount(), 1)
+})
+
+test('changing language re-translates tagged text and attributes and is remembered', () => {
+  class Element {
+    constructor() { this.dataset = {}; this.attributes = {}; this.textContent = '' }
+    getAttribute(name) { return this.attributes[name] ?? null }
+    setAttribute(name, value) { this.attributes[name] = value }
+  }
+  function load(storage) {
+    const elements = []
+    const events = []
+    const document = {
+      documentElement: {},
+      querySelectorAll: () => elements,
+      dispatchEvent: event => events.push(event.type)
+    }
+    const window = { document, localStorage: { getItem: key => storage[key] ?? null, setItem: (key, value) => { storage[key] = value } } }
+    const context = vm.createContext({ window, console, Event: class { constructor(type) { this.type = type } } })
+    for (const file of ['en.js', 'zh-Hant.js', 'i18n.js']) vm.runInContext(fs.readFileSync(path.join(src, 'i18n', file), 'utf8'), context)
+    const create = () => { const element = new Element(); elements.push(element); return element }
+    return { I18n: window.I18n, document, events, create }
+  }
+
+  const storage = {}
+  const { I18n, document, events, create } = load(storage)
+  assert.equal(I18n.language, 'en')
+  const status = create()
+  const button = create()
+  const version = create()
+  I18n.setText(status, 'live.showing', { label: 'Hymnal' })
+  I18n.setAttribute(button, 'aria-label', 'hymns.remove', { number: 184 })
+  I18n.setPlainText(version, '1.2.0')
+  assert.equal(status.textContent, 'Live: Hymnal')
+  assert.equal(button.getAttribute('aria-label'), 'Remove hymn 184')
+
+  I18n.setLanguage('zh-Hant')
+  assert.equal(document.documentElement.lang, 'zh-Hant')
+  assert.equal(status.textContent, '投影中：Hymnal')
+  assert.equal(button.getAttribute('aria-label'), '移除詩歌 184')
+  assert.equal(version.textContent, '1.2.0')
+  assert.deepEqual(events, ['language-change'])
+  I18n.setText(status, '')
+  I18n.setLanguage('zh-Hant')
+  assert.equal(status.textContent, '')
+  assert.deepEqual(events, ['language-change'])
+
+  assert.equal(load(storage).I18n.language, 'zh-Hant')
+  assert.equal(load({ 'tjc-control-center-language': 'xx' }).I18n.language, 'en')
+})
+
+test('every phrase the Control Center uses exists', () => {
+  const namespaces = new Set(Object.keys(english).map(key => key.split('.')[0]))
+  const used = new Set()
+  for (const file of sourceFiles()) {
+    const text = fs.readFileSync(file, 'utf8')
+    for (const [, key] of text.matchAll(/data-i18n(?:-(?:title|aria-label|placeholder|alt))?="([^"]+)"/g)) used.add(key)
+    for (const [, key] of text.matchAll(/['"]([A-Za-z]+\.[\w-]+)['"]/g)) {
+      if (namespaces.has(key.split('.')[0])) used.add(key)
+    }
+  }
+  const controls = fs.readFileSync(path.join(src, 'tabs/service-controls.js'), 'utf8')
+  const definitions = controls.match(/const definitions = \{([\s\S]*?)\n {2}\}/)[1]
+  for (const [, key, placeholder] of definitions.matchAll(/(\w+): \['\w+'(, true)?\]/g)) {
+    used.add(`fields.${key}`)
+    if (placeholder) used.add(`placeholders.${key}`)
+  }
+  for (const key of ['englishBook', 'chineseBook']) used.add(`fields.${key}Suggestions`)
+  for (const [, key] of controls.match(/const customTextParts = \[(.*?)\]/)[1].matchAll(/'(\w+)'/g)) used.add(`customTextParts.${key}`)
+  for (const slide of presentation.slides) used.add(`slides.${slide.id}`)
+  for (const layout of presentation.layouts) used.add(`layouts.${layout.id}`).add(`layoutCaptions.${layout.id}`)
+  for (const fields of Object.values(presentation.textStyleFields)) fields.forEach(field => used.add(`textParts.${field.key}`))
+  for (const field of presentation.styleFieldsFor('custom-1')) used.add(`textParts.${field.key}`)
+  for (const part of Object.keys(presentation.communionParts)) used.add(`communionParts.${part}`)
+  for (let day = 0; day < 7; day++) used.add(`days.${day}`)
+
+  const missing = [...used].filter(key => !Object.hasOwn(english, key))
+  assert.deepEqual(missing, [])
+  const unused = Object.keys(english).filter(key => !used.has(key))
+  assert.deepEqual(unused, [])
+})

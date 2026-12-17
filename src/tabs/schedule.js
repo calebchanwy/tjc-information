@@ -1,5 +1,4 @@
 ;(() => {
-  const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
   let nextId = 0
 
   window.initScheduleEditor = function ({ getSchedule, getEnabled, onSave }) {
@@ -15,18 +14,19 @@
     if (!editor || !events || !weekly || !special || !enabled || !add || !addSpecial || !retry || !status) {
       throw new Error('Schedule editor is missing required controls.')
     }
+    const i18n = window.I18n
     const rows = new WeakMap()
     let savedState
 
-    function message(text, error = false) {
-      status.textContent = text
+    function message(key, error = false, params) {
+      i18n.setText(status, key, params)
       status.classList.toggle('error', error)
     }
 
     function labelRow(row, number) {
-      const label = `${row.dataset.type === 'special' ? 'Special' : 'Weekly'} event ${number}`
-      row.setAttribute('aria-label', label)
-      row.querySelector('.schedule-delete').setAttribute('aria-label', `Delete ${label.toLowerCase()}`)
+      const special = row.dataset.type === 'special'
+      i18n.setAttribute(row, 'aria-label', special ? 'schedule.specialEvent' : 'schedule.weeklyEvent', { number })
+      i18n.setAttribute(row.querySelector('.schedule-delete'), 'aria-label', special ? 'schedule.deleteSpecialEvent' : 'schedule.deleteWeeklyEvent', { number })
     }
 
     function addEvent(event = {}, type = Object.hasOwn(event, 'date') ? 'special' : 'weekly') {
@@ -41,14 +41,14 @@
       const fields = document.createElement('div')
       fields.className = 'schedule-row-fields'
 
-      function field(key, labelText, element) {
+      function field(key, captionKey, element) {
         controls[key] = element
         const label = document.createElement('label')
         label.className = 'control-field'
         label.htmlFor = `${id}-${key}`
         const caption = document.createElement('span')
         caption.className = 'schedule-field-caption'
-        caption.textContent = labelText
+        i18n.setText(caption, captionKey)
         label.appendChild(caption)
         element.id = label.htmlFor
         element.dataset.field = key
@@ -63,33 +63,33 @@
       const name = document.createElement('input')
       name.type = 'text'
       name.maxLength = 100
-      name.placeholder = 'Event name'
+      i18n.setAttribute(name, 'placeholder', 'schedule.eventName')
       name.value = typeof event.name === 'string' ? event.name : ''
-      field('name', 'Event name', name)
+      field('name', 'schedule.eventName', name)
       if (type === 'special') {
         const date = document.createElement('input')
         date.type = 'date'
         date.value = typeof event.date === 'string' ? event.date : ''
-        field('date', 'Date', date)
+        field('date', 'schedule.date', date)
       } else {
         const day = document.createElement('select')
         const placeholder = document.createElement('option')
         placeholder.value = ''
-        placeholder.textContent = 'Select a day'
+        i18n.setText(placeholder, 'schedule.selectDay')
         day.appendChild(placeholder)
-        days.forEach((dayName, index) => {
+        for (let index = 0; index < 7; index++) {
           const option = document.createElement('option')
           option.value = String(index)
-          option.textContent = dayName
+          i18n.setText(option, `days.${index}`)
           day.appendChild(option)
-        })
+        }
         day.value = Number.isInteger(event.day) && event.day >= 0 && event.day <= 6 ? String(event.day) : ''
-        field('day', 'Day', day)
+        field('day', 'schedule.day', day)
       }
       const time = document.createElement('input')
       time.type = 'time'
       time.value = typeof event.start === 'string' ? event.start : ''
-      field('start', 'Start time', time)
+      field('start', 'schedule.startTime', time)
       const remove = document.createElement('button')
       remove.type = 'button'
       remove.className = 'schedule-delete'
@@ -127,7 +127,7 @@
       schedule.forEach(event => addEvent(event || {}))
       savedState = JSON.stringify({ schedule, enabled: enabledValue })
     } catch (error) {
-      message(`Unable to load schedule: ${error.message}`, true)
+      message('schedule.loadFailed', true, { error: error.message })
       return
     }
 
@@ -177,19 +177,17 @@
       try {
         if (state !== savedState && onSave(schedule, enabled.checked) !== true) {
           retry.hidden = false
-          message('Unable to save schedule. Your changes are still available to retry.', true)
+          message('schedule.saveFailed', true)
           return
         }
         savedState = state
         for (const [row, entry] of completed) rows.get(row).saved = entry
         retry.hidden = true
-        message(incomplete
-          ? 'Complete each event to save it. Incomplete edits keep the last saved event.'
-          : 'Schedule saved automatically.')
+        message(incomplete ? 'schedule.incomplete' : 'schedule.saved')
       } catch (error) {
         console.error('Unable to save schedule', error)
         retry.hidden = false
-        message('Unable to save schedule. Your changes are still available to retry.', true)
+        message('schedule.saveFailed', true)
       }
     }
     editor.disabled = false

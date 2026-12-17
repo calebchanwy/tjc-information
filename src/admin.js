@@ -1,4 +1,6 @@
 const $ = id => document.getElementById(id)
+const i18n = window.I18n
+i18n.apply(document)
 
 const moduleRegistry = window.adminTabModules || {}
 const tabOrder = ['Service', 'Personalisation', 'Settings']
@@ -33,13 +35,15 @@ function loadTabModules() {
       return await response.text()
     } catch (error) {
       console.error(error)
-      return `<section class="tab-panel hidden" data-tab-panel="${tabName}"><div class="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">Unable to load ${tabName} tab.</div></section>`
+      return `<section class="tab-panel hidden" data-tab-panel="${tabName}"><div class="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700" data-i18n="app.tabLoadFailed"></div></section>`
     }
   }))
 }
 
 function renderTabModules(panels) {
-  document.getElementById('tab-content').innerHTML = panels.join('')
+  const tabContent = document.getElementById('tab-content')
+  tabContent.innerHTML = panels.join('')
+  i18n.apply(tabContent)
   navTabs = Array.from(document.querySelectorAll('.nav-tab'))
   tabPanels = Array.from(document.querySelectorAll('.tab-panel'))
   if (navTabs.length) {
@@ -52,8 +56,42 @@ function renderTabModules(panels) {
 sidebarToggle?.addEventListener('click', () => {
   const collapsed = sidebar.toggleAttribute('data-collapsed')
   sidebarToggle.setAttribute('aria-expanded', String(!collapsed))
-  sidebarToggle.setAttribute('aria-label', collapsed ? 'Expand sidebar' : 'Collapse sidebar')
+  i18n.setAttribute(sidebarToggle, 'aria-label', collapsed ? 'sidebar.expand' : 'sidebar.collapse')
 })
+
+function renderLanguageToggle() {
+  const toggle = $('language-toggle')
+  if (!toggle) return
+  const options = i18n.languages.map(({ id, name }, index) => {
+    const option = document.createElement('label')
+    option.className = 'language-option'
+    const input = document.createElement('input')
+    input.type = 'radio'
+    input.name = 'language'
+    input.value = id
+    input.checked = id === i18n.language
+    if (input.checked) toggle.style.setProperty('--language-index', index)
+    input.addEventListener('change', () => {
+      if (!input.checked) return
+      toggle.style.setProperty('--language-index', index)
+      i18n.setLanguage(id)
+    })
+    const label = document.createElement('span')
+    label.lang = id
+    label.textContent = name
+    option.append(input, label)
+    return option
+  })
+  toggle.replaceChildren(...options)
+}
+
+function shareLanguage() {
+  window.electronAPI?.setLanguage?.(i18n.language)?.catch(error => console.error('Unable to share the language with the app', error))
+}
+
+renderLanguageToggle()
+shareLanguage()
+document.addEventListener('language-change', shareLanguage)
 
 function setActiveTab(tabName) {
   navTabs.forEach((button) => {
@@ -73,9 +111,7 @@ function setActiveTab(tabName) {
     panel.classList.toggle('hidden', !isVisible)
   })
 
-  if (adminPanelTitle) {
-    adminPanelTitle.textContent = tabName
-  }
+  i18n.setText(adminPanelTitle, `tabs.${tabName}`)
   document.dispatchEvent(new Event('admin-tab-change'))
 }
 
@@ -162,7 +198,7 @@ Promise.all([
   const message = document.createElement('p')
   message.className = 'control-status error'
   message.setAttribute('role', 'alert')
-  message.textContent = 'Unable to load admin controls. Please restart the application.'
+  i18n.setText(message, 'app.loadFailed')
   document.getElementById('tab-content').replaceChildren(message)
 })
 
@@ -299,6 +335,7 @@ function renderBookSuggestions(inputId, listId, isEnglish) {
       }
 
       input.value = isEnglish ? (getTranslatedEnglishBook(option) || option) : option
+      window.serviceController.refreshDraftSaveStatus()
       closeBookSuggestions(input, list)
     })
 

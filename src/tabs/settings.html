@@ -1,117 +1,95 @@
 <section data-tab-panel="Settings" class="tab-panel hidden">
-  <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-    <h2 class="text-xl font-semibold text-slate-900">Settings</h2>
-    <p class="mt-2 text-sm text-slate-600">Manage the projector, slides, editing preferences and app updates.</p>
-
-    <section class="mt-6" aria-labelledby="display-settings-title">
-      <h3 id="display-settings-title" class="text-lg font-semibold text-slate-900">Projector and preview</h3>
-      <div class="mt-3 space-y-4">
-        <section class="rounded-xl border border-slate-200 p-4" aria-labelledby="monitor-settings-title">
-          <h4 id="monitor-settings-title" class="font-semibold">Projector monitor</h4>
-          <p class="control-help">Choose the display for the projector. Applying moves the live projector and saves the monitor on this device for the next launch.</p>
-          <label class="control-field" for="projector-monitor">Connected monitors
-            <select id="projector-monitor" disabled></select>
-          </label>
-          <p id="projector-monitor-warning" class="control-status warning" role="status"></p>
-          <div class="control-actions">
-            <button id="apply-projector-monitor" type="button" class="primary" disabled>Apply &amp; save monitor</button>
-          </div>
-          <p id="projector-monitor-status" class="control-status" role="status" aria-live="polite"></p>
-        </section>
-        <section class="rounded-xl border border-slate-200 p-4" aria-labelledby="preview-settings-title">
-          <h4 id="preview-settings-title" class="font-semibold">Screen proportions</h4>
-          <label class="control-field" for="projector-aspect-ratio">Projector aspect ratio
-            <select id="projector-aspect-ratio" disabled>
-              <option value="auto">Match connected display (automatic)</option>
-              <option value="16/9">16:9 widescreen</option>
-              <option value="4/3">4:3 standard</option>
-              <option value="16/10">16:10 widescreen</option>
-              <option value="21/9">21:9 ultrawide</option>
+  <div class="settings-workspace">
+    <section class="control-card" aria-labelledby="display-settings-title">
+      <h2 id="display-settings-title" data-i18n="settings.projectorAndPreview">Projector and preview</h2>
+      <div class="monitor-row control-actions">
+        <label class="control-field" for="projector-monitor"><span data-i18n="settings.monitor">Projector monitor</span>
+          <select id="projector-monitor" disabled aria-describedby="monitor-help"></select>
+        </label>
+        <button id="apply-projector-monitor" type="button" class="primary" disabled data-i18n="settings.applyMonitor">Apply &amp; save</button>
+      </div>
+      <p id="monitor-help" class="control-help" data-i18n="settings.monitorHelp">Moves the live projection to this display and remembers it for next time.</p>
+      <p id="projector-monitor-warning" class="control-status warning" role="status"></p>
+      <p id="projector-monitor-status" class="control-status" role="status"></p>
+      <div class="control-fields">
+        <div>
+          <label class="control-field" for="projector-aspect-ratio"><span data-i18n="settings.aspectRatio">Projector aspect ratio</span>
+            <select id="projector-aspect-ratio" disabled aria-describedby="aspect-help">
+              <option value="auto" data-i18n="ratios.matchDisplay">Match display</option>
+              <option value="16/9" data-i18n="ratios.widescreen16x9">16:9 widescreen</option>
+              <option value="4/3" data-i18n="ratios.standard4x3">4:3 standard</option>
+              <option value="16/10" data-i18n="ratios.widescreen16x10">16:10 widescreen</option>
+              <option value="21/9" data-i18n="ratios.ultrawide21x9">21:9 ultrawide</option>
               <option value="3/2">3:2</option>
               <option value="5/4">5:4</option>
             </select>
           </label>
-          <p class="control-help">Applies immediately and is saved on this device. Fixed ratios add black bars when needed rather than stretching slides.</p>
+          <p id="aspect-help" class="control-help" data-i18n="settings.aspectHelp">Applies immediately. Fixed ratios may add black bars.</p>
           <p id="projector-aspect-ratio-status" class="control-status" role="status"></p>
-          <label class="control-field" for="preview-shape">Preview screen shape
-            <select id="preview-shape">
-              <option value="auto">Match projector output (automatic)</option>
-              <option value="16/9">16:9 widescreen</option>
-              <option value="4/3">4:3 standard</option>
-              <option value="16/10">16:10</option>
-              <option value="21/9">21:9 ultrawide</option>
+        </div>
+        <div>
+          <label class="control-field" for="preview-shape"><span data-i18n="settings.previewShape">Preview aspect ratio</span>
+            <select id="preview-shape" aria-describedby="preview-help">
+              <option value="auto" data-i18n="ratios.matchProjector">Match projector</option>
+              <option value="16/9" data-i18n="ratios.widescreen16x9">16:9 widescreen</option>
+              <option value="4/3" data-i18n="ratios.standard4x3">4:3 standard</option>
+              <option value="16/10" data-i18n="ratios.widescreen16x10">16:10 widescreen</option>
+              <option value="21/9" data-i18n="ratios.ultrawide21x9">21:9 ultrawide</option>
             </select>
           </label>
-          <p class="control-help">Preview proportions do not change the live screen. Long text shrinks to fit; shorten drafts that exceed the safe area.</p>
-        </section>
-      </div>
-    </section>
-
-    <section class="mt-8" aria-labelledby="slide-settings-title">
-      <h3 id="slide-settings-title" class="text-lg font-semibold text-slate-900">Slide content</h3>
-      <div class="mt-3 space-y-4">
-        <section class="rounded-xl border border-slate-200 p-4" aria-labelledby="slide-visibility-title">
-          <h4 id="slide-visibility-title" class="font-semibold">Slide visibility</h4>
-          <p class="control-help">Choose which optional slides appear on the Service tab. Hidden slides keep their drafts, and what is live is not changed.</p>
-          <div id="slide-visibility" class="control-fields" role="group" aria-labelledby="slide-visibility-title"></div>
-        </section>
-        <section class="rounded-xl border border-slate-200 p-4" aria-labelledby="hymn-limits-title">
-          <h4 id="hymn-limits-title" class="font-semibold">Maximum hymns shown at a time</h4>
-          <div class="control-fields">
-            <label class="control-field" for="max-hymns">Service hymns
-              <input id="max-hymns" type="number" min="1" step="1" value="2" />
-            </label>
-            <label class="control-field" for="max-hymnal">Hymnal
-              <input id="max-hymnal" type="number" min="1" step="1" value="3" />
-            </label>
-            <label class="control-field" for="max-communion">Holy Communion
-              <input id="max-communion" type="number" min="1" step="1" value="3" />
-            </label>
-          </div>
-          <p class="control-help">Saved separately. Applies when next shown or updated; the complete hymn plan is retained.</p>
-        </section>
-        <section class="rounded-xl border border-slate-200 p-4" aria-labelledby="reminder-settings-title">
-          <h4 id="reminder-settings-title" class="font-semibold">Device reminder</h4>
-          <label class="mt-2 flex items-center justify-between gap-4">
-            <span class="text-sm font-medium text-slate-700">Show device-reminder footer on slides</span>
-            <input id="showReminder" type="checkbox" checked class="h-4 w-4 rounded border-slate-300 text-[#2b3b76]" />
-          </label>
-          <p class="control-help">Applies to all slide drafts when next shown or updated. Reminder wording is fixed. The Silence devices slide always shows its main reminder banner.</p>
-        </section>
-      </div>
-    </section>
-
-    <section class="mt-8" aria-labelledby="editing-settings-title">
-      <h3 id="editing-settings-title" class="text-lg font-semibold text-slate-900">Editing preferences</h3>
-      <div class="mt-3 space-y-4">
-        <label class="flex items-center justify-between gap-4 rounded-xl border border-slate-200 p-4">
-          <span class="text-sm font-medium text-slate-700">Auto-fill the other language when typing an exact Bible book name</span>
-          <input id="autofill-books" type="checkbox" checked class="h-4 w-4 rounded border-slate-300 text-[#2b3b76]" />
-        </label>
-        <label class="flex items-center justify-between gap-4 rounded-xl border border-slate-200 p-4">
-          <span class="text-sm font-medium text-slate-700">Update the live slide on Enter in other fields</span>
-          <input id="update-on-enter" type="checkbox" class="h-4 w-4 rounded border-slate-300 text-[#2b3b76]" />
-        </label>
-      </div>
-    </section>
-
-    <section class="mt-8" aria-labelledby="app-settings-title">
-      <h3 id="app-settings-title" class="text-lg font-semibold text-slate-900">Application</h3>
-      <section class="mt-3 rounded-xl border border-slate-200 p-4" aria-labelledby="app-project-title">
-        <h4 id="app-project-title" class="font-semibold">GitHub project</h4>
-        <p class="control-help">View the source code, releases and project information.</p>
-        <p class="mt-2 text-sm"><a id="app-github-link" class="app-project-link" href="https://github.com/calebchanwy/tjc-information" target="_blank" rel="noopener noreferrer">github.com/calebchanwy/tjc-information</a></p>
-        <p id="app-github-status" class="control-status error" role="status" aria-live="polite"></p>
-      </section>
-      <section class="mt-3 rounded-xl border border-slate-200 p-4" aria-labelledby="app-updates-title">
-        <h4 id="app-updates-title" class="font-semibold">App updates</h4>
-        <p class="control-help">App version: <span id="app-version" aria-live="polite">Loading…</span></p>
-        <div class="control-actions">
-          <button id="check-app-update" type="button" class="primary" disabled>Check for updates</button>
-          <button id="download-app-update" type="button" class="primary" hidden>Download from GitHub</button>
+          <p id="preview-help" class="control-help" data-i18n="settings.previewHelp">Doesn’t change the projected slide.</p>
         </div>
-        <p id="app-update-status" class="control-status" role="status"></p>
-      </section>
+      </div>
+    </section>
+
+    <section class="control-card" aria-labelledby="slide-settings-title">
+      <h2 id="slide-settings-title" data-i18n="settings.slideContent">Slide content</h2>
+      <h3 id="slide-visibility-title" data-i18n="settings.slideVisibility">Show on the Service tab</h3>
+      <div id="slide-visibility" class="control-fields" role="group" aria-labelledby="slide-visibility-title"></div>
+      <p class="control-help" data-i18n="settings.slideVisibilityHelp">Hiding a slide keeps its draft and leaves the projector unchanged.</p>
+      <h3 id="hymn-limits-title" data-i18n="settings.maxHymns">Maximum hymns per slide</h3>
+      <div class="control-fields" role="group" aria-labelledby="hymn-limits-title">
+        <label class="control-field" for="max-hymns"><span data-i18n="slides.hymns">Service hymns</span>
+          <input id="max-hymns" type="number" min="1" step="1" value="2" />
+        </label>
+        <label class="control-field" for="max-hymnal"><span data-i18n="slides.hymnal">Hymnal</span>
+          <input id="max-hymnal" type="number" min="1" step="1" value="3" />
+        </label>
+        <label class="control-field" for="max-communion"><span data-i18n="slides.communion">Holy Communion</span>
+          <input id="max-communion" type="number" min="1" step="1" value="3" />
+        </label>
+      </div>
+      <p class="control-help" data-i18n="settings.maxHymnsHelp">The full hymn plan is kept.</p>
+      <label class="control-field checkbox-field">
+        <input id="showReminder" type="checkbox" checked />
+        <span data-i18n="settings.showReminder">Show a reminder to silence devices in the slide footer</span>
+      </label>
+    </section>
+
+    <section class="control-card" aria-labelledby="editing-settings-title">
+      <h2 id="editing-settings-title" data-i18n="settings.editing">Editing preferences</h2>
+      <label class="control-field checkbox-field">
+        <input id="autofill-books" type="checkbox" checked />
+        <span data-i18n="settings.autofillBooks">Auto-fill Bible book names in the other language</span>
+      </label>
+      <label class="control-field checkbox-field">
+        <input id="update-on-enter" type="checkbox" />
+        <span data-i18n="settings.updateOnEnter">Use Enter to update the live slide outside Bible fields</span>
+      </label>
+    </section>
+
+    <section class="control-card" aria-labelledby="app-updates-title">
+      <h2 id="app-updates-title" data-i18n="settings.appUpdates">App updates</h2>
+      <div class="app-info">
+        <p><span data-i18n="settings.appVersion">Version:</span> <span id="app-version" aria-live="polite" data-i18n="settings.loading">Loading…</span></p>
+        <a id="app-github-link" class="app-project-link" href="https://github.com/calebchanwy/tjc-information" target="_blank" rel="noopener noreferrer" data-i18n="settings.github">GitHub project</a>
+      </div>
+      <p id="app-github-status" class="control-status error" role="status" aria-live="polite"></p>
+      <div class="control-actions">
+        <button id="check-app-update" type="button" class="primary" disabled data-i18n="settings.checkUpdates">Check for updates</button>
+        <button id="download-app-update" type="button" class="primary" hidden data-i18n="settings.downloadUpdate">Download from GitHub</button>
+      </div>
+      <p id="app-update-status" class="control-status" role="status"></p>
     </section>
   </div>
 </section>

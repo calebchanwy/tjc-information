@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta http-equiv="X-UA-Compatible" content="IE=edge" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>True Jesus Church Information | Control Center</title>
+    <title data-i18n="app.title">True Jesus Church Information | Control Center</title>
     <!-- Use compiled Tailwind CSS (build with `npm run build:css`) -->
     <link rel="stylesheet" href="styles/output.css">
     <link rel="stylesheet" href="styles/identity.css">
@@ -15,36 +15,36 @@
     <div class="min-h-screen flex">
       <aside id="sidebar" data-collapsed class="text-white flex flex-col transition-all duration-200 ease-in-out">
         <div id="sidebar-logo" class="mb-4 flex items-center overflow-hidden">
-          <img class="sidebar-wordmark h-10 w-auto max-w-full object-contain" src="../assets/service_eng_white.png" alt="TJC Service" />
-          <img class="sidebar-dove" src="../assets/tjc_dove_white.png" alt="TJC Service" width="40" height="40" />
+          <img class="sidebar-wordmark h-10 w-auto max-w-full object-contain" src="../assets/service_eng_white.png" alt="TJC Service" data-i18n-alt="app.logoAlt" />
+          <img class="sidebar-dove" src="../assets/tjc_dove_white.png" alt="TJC Service" data-i18n-alt="app.logoAlt" width="40" height="40" />
         </div>
-        <button id="sidebar-toggle" type="button" class="inline-flex h-8 items-center justify-center rounded-md border border-white/10 bg-white/5 text-white/80 hover:bg-white/10" aria-label="Expand sidebar" aria-expanded="false" aria-controls="sidebar-nav">
+        <button id="sidebar-toggle" type="button" class="inline-flex h-8 items-center justify-center rounded-md border border-white/10 bg-white/5 text-white/80 hover:bg-white/10" aria-label="Expand sidebar" data-i18n-aria-label="sidebar.expand" aria-expanded="false" aria-controls="sidebar-nav">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-4 w-4" aria-hidden="true">
             <path d="M15 18l-6-6 6-6"/>
           </svg>
         </button>
 
         <nav id="sidebar-nav" class="space-y-2">
-          <button type="button" data-tab="Service" title="Service" class="nav-tab flex w-full items-center gap-3 rounded-lg px-4 py-3 text-left text-slate-200 transition hover:bg-white/5">
+          <button type="button" data-tab="Service" title="Service" data-i18n-title="tabs.Service" class="nav-tab flex w-full items-center gap-3 rounded-lg px-4 py-3 text-left text-slate-200 transition hover:bg-white/5">
             <span class="inline-flex h-7 w-7 items-center justify-center rounded-md bg-white/10">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-5 w-5" aria-hidden="true">
                 <rect x="2" y="3" width="20" height="14" rx="2"/>
                 <path d="M8 21h8m-4-4v4M10 7l5 3-5 3z"/>
               </svg>
             </span>
-            <span class="nav-label">Service</span>
+            <span class="nav-label" data-i18n="tabs.Service">Service</span>
           </button>
 
-          <button type="button" data-tab="Personalisation" title="Personalisation" class="nav-tab flex w-full items-center gap-3 rounded-lg px-4 py-3 text-left text-slate-200 transition hover:bg-white/5">
+          <button type="button" data-tab="Personalisation" title="Personalisation" data-i18n-title="tabs.Personalisation" class="nav-tab flex w-full items-center gap-3 rounded-lg px-4 py-3 text-left text-slate-200 transition hover:bg-white/5">
             <span class="inline-flex h-7 w-7 items-center justify-center rounded-md bg-white/10">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-5 w-5" aria-hidden="true">
                 <path d="M9 13 18 3a2.1 2.1 0 0 1 3 3L11 15M8 13a3.5 3.5 0 0 1 3 5.5C9.5 21 5.5 21 3 20c2-1 1.5-2.5 2-4.5A3 3 0 0 1 8 13z"/>
               </svg>
             </span>
-            <span class="nav-label">Personalisation</span>
+            <span class="nav-label" data-i18n="tabs.Personalisation">Personalisation</span>
           </button>
 
-          <button type="button" data-tab="Settings" title="Settings" class="nav-tab flex w-full items-center gap-3 rounded-lg px-4 py-3 text-left text-slate-200 transition hover:bg-white/5">
+          <button type="button" data-tab="Settings" title="Settings" data-i18n-title="tabs.Settings" class="nav-tab flex w-full items-center gap-3 rounded-lg px-4 py-3 text-left text-slate-200 transition hover:bg-white/5">
             <span class="inline-flex h-7 w-7 items-center justify-center rounded-md bg-white/10">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-5 w-5" aria-hidden="true">
                 <path d="M3 6h5m4 0h9M3 12h9m4 0h5M3 18h3m4 0h11"/>
@@ -53,7 +53,7 @@
                 <circle cx="8" cy="18" r="2"/>
               </svg>
             </span>
-            <span class="nav-label">Settings</span>
+            <span class="nav-label" data-i18n="tabs.Settings">Settings</span>
           </button>
         </nav>
       </aside>
@@ -61,8 +61,11 @@
       <main class="flex-1 min-w-0 p-6 lg:p-8">
         <div class="w-full">
           <header>
-            <h1 id="admin-panel-title" class="text-2xl font-semibold text-slate-900">Service</h1>
-            <p class="text-sm font-medium uppercase tracking-[0.2em] text-slate-500">Control Center</p>
+            <h1 id="admin-panel-title" class="text-2xl font-semibold text-slate-900" data-i18n="tabs.Service">Service</h1>
+            <div class="admin-header-meta">
+              <p class="text-sm font-medium uppercase tracking-[0.2em] text-slate-500" data-i18n="app.controlCenter">Control Center</p>
+              <div id="language-toggle" class="language-toggle" role="radiogroup" aria-label="Language" data-i18n-aria-label="language.label"></div>
+            </div>
           </header>
 
           <div id="tab-content"></div>
@@ -70,6 +73,9 @@
       </main>
     </div>
 
+    <script src="i18n/en.js"></script>
+    <script src="i18n/zh-Hant.js"></script>
+    <script src="i18n/i18n.js"></script>
     <script src="presentation.js"></script>
     <script src="service-types.js"></script>
     <script src="tabs/service.js"></script>

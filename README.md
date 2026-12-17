@@ -60,11 +60,11 @@ hash with the matching line in the release's `SHA256SUMS.txt`.
 
 ### First launch
 
-After launch, go to **Settings → Projector monitor** to select your display.
+Go to **Settings → Projector monitor**, select your display and click **Apply & save**.
 The Welcome / clock slide always shows the current local date, updating at
 midnight; its clock format can be changed in that slide's content editor.
-Add weekly services under **Service → Edit content → Welcome / clock** to show the
-next session on the Welcome slide. Times use the computer's local
+Under **Service → More slides → Welcome / clock**, add events and enable
+**Show next session**. Times use the computer's local
 time zone. Once a service starts, the slide advances to the next start time.
 The schedule can be disabled without deleting its entries.
 Schedule changes save automatically when each event is complete; an incomplete
@@ -87,21 +87,23 @@ old AppImage on Linux. Nothing installs or restarts automatically.
 - Switch slides from **Projector output**. If you select several slides while
   a switch is pending, only the latest selection goes next. **LIVE** changes
   when the app accepts the slide.
-- Preview drafts separately from live output. Save manual edits with
-  **Update slide**; Enter applies the current Bible field and selects the next
+- **Save draft** saves manual edits without changing the projector. When the
+  slide is live, **Save & update live slide** also updates the projector.
+- Enter applies the current Bible field and selects the next
   field's text for easy replacement, cycling from book to chapter to verse and
   back to the English book. Use the up and down arrow keys to browse Bible
   book suggestions, then press Enter to select one.
-  Unchanged built-in slides without a saved draft show **Using defaults**.
-  Slide edits reach the projector only when that slide is live.
 - Search, highlight, and reorder hymn plans. The Service hymns slide centers
   the hymn heading and numbers together between the divider and footer.
 - Customize text, layouts, slide visibility, clock settings, projector display,
   and aspect ratio. Both columns of a two-column text layout default to black.
   Use **Personalisation** to change either column's colour.
-- Create custom slides or enable **Embed a website** on a supported slide to
+- Choose **Add custom slide** or enable **Embed a website** on a supported slide to
   show an HTTPS website or published Google Slides deck.
 - Show a compact, single-row bilingual device reminder footer with muted-device icons.
+- Switch the Control Center between English and Chinese with the language
+  toggle in its header. The choice is remembered on this device. Projected
+  slides stay bilingual either way.
 
 ## Architecture
 
@@ -131,6 +133,14 @@ both windows. Drafts are stored locally; live output changes only when sent.
 The control centre uses navy and the Pantone 314 C blue accent from the
 [TJC identity guidelines](https://identity.tjc.org/). The bundled fonts
 include their SIL Open Font Licenses.
+
+Every language has its own phrase file in `src/i18n/` (for example,
+[`en.js`](src/i18n/en.js) and [`zh-Hant.js`](src/i18n/zh-Hant.js)). To add a
+language, copy one of these files, give it the language's BCP 47 code and own
+name, and translate each phrase, keeping `{placeholders}` unchanged. Register
+the new file in the language loader in `src/admin.html` and `src/i18n/i18n.js`.
+The toggle lists it automatically, and `npm test` reports missing or
+mismatched phrases.
 
 ## Developer setup
 

@@ -3,6 +3,7 @@ const path = require('path')
 const presentation = require('./presentation')
 const deviceSettings = require('./device-settings')
 const { checkForUpdate } = require('./app-updates')
+const i18n = require('./i18n/i18n')
 
 const iconFile = { darwin: 'tjcbird-mac.png', win32: 'tjcbird.ico' }
 const iconPath = path.join(__dirname, '..', 'assets', iconFile[process.platform] || 'tjcbird.png')
@@ -17,6 +18,12 @@ let movingProjector = false
 let availableUpdate = null
 let checkingForUpdate = false
 let checkedUpdateOnLaunch = false
+let language = i18n.defaultLanguage
+
+// Messages shown in the Control Center follow the language chosen there.
+function t(key, params) {
+  return i18n.translate(language, key, params)
+}
 
 function monitorState() {
   const displays = screen.getAllDisplays()
@@ -25,13 +32,14 @@ function monitorState() {
     ? screen.getDisplayMatching(projectorWindow.getBounds()).id : null
   return {
     displays: displays.map(display => ({
-      id: display.id, label: display.label || 'Monitor',
+      id: display.id, label: display.label || t('main.monitorFallback'),
       width: display.bounds.width, height: display.bounds.height,
       primary: display.id === primary.id
     })),
     savedDisplayId: projectorDisplayId, activeDisplayId: active,
-    warning: deviceSettingsError || (projectorDisplayId !== null && !displays.some(display => display.id === projectorDisplayId)
-      ? 'Your saved monitor is disconnected. Using an available display; the saved preference is retained.' : '')
+    warning: deviceSettingsError ? t(deviceSettingsError)
+      : projectorDisplayId !== null && !displays.some(display => display.id === projectorDisplayId)
+        ? t('main.savedMonitorDisconnected') : ''
   }
 }
 
@@ -49,12 +57,12 @@ function projectorSize() {
 
 async function moveProjector(display) {
   const window = projectorWindow
-  if (!window || window.isDestroyed()) throw new Error('Projector window is closed. Restart the application to reconnect.')
+  if (!window || window.isDestroyed()) throw new Error(t('main.projectorClosedRestart'))
   if (window.isFullScreen()) {
     await new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         window.removeListener('leave-full-screen', done)
-        reject(new Error('The projector did not exit fullscreen. Try again.'))
+        reject(new Error(t('main.fullscreenTimeout')))
       }, 5000)
       function done() {
         clearTimeout(timer)
@@ -64,7 +72,7 @@ async function moveProjector(display) {
       window.setFullScreen(false)
     })
   }
-  if (window.isDestroyed()) throw new Error('Projector window closed while changing monitors.')
+  if (window.isDestroyed()) throw new Error(t('main.projectorClosedWhileMoving'))
   window.setBounds(display.bounds)
   window.setFullScreen(true)
 }
@@ -155,7 +163,7 @@ app.whenReady().then(() => {
     projectorAspectRatio = saved.projectorAspectRatio
   } catch (error) {
     console.error('Unable to load device settings', error)
-    deviceSettingsError = 'Device settings could not be loaded. Choose a monitor to save a new preference.'
+    deviceSettingsError = 'main.deviceSettingsUnreadable'
   }
   createWindows()
   for (const event of ['display-added', 'display-removed', 'display-metrics-changed']) {
@@ -175,9 +183,17 @@ function isAdminFrame(event) {
   return adminWindow && event.sender === adminWindow.webContents && event.senderFrame === adminWindow.webContents.mainFrame
 }
 
+ipcMain.handle('app:set-language', (event, id) => {
+  if (!isAdminFrame(event)) throw new Error('Only the admin window can change the language.')
+  const next = i18n.resolveLanguage(id)
+  if (next === language) return
+  language = next
+  notifyMonitors()
+})
+
 async function runUpdateCheck() {
-  if (!app.isPackaged) return { ok: false, error: 'Update checks are available in the packaged desktop app.' }
-  if (checkingForUpdate) return { ok: false, error: 'An update check is already in progress.' }
+  if (!app.isPackaged) return { ok: false, error: t('main.updatesPackagedOnly') }
+  if (checkingForUpdate) return { ok: false, error: t('main.updateCheckInProgress') }
   checkingForUpdate = true
   availableUpdate = null
   try {
@@ -189,20 +205,20 @@ async function runUpdateCheck() {
     return { ok: true, version: availableUpdate?.version ?? null }
   } catch (error) {
     console.error('Unable to check GitHub for updates', error)
-    return { ok: false, error: 'Unable to check for updates. Check your connection and try again, or visit GitHub Releases.' }
+    return { ok: false, error: t('main.updateCheckFailed') }
   } finally {
     checkingForUpdate = false
   }
 }
 
 async function openUpdateDownload() {
-  if (!availableUpdate) return { ok: false, error: 'Check for updates before downloading.' }
+  if (!availableUpdate) return { ok: false, error: t('main.checkBeforeDownload') }
   try {
     await shell.openExternal(availableUpdate.downloadUrl)
     return { ok: true }
   } catch (error) {
     console.error('Unable to open the update in the browser', error)
-    return { ok: false, error: 'Unable to open the browser. Try again or visit GitHub Releases.' }
+    return { ok: false, error: t('main.browserOpenFailed') }
   }
 }
 
@@ -212,12 +228,12 @@ async function promptForUpdateOnLaunch() {
   if (!result.ok || !result.version || !adminWindow || adminWindow.isDestroyed()) return
   const { response } = await dialog.showMessageBox(adminWindow, {
     type: 'info',
-    buttons: ['Download from GitHub', 'Later'],
+    buttons: [t('settings.downloadUpdate'), t('main.later')],
     defaultId: 0,
     cancelId: 1,
-    title: 'Update available',
-    message: `Version ${result.version} is available.`,
-    detail: `You have version ${app.getVersion()}. Download the installer in your browser, then close the app and install it when convenient. You can also update later from Settings → App updates.`
+    title: t('main.updateTitle'),
+    message: t('settings.updateAvailable', { version: result.version }),
+    detail: t('main.updateDetail', { installed: app.getVersion() })
   })
   if (response === 0) await openUpdateDownload()
 }
@@ -242,7 +258,7 @@ ipcMain.handle('verse:update', (event, data, options) => {
     return { ok: false, error: 'Only the admin window can update the projector.' }
   }
   if (!projectorWindow || projectorWindow.isDestroyed()) {
-    return { ok: false, error: 'Projector window is closed. Restart the application to reconnect.' }
+    return { ok: false, error: t('main.projectorClosedRestart') }
   }
   const nextSlide = presentation.normalize(data)
   const selectedType = options?.selectedType ?? nextSlide.type
@@ -251,7 +267,7 @@ ipcMain.handle('verse:update', (event, data, options) => {
     return { ok: false, error: 'Selected card does not match the projector slide.' }
   }
   if (options?.onlyIfLive && selectedType !== liveType) {
-    return { ok: false, error: 'That slide is no longer live. The projector was not changed.' }
+    return { ok: false, error: t('main.slideNoLongerLive') }
   }
   if (nextSlide.embedWebsite) {
     try {
@@ -272,14 +288,14 @@ ipcMain.handle('projector:google-slides-preview', async event => {
     return { ok: false, error: 'Only the admin window can view the live projector preview.' }
   }
   const projector = projectorWindow
-  if (!projector || projector.isDestroyed()) return { ok: false, error: 'Projector window is closed.' }
+  if (!projector || projector.isDestroyed()) return { ok: false, error: t('main.projectorClosed') }
   const slide = liveSlide
   if (!slide.embedWebsite || !presentation.googleSlidesEmbedURL(slide.websiteUrl)) {
-    return { ok: false, error: 'No Google Slides deck is live.' }
+    return { ok: false, error: t('main.noGoogleSlides') }
   }
   const image = await projector.webContents.capturePage()
   if (slide !== liveSlide || projector !== projectorWindow || image.isEmpty()) {
-    return { ok: false, error: 'The live projector preview is not ready yet.' }
+    return { ok: false, error: t('main.previewNotReady') }
   }
   const thumbnail = image.getSize().width > 720 ? image.resize({ width: 720 }) : image
   return { ok: true, image: `data:image/jpeg;base64,${thumbnail.toJPEG(82).toString('base64')}` }
@@ -290,17 +306,17 @@ ipcMain.handle('projector:step-google-slides', async (event, direction) => {
   }
   if (direction !== 'previous' && direction !== 'next') return { ok: false, error: 'Invalid slide direction.' }
   if (!projectorWindow || projectorWindow.isDestroyed()) {
-    return { ok: false, error: 'Projector window is closed. Restart the application to reconnect.' }
+    return { ok: false, error: t('main.projectorClosedRestart') }
   }
   const deck = liveSlide.embedWebsite && presentation.googleSlidesEmbedURL(liveSlide.websiteUrl)
-  if (!deck) return { ok: false, error: 'No Google Slides deck is live.' }
+  if (!deck) return { ok: false, error: t('main.noGoogleSlides') }
 
   const frame = projectorWindow.webContents.mainFrame.frames.find(candidate => {
     if (!URL.canParse(candidate.url)) return false
     const url = new URL(candidate.url)
     return url.origin === deck.origin && url.pathname === deck.pathname
   })
-  const notReady = { ok: false, error: 'The Google Slides player is not ready. Wait for it to load and try again.' }
+  const notReady = { ok: false, error: t('main.googleSlidesNotReady') }
   if (!frame) return notReady
   const key = direction === 'previous' ? 'ArrowLeft' : 'ArrowRight'
   const keyCode = direction === 'previous' ? 37 : 39
@@ -329,12 +345,12 @@ ipcMain.handle('projector:set-aspect-ratio', (event, aspectRatio) => {
     return { ok: false, error: 'Only the admin window can change the projector aspect ratio.' }
   }
   if (!presentation.projectorRatios.includes(aspectRatio)) return { ok: false, error: 'Invalid projector aspect ratio.' }
-  if (!projectorSize()) return { ok: false, error: 'Projector window is closed.' }
+  if (!projectorSize()) return { ok: false, error: t('main.projectorClosed') }
   try {
     deviceSettings.writeDeviceSettings(app.getPath('userData'), { projectorDisplayId, projectorAspectRatio: aspectRatio })
   } catch (error) {
     console.error('Unable to save projector aspect ratio', error)
-    return { ok: false, error: `Unable to save projector aspect ratio: ${error.message}` }
+    return { ok: false, error: t('main.aspectSaveFailed', { error: error.message }) }
   }
   projectorAspectRatio = aspectRatio
   const size = projectorSize()
@@ -344,9 +360,9 @@ ipcMain.handle('projector:set-aspect-ratio', (event, aspectRatio) => {
 ipcMain.handle('projector:monitors', () => monitorState())
 ipcMain.handle('projector:select-monitor', async (event, id) => {
   if (!adminWindow || event.sender !== adminWindow.webContents) return { ok: false, error: 'Only the admin window can change the projector monitor.' }
-  if (movingProjector) return { ok: false, error: 'A monitor change is already in progress.' }
+  if (movingProjector) return { ok: false, error: t('main.monitorChangeInProgress') }
   const display = screen.getAllDisplays().find(display => display.id === id)
-  if (!display) return { ok: false, error: 'That monitor is no longer connected. Choose another monitor.' }
+  if (!display) return { ok: false, error: t('main.monitorDisconnected') }
   movingProjector = true
   try {
     await moveProjector(display)
@@ -357,7 +373,7 @@ ipcMain.handle('projector:select-monitor', async (event, id) => {
     return { ok: true, state: monitorState() }
   } catch (error) {
     console.error('Unable to change projector monitor', error)
-    return { ok: false, error: `Monitor change could not be completed and saved: ${error.message}`, state: monitorState() }
+    return { ok: false, error: t('main.monitorChangeFailed', { error: error.message }), state: monitorState() }
   } finally {
     movingProjector = false
   }

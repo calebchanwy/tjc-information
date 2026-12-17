@@ -8,7 +8,7 @@ test('settings opens the GitHub project in the browser and reports failures', as
   const elements = {}
   for (const id of ['app-version', 'check-app-update', 'download-app-update', 'app-update-status',
     'app-github-link', 'app-github-status', 'projector-monitor', 'apply-projector-monitor', 'projector-monitor-status']) {
-    elements[id] = { textContent: '', classList: { toggle() {} }, addEventListener(name, callback) { this[name] = callback } }
+    elements[id] = { textContent: '', dataset: {}, classList: { toggle() {} }, addEventListener(name, callback) { this[name] = callback } }
   }
   let shouldFail = false
   let opened = 0
@@ -17,9 +17,10 @@ test('settings opens the GitHub project in the browser and reports failures', as
     if (shouldFail) throw new Error('Browser unavailable')
   } } }
   const document = { getElementById: id => elements[id] }
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/tabs/settings.js'), 'utf8'), {
-    window, document, console: { error() {} }
-  })
+  const context = vm.createContext({ window, document, console: { error() {} } })
+  for (const file of ['i18n/en.js', 'i18n/zh-Hant.js', 'i18n/i18n.js', 'tabs/settings.js']) {
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '../src', file), 'utf8'), context)
+  }
   window.initSettings()
   let prevented = false
   const event = { preventDefault() { prevented = true } }

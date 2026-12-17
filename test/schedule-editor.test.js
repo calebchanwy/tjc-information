@@ -49,8 +49,10 @@ function createEditor(initial = [], initialEnabled = true) {
   elements['schedule-events'].appendChild(elements['schedule-special'])
   const document = { getElementById: id => elements[id], createElement: () => new Element() }
   const window = {}
-  const source = fs.readFileSync(path.join(__dirname, '../src/tabs/schedule.js'), 'utf8')
-  vm.runInNewContext(source, { window, document, console })
+  const context = vm.createContext({ window, document, console })
+  for (const file of ['i18n/en.js', 'i18n/zh-Hant.js', 'i18n/i18n.js', 'tabs/schedule.js']) {
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '../src', file), 'utf8'), context)
+  }
   let saved = initial
   let enabled = initialEnabled
   let fail = false

@@ -1094,6 +1094,7 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
   }
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/main.js'), 'utf8'), {
     require: name => name === 'electron' ? electron : name === './presentation' ? presentation
+      : name === './i18n/i18n' ? require('../src/i18n/i18n')
       : name === './device-settings' ? {
         readDeviceSettings: () => ({ projectorDisplayId: storedDisplayId, projectorAspectRatio: storedAspectRatio }),
         writeDeviceSettings: (directory, data) => {
@@ -1200,6 +1201,15 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
   const capture = handlers['projector:google-slides-preview']
   const adminEvent = { sender: admin.webContents, senderFrame: admin.webContents.mainFrame }
   assert.match((await step(adminEvent, 'next')).error, /No Google Slides/)
+  assert.match((await capture(adminEvent)).error, /No Google Slides/)
+  const setLanguage = handlers['app:set-language']
+  assert.throws(() => setLanguage({ sender: projector.webContents }, 'zh-Hant'), /Only the admin window/)
+  const sentBeforeLanguage = admin.sent.length
+  setLanguage(adminEvent, 'zh-Hant')
+  assert.equal(admin.sent.length, sentBeforeLanguage + 1)
+  assert.equal(admin.sent.at(-1)[0], 'projector:monitors')
+  assert.equal((await step(adminEvent, 'next')).error, '目前沒有投影中的 Google 簡報。')
+  setLanguage(adminEvent, 'unknown')
   assert.match((await capture(adminEvent)).error, /No Google Slides/)
   const deckURL = 'https://docs.google.com/presentation/d/e/example/pub'
   assert.equal(handlers['verse:update'](adminEvent, { type: 'announcements', embedWebsite: true, websiteUrl: deckURL }).ok, true)
