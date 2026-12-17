@@ -75,7 +75,7 @@
 .hymn-reorder-button:hover:not(:disabled) { background: #f1f5f9; }
 .hymn-reorder-button:disabled { opacity: .45; cursor: not-allowed; }
 .hymn-reorder-button:focus-visible, .hymn-remove:focus-visible { outline: 2px solid var(--identity-blue); outline-offset: 2px; }
-.slide-hymnal .hymn-number { margin-top: 6px; font-size: calc(1.5em * var(--field-scale, 1)); }
+.slide-hymnal .hymn-number { margin-top: 6px; font-size: calc(1.6em * var(--field-scale, 1)); }
 .bible-reference { display: flex; align-items: center; gap: 1em; max-width: 100%; font-weight: 600; line-height: 1.25; }
 .bible-books, .bible-numbers { min-width: 0; white-space: pre-wrap; }
 .bible-books { font-size: 1.65em; text-align: right; }
