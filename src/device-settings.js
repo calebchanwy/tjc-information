@@ -10,7 +10,10 @@ function readDeviceSettings(directory) {
     if (error.code === 'ENOENT') return { projectorDisplayId: null, projectorAspectRatio: 'auto' }
     throw error
   }
-  const settings = JSON.parse(contents)
+  return validateDeviceSettings(JSON.parse(contents))
+}
+
+function validateDeviceSettings(settings) {
   if (!settings || (settings.projectorDisplayId !== null && !Number.isInteger(settings.projectorDisplayId))) {
     throw new Error('Invalid saved projector monitor setting.')
   }
@@ -19,19 +22,8 @@ function readDeviceSettings(directory) {
   return { projectorDisplayId, projectorAspectRatio }
 }
 
-function writeDeviceSettings(directory, settings) {
-  fs.mkdirSync(directory, { recursive: true })
-  const temporary = path.join(directory, 'device-settings.json.tmp')
-  try {
-    fs.writeFileSync(temporary, JSON.stringify(settings, null, 2), { mode: 0o600 })
-    fs.renameSync(temporary, path.join(directory, 'device-settings.json'))
-  } finally {
-    if (fs.existsSync(temporary)) fs.unlinkSync(temporary)
-  }
-}
-
 function selectDisplay(displays, savedId) {
   return displays.find(display => display.id === savedId) || displays[1] || displays[0]
 }
 
-module.exports = { readDeviceSettings, writeDeviceSettings, selectDisplay }
+module.exports = { readDeviceSettings, validateDeviceSettings, selectDisplay }

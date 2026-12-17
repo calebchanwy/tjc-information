@@ -83,6 +83,22 @@ the installer for your device in your browser. When ready, close the app and run
 the installer, replace the app in **Applications** on macOS, or replace your
 old AppImage on Linux. Nothing installs or restarts automatically.
 
+On macOS, save drafts and quit with **Command-Q** before choosing **Replace**.
+Use the same Mac account. Saved slides, schedules, projector choices and
+Control Center preferences live outside the app in
+`~/Library/Application Support/tjc-information/profile.json`. The first launch
+imports existing data without deleting the old files. Don't remove the
+Application Support folder when updating.
+
+### Back up and restore
+
+Use **Settings → Slides and settings → Back up** to save a JSON file somewhere
+safe. It includes saved drafts, not unsaved edits. **Restore from file** checks
+the backup before asking to replace your data and restart, interrupting projection.
+The previous profile is kept alongside the new one as `before-restore.json`.
+If the Mac still has a v1.0.0 profile, **Restore from v1.0.0** can recover it.
+Back up your current settings first; restoring replaces rather than merges them.
+
 ## Features
 
 - Project bilingual service titles, Bible references, hymns, Communion,
@@ -120,19 +136,17 @@ old AppImage on Linux. Nothing installs or restarts automatically.
 ```mermaid
 flowchart LR
     Admin["Admin window<br/>Draft editor and preview"]
-    Drafts[("Local storage<br/>Drafts and settings")]
+    Profile[("Local profile<br/>Slides, preferences and projector settings")]
     Renderer["Shared presentation renderer<br/>Normalisation, layout and fitting"]
     Bridge["Preload bridge<br/>Context-isolated IPC"]
     Main["Electron main process<br/>Live slide and display management"]
-    Devices[("Device settings<br/>Saved projector monitor")]
     Projector["Projector window<br/>Live display"]
     Website["Optional HTTPS website<br/>Sandboxed iframe"]
 
-    Admin <--> Drafts
     Admin -->|"Preview"| Renderer
-    Admin -->|"Show / update slide / monitor selection"| Bridge
+    Admin <-->|"Slides and settings"| Bridge
     Bridge <--> Main
-    Main <--> Devices
+    Main <--> Profile
     Main -->|"Live slide via IPC"| Projector
     Projector --> Renderer
     Renderer -.->|"When embedding is enabled"| Website

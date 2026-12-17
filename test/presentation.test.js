@@ -1170,6 +1170,7 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
     app: {
       whenReady: () => ({ then: callback => callback() }), on: () => {},
       getVersion: () => '1.2.3-rc.1', isPackaged: true, runningUnderARM64Translation: true,
+      commandLine: { hasSwitch: () => false },
       getPath: () => '/test/device-settings', dock: { setIcon: () => {} }
     },
     shell: { openExternal: async url => { openedUpdates.push(url) } },
@@ -1179,18 +1180,23 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
       getDisplayMatching: bounds => displays.find(display => display.bounds.x === bounds.x) || displays[0],
       on: () => {}
     },
-    ipcMain: { handle: (channel, callback) => { handlers[channel] = callback } }
+    ipcMain: {
+      handle: (channel, callback) => { handlers[channel] = callback },
+      on: (channel, callback) => { handlers[channel] = callback }
+    }
   }
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/main.js'), 'utf8'), {
     require: name => name === 'electron' ? electron : name === './presentation' ? presentation
       : name === './i18n/i18n' ? require('../src/i18n/i18n')
-      : name === './device-settings' ? {
-        readDeviceSettings: () => ({ projectorDisplayId: storedDisplayId, projectorAspectRatio: storedAspectRatio }),
-        writeDeviceSettings: (directory, data) => {
-          storedDisplayId = data.projectorDisplayId
-          storedAspectRatio = data.projectorAspectRatio
-        },
-        selectDisplay: require('../src/device-settings').selectDisplay
+      : name === './device-settings' ? require('../src/device-settings')
+      : name === './settings-store' ? {
+        createSettingsStore: () => ({
+          load: () => ({ device: { projectorDisplayId: storedDisplayId, projectorAspectRatio: storedAspectRatio } }),
+          saveDevice(data) {
+            storedDisplayId = data.projectorDisplayId
+            storedAspectRatio = data.projectorAspectRatio
+          }
+        })
       } : name === './app-updates' ? {
         checkForUpdate: async (version, device) => {
           assert.equal(version, '1.2.3-rc.1')
@@ -1206,6 +1212,13 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
   assert.equal(handlers['verse:update']({ sender: {} }, { type: 'hymnal' }).ok, false)
   const [admin, projector] = windows
   const updateEvent = { sender: admin.webContents, senderFrame: admin.webContents.mainFrame }
+  const subframe = { ...updateEvent, senderFrame: {} }
+  handlers['settings:load'](subframe)
+  assert.equal(subframe.returnValue.ok, false)
+  handlers['settings:save'](subframe, {})
+  assert.equal(subframe.returnValue, false)
+  await assert.rejects(handlers['settings:backup']({ sender: projector.webContents }), /Only the admin window/)
+  await assert.rejects(handlers['settings:restore'](subframe), /Only the admin window/)
   const openGitHubProject = handlers['app:open-github-project']
   await assert.rejects(openGitHubProject({ sender: projector.webContents }), /Only the admin window/)
   await assert.rejects(openGitHubProject({ ...updateEvent, senderFrame: {} }), /Only the admin window/)

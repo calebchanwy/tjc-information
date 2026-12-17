@@ -69,9 +69,41 @@ function initAppUpdates() {
   })
 }
 
+function initBackups() {
+  const api = window.electronAPI
+  if (!api?.backupSettings || !api.restoreSettings) return
+  const backup = document.getElementById('backup-settings')
+  const restore = document.getElementById('restore-settings')
+  const legacy = document.getElementById('restore-legacy')
+  const status = document.getElementById('backup-status')
+  document.getElementById('settings-backups').hidden = false
+  legacy.hidden = !window.controlSettings.hasLegacyProfile
+  for (const button of [backup, restore, legacy]) {
+    button.addEventListener('click', async () => {
+      backup.disabled = restore.disabled = legacy.disabled = true
+      window.I18n.setText(status, '')
+      status.classList.remove('error')
+      try {
+        if (button === backup) {
+          if (await api.backupSettings()) window.I18n.setText(status, 'settings.backupSaved')
+        } else {
+          await api.restoreSettings(button === legacy)
+        }
+      } catch (error) {
+        console.error('Unable to back up or restore settings', error)
+        window.I18n.setText(status, button === backup ? 'settings.backupFailed' : 'settings.restoreFailed')
+        status.classList.add('error')
+      } finally {
+        backup.disabled = restore.disabled = legacy.disabled = false
+      }
+    })
+  }
+}
+
 window.initSettings = function () {
   const i18n = window.I18n
   initAppUpdates()
+  initBackups()
   const githubLink = document.getElementById('app-github-link')
   const githubStatus = document.getElementById('app-github-status')
   if (window.electronAPI?.openGitHubProject) {

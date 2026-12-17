@@ -2,6 +2,10 @@ const { contextBridge, ipcRenderer } = require('electron')
 
 contextBridge.exposeInMainWorld('electronAPI', {
   getAppVersion: () => ipcRenderer.invoke('app:version'),
+  loadSettings: () => ipcRenderer.sendSync('settings:load'),
+  saveSettings: controls => ipcRenderer.sendSync('settings:save', controls),
+  backupSettings: () => ipcRenderer.invoke('settings:backup'),
+  restoreSettings: legacy => ipcRenderer.invoke('settings:restore', legacy),
   setLanguage: language => ipcRenderer.invoke('app:set-language', language),
   checkForAppUpdate: () => ipcRenderer.invoke('app:check-for-update'),
   downloadAppUpdate: () => ipcRenderer.invoke('app:download-update'),

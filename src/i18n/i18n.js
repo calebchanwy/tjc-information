@@ -46,7 +46,7 @@
   const selector = ['[data-i18n]', ...Object.keys(attributes).map(attribute => `[data-i18n-${attribute}]`)].join(',')
   let language = defaultLanguage
   try {
-    language = resolveLanguage(root.localStorage?.getItem(storageKey))
+    language = resolveLanguage(root.controlSettings ? root.controlSettings.controls?.language : root.localStorage?.getItem(storageKey))
   } catch {
     // Storage can be unavailable; English is used.
   }
@@ -122,7 +122,7 @@
     if (next === language) return
     language = next
     try {
-      root.localStorage?.setItem(storageKey, language)
+      if (!root.controlSettings) root.localStorage?.setItem(storageKey, language)
     } catch {
       // The choice still applies until the window closes.
     }

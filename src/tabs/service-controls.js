@@ -44,7 +44,7 @@ window.initServiceControls = function () {
     if (includeDefault) select.add(new Option(t('appearance.slideDefault'), ''))
     for (const font of presentation.fontFamilies) select.add(new Option(font, font))
   }
-  const storageKey = 'tjc-presentation-drafts-v1'
+  const profile = window.controlSettings
   const drafts = {}
   let savedDrafts = {}
   const slides = [...presentation.slides]
@@ -255,9 +255,9 @@ window.initServiceControls = function () {
     })
   }
   try {
-    const saved = JSON.parse(localStorage.getItem(storageKey) || 'null')
+    if (!profile.ok) throw new Error('Settings are unavailable')
+    const saved = profile.controls
     if (saved) {
-      if (!saved.drafts || typeof saved.drafts !== 'object' || Array.isArray(saved.drafts)) throw new Error('Invalid saved slide drafts')
       slides.push(...Object.keys(saved.drafts).filter(presentation.isCustomSlide).map(customSlide))
       for (const slide of slides) {
         if (saved.drafts[slide.id]) {
@@ -272,6 +272,7 @@ window.initServiceControls = function () {
         if (typeof saved.shared?.[key] === typeof shared[key]) shared[key] = saved.shared[key]
       }
       const savedType = slides.some(slide => slide.id === saved.currentType) ? saved.currentType : currentType
+      currentType = savedType
       for (const key of ['englishTitle', 'chineseTitle', 'service', 'showReminder']) {
         if (typeof saved.shared?.[key] !== typeof shared[key]) {
           const existing = saved.drafts[savedType] || saved.drafts.service || saved.drafts.bible
@@ -302,6 +303,7 @@ window.initServiceControls = function () {
   } catch (error) {
     console.error('Unable to restore presentation drafts', error)
     storageError = 'storage.restoreFailed'
+    draftSaveFailed = true
   }
   if (currentType === 'service' || hiddenSlides.has(currentType)) currentType = 'bible'
   const slideIcons = {
@@ -676,10 +678,20 @@ window.initServiceControls = function () {
     return data
   }
   function save(nextDrafts = savedDrafts, nextShared = savedShared) {
+    if (storageError === 'storage.restoreFailed') {
+      slideError(storageError)
+      return false
+    }
     try {
-      localStorage.setItem(storageKey, JSON.stringify({
-        drafts: nextDrafts, shared: nextShared, currentType, settings, hiddenSlides: [...hiddenSlides], labelColorVersion: 2
-      }))
+      profile.save({
+        drafts: nextDrafts, shared: nextShared, currentType, settings, hiddenSlides: [...hiddenSlides], labelColorVersion: 2,
+        language: i18n.language,
+        panels: {
+          editorExpanded: slideToggle.getAttribute('aria-expanded') === 'true',
+          sidebarCollapsed: get('sidebar').hasAttribute('data-collapsed'),
+          previewShape: get('preview-shape').value
+        }
+      })
       savedDrafts = nextDrafts
       savedShared = nextShared
       savedSettings = { ...settings }
@@ -906,7 +918,7 @@ window.initServiceControls = function () {
     readEditorDraft()
     save(resetDrafts, { ...savedShared, englishTitle: '', chineseTitle: '', service: '' })
   })
-  function selectSlide() {
+  function selectSlide(persist = true) {
     revision++
     updateSaveButton()
     const slide = slides.find(item => item.id === currentType)
@@ -943,7 +955,8 @@ window.initServiceControls = function () {
     configureWebsite()
     drafts[currentType] = gather()
     slideError(storageError)
-    save()
+    if (persist) save()
+    else refreshDraftSaveStatus()
     selectStyleSlide(currentType)
     preview()
   }
@@ -1096,31 +1109,20 @@ window.initServiceControls = function () {
       else save()
     })
   }
-  const panelKey = 'tjc-slide-panels-v1'
   const slideToggle = get('slide-type-toggle')
   function setSlideListExpanded(expanded) {
     get('slide-type-more').inert = !expanded
     slideToggle.setAttribute('aria-expanded', String(expanded))
     i18n.setText(slideToggle, expanded ? 'editor.showLess' : 'editor.seeMore')
   }
-  try {
-    const panels = JSON.parse(localStorage.getItem(panelKey) || '{}')
-    if (typeof panels.editorExpanded === 'boolean') setSlideListExpanded(panels.editorExpanded)
-  } catch (error) {
-    console.error('Unable to restore slide list panels', error)
-  }
-  function saveSlidePanels() {
-    try {
-      localStorage.setItem(panelKey, JSON.stringify({
-        editorExpanded: slideToggle.getAttribute('aria-expanded') === 'true'
-      }))
-    } catch (error) {
-      console.error('Unable to save slide list panels', error)
-    }
+  const panels = profile.controls?.panels
+  if (typeof panels?.editorExpanded === 'boolean') setSlideListExpanded(panels.editorExpanded)
+  if (Array.from(get('preview-shape').options).some(option => option.value === panels?.previewShape)) {
+    get('preview-shape').value = panels.previewShape
   }
   slideToggle.addEventListener('click', () => {
     setSlideListExpanded(slideToggle.getAttribute('aria-expanded') !== 'true')
-    saveSlidePanels()
+    save()
   })
   new ResizeObserver(() => requestAnimationFrame(splitEditorSlideRows)).observe(get('slide-type-first'))
   get('add-slide').addEventListener('click', addCustomSlide)
@@ -1267,10 +1269,13 @@ window.initServiceControls = function () {
     get('appearance-frame').style.aspectRatio = ratio
     preview()
   }
-  get('preview-shape').addEventListener('change', setPreviewShape)
-  window.serviceController = { update, refreshDraftSaveStatus }
+  get('preview-shape').addEventListener('change', () => {
+    setPreviewShape()
+    save()
+  })
+  window.serviceController = { update, refreshDraftSaveStatus, savePreferences: () => save() }
   renderSlidePickers()
-  selectSlide()
+  selectSlide(profile.needsMigration === true)
   window.initScheduleEditor({
     getSchedule: () => settings.serviceSchedule.map(entry => ({ ...entry })),
     getEnabled: () => settings.scheduleEnabled,
@@ -1363,6 +1368,7 @@ window.initServiceControls = function () {
   }, 1000)
   // Static and tracked text is re-translated by I18n.apply; rebuild what is composed from slide labels.
   document.addEventListener('language-change', () => {
+    save()
     renderSlidePickers()
     updateGoogleSlidesPanel()
     i18n.setText(get('editor-title'), 'editor.titleFor', { label: labelFor(currentType) })

@@ -53,10 +53,15 @@ function renderTabModules(panels) {
   }
 }
 
-sidebarToggle?.addEventListener('click', () => {
-  const collapsed = sidebar.toggleAttribute('data-collapsed')
+function setSidebarCollapsed(collapsed) {
+  sidebar.toggleAttribute('data-collapsed', collapsed)
   sidebarToggle.setAttribute('aria-expanded', String(!collapsed))
   i18n.setAttribute(sidebarToggle, 'aria-label', collapsed ? 'sidebar.expand' : 'sidebar.collapse')
+}
+setSidebarCollapsed(window.controlSettings.controls?.panels?.sidebarCollapsed !== false)
+sidebarToggle?.addEventListener('click', () => {
+  setSidebarCollapsed(!sidebar.hasAttribute('data-collapsed'))
+  window.serviceController?.savePreferences()
 })
 
 function renderLanguageToggle() {

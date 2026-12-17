@@ -3,19 +3,17 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
+const vm = require('node:vm')
 const settings = require('../src/device-settings')
+const { createSettingsStore, legacyBackup, readBackup } = require('../src/settings-store')
 
-test('device monitor preference persists across reads and leaves no temporary file', () => {
+test('legacy monitor preferences support missing ratios and reject damaged files', () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tjc-monitor-test-'))
   try {
     assert.equal(settings.readDeviceSettings(directory).projectorDisplayId, null)
-    settings.writeDeviceSettings(directory, { projectorDisplayId: 12345 })
+    fs.writeFileSync(path.join(directory, 'device-settings.json'), '{"projectorDisplayId":12345}')
     assert.equal(settings.readDeviceSettings(directory).projectorDisplayId, 12345)
     assert.equal(settings.readDeviceSettings(directory).projectorAspectRatio, 'auto')
-    settings.writeDeviceSettings(directory, { projectorDisplayId: 67890, projectorAspectRatio: '4/3' })
-    assert.equal(settings.readDeviceSettings(directory).projectorDisplayId, 67890)
-    assert.equal(settings.readDeviceSettings(directory).projectorAspectRatio, '4/3')
-    assert.deepEqual(fs.readdirSync(directory), ['device-settings.json'])
     fs.writeFileSync(path.join(directory, 'device-settings.json'), '{"projectorDisplayId":"bad"}')
     assert.throws(() => settings.readDeviceSettings(directory), /Invalid saved/)
     fs.writeFileSync(path.join(directory, 'device-settings.json'), '{')
@@ -24,6 +22,114 @@ test('device monitor preference persists across reads and leaves no temporary fi
     fs.unlinkSync(path.join(directory, 'device-settings.json'))
     fs.rmdirSync(directory)
   }
+})
+
+function temporaryProfile(t) {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tjc-profile-test-'))
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }))
+  return directory
+}
+
+function savedSlides() {
+  return {
+    currentType: 'custom-1', hiddenSlides: ['times'],
+    shared: { englishTitle: '', chineseTitle: '', service: 'Sabbath', showReminder: true },
+    settings: { autofill: false, enter: true, maxHymns: 6, maxHymnal: 3, maxCommunion: 2,
+      serviceSchedule: [{ day: 6, start: '10:30', name: 'Morning' }], scheduleEnabled: true },
+    drafts: { 'custom-1': { type: 'custom-1', bodyEn: 'Hello', styleBodyEnColor: '#23356f',
+      richText: { bodyEn: [{ insert: 'Hello', attributes: { bold: true } }, { insert: '\n' }] } } },
+    language: 'zh-Hant', panels: { editorExpanded: true, sidebarCollapsed: false, previewShape: '4/3' }
+  }
+}
+
+test('the renderer imports old storage once and never falls back to stale drafts after migration', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../src/control-settings.js'), 'utf8')
+  const { language, panels, ...drafts } = savedSlides()
+  const legacy = {
+    'tjc-presentation-drafts-v1': JSON.stringify(drafts),
+    'tjc-slide-panels-v1': JSON.stringify(panels),
+    'tjc-control-center-language': language
+  }
+  let profile = { ok: true, controls: null }
+  let reads = 0
+  function launch() {
+    const window = { electronAPI: { loadSettings: () => profile, saveSettings: () => false } }
+    const localStorage = { getItem(key) { reads++; return legacy[key] } }
+    vm.runInNewContext(source, { window, localStorage, console: { error() {} } })
+    return window.controlSettings
+  }
+  const imported = launch()
+  assert.deepEqual(structuredClone(imported.controls), savedSlides())
+  assert.throws(() => imported.save(imported.controls), /Unable to write/)
+  assert.equal(legacy['tjc-presentation-drafts-v1'], JSON.stringify(drafts))
+  const initialReads = reads
+  profile = { ok: true, controls: { ...savedSlides(), language: 'en' } }
+  assert.equal(launch().controls.language, 'en')
+  profile = { ok: false }
+  assert.equal(launch().ok, false)
+  assert.equal(reads, initialReads)
+})
+
+test('saved slides, preferences and projector survive restart and a backup round trip', t => {
+  const directory = temporaryProfile(t)
+  const file = path.join(directory, 'backup.json')
+  const device = { projectorDisplayId: 42, projectorAspectRatio: '16/10' }
+  fs.writeFileSync(path.join(directory, 'device-settings.json'), JSON.stringify(device))
+  const store = createSettingsStore(directory)
+  assert.equal(store.load().controls, null)
+  store.save(savedSlides())
+  const saved = createSettingsStore(directory).load()
+  assert.deepEqual(saved.controls, savedSlides())
+  assert.deepEqual(saved.device, device)
+  store.exportTo(file)
+  store.saveDevice({ projectorDisplayId: 12, projectorAspectRatio: 'auto' })
+  store.save({ ...savedSlides(), language: 'en' })
+  const changed = createSettingsStore(directory).load()
+  assert.equal(changed.device.projectorDisplayId, 12)
+  assert.equal(changed.controls.language, 'en')
+  store.restore(readBackup(file))
+  assert.deepEqual(createSettingsStore(directory).load(), saved)
+  assert.deepEqual(readBackup(path.join(directory, 'before-restore.json')), changed)
+})
+
+test('legacy profile import supplies missing schedule and panel defaults without modifying the source', t => {
+  const directory = temporaryProfile(t)
+  const slides = savedSlides()
+  delete slides.settings.serviceSchedule
+  delete slides.settings.scheduleEnabled
+  const saved = legacyBackup(directory, { drafts: JSON.stringify(slides), panels: '{"editorExpanded":true}' })
+  assert.deepEqual(saved.controls.settings.serviceSchedule, [])
+  assert.equal(saved.controls.panels.editorExpanded, true)
+  assert.deepEqual(saved.controls.drafts, slides.drafts)
+  assert.deepEqual(fs.readdirSync(directory), [])
+})
+
+test('invalid restores, failed saves and startup after corruption preserve the original file', t => {
+  const directory = temporaryProfile(t)
+  const file = path.join(directory, 'profile.json')
+  const store = createSettingsStore(directory)
+  store.load()
+  store.save(savedSlides())
+  const saved = readBackup(file)
+  const invalid = structuredClone(saved)
+  invalid.controls.settings.serviceSchedule = 'bad schedule'
+  assert.throws(() => store.restore(invalid), /Invalid presentation settings/)
+  assert.throws(() => store.restore({ ...saved, format: 'future' }), /Unsupported/)
+  assert.throws(() => store.restore({ ...saved, device: {} }), /Invalid saved/)
+  const rename = t.mock.method(fs, 'renameSync', () => { throw new Error('Disk full') })
+  assert.throws(() => store.save({ ...savedSlides(), language: 'en' }), /Disk full/)
+  rename.mock.restore()
+  assert.deepEqual(store.controls, saved.controls)
+  assert.deepEqual(readBackup(file), saved)
+  assert.deepEqual(fs.readdirSync(directory), ['profile.json'])
+  fs.writeFileSync(file, '{')
+  const reopened = createSettingsStore(directory)
+  assert.throws(() => reopened.load(), SyntaxError)
+  assert.throws(() => reopened.save(savedSlides()), /could not be loaded/)
+  assert.equal(fs.readFileSync(file, 'utf8'), '{')
+  reopened.restore(saved)
+  assert.equal(fs.readFileSync(path.join(directory, 'before-restore.json'), 'utf8'), '{')
+  assert.deepEqual(readBackup(file), saved)
 })
 
 test('startup matches the saved monitor by ID, not its position in the display list', () => {

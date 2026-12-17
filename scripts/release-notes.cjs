@@ -67,7 +67,7 @@ function renderInstallInstructions(tag, assetNames, repository = defaultReposito
       '1. Open the `.dmg` and drag **True Jesus Church Information** into **Applications**.',
       '2. Open the app from **Applications**. If macOS says it can\'t verify the app, select **Done**, then open **System Settings → Privacy & Security** and select **Open Anyway** next to the message about the app. Confirm with **Open Anyway** and your password. See [Apple\'s guidance](https://support.apple.com/en-us/102445).',
       '',
-      'To check which Mac you have, open **Apple menu → About This Mac**. To update, replace the app in **Applications**.'
+      'To check which Mac you have, open **Apple menu → About This Mac**. To update, save your drafts, quit with **Command-Q**, drag the new app into **Applications** and choose **Replace**. Keep the app’s data in **Library → Application Support**.'
     )
   }
   if (assets.deb || assets.appImage) {

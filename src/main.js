@@ -1,7 +1,9 @@
-const { app, BrowserWindow, screen, ipcMain, shell, dialog } = require('electron')
+const { app, BrowserWindow, screen, ipcMain, shell, dialog, session } = require('electron')
+const fs = require('node:fs')
 const path = require('path')
 const presentation = require('./presentation')
 const deviceSettings = require('./device-settings')
+const { createSettingsStore, readBackup, legacyBackup } = require('./settings-store')
 const { checkForUpdate } = require('./app-updates')
 const i18n = require('./i18n/i18n')
 
@@ -19,6 +21,12 @@ let availableUpdate = null
 let checkingForUpdate = false
 let checkedUpdateOnLaunch = false
 let language = i18n.defaultLanguage
+const settingsDirectory = process.platform === 'darwin' && app.isPackaged && !app.commandLine.hasSwitch('user-data-dir')
+  ? path.join(app.getPath('appData'), 'tjc-information') : app.getPath('userData')
+const store = createSettingsStore(settingsDirectory)
+const oldDirectory = path.join(settingsDirectory, '..', 'tjc-service')
+const hasLegacyProfile = process.platform === 'darwin' && path.basename(settingsDirectory) === 'tjc-information' &&
+  fs.existsSync(path.join(oldDirectory, 'Local Storage'))
 
 // Messages shown in the Control Center follow the language chosen there.
 function t(key, params) {
@@ -155,14 +163,49 @@ function createWindows() {
   })
 }
 
-app.whenReady().then(() => {
+// Chromium owns the LevelDB files. Read a disposable copy with a file: origin,
+// never open the original v1.0.0 profile for writing.
+async function readLegacyProfile() {
+  const directory = fs.mkdtempSync(path.join(app.getPath('temp'), 'tjc-legacy-'))
+  // The session can keep writing cache files after its window closes.
+  process.once('exit', () => fs.rmSync(directory, { recursive: true, force: true }))
+  let reader
+  try {
+    fs.cpSync(path.join(oldDirectory, 'Local Storage'), path.join(directory, 'Local Storage'), { recursive: true })
+    const page = path.join(directory, 'read.html')
+    fs.writeFileSync(page, '<!doctype html>')
+    reader = new BrowserWindow({ show: false, webPreferences: { session: session.fromPath(directory, { cache: false }) } })
+    await reader.loadFile(page)
+    const data = await reader.webContents.executeJavaScript(`({
+      drafts: localStorage.getItem('tjc-presentation-drafts-v1'),
+      panels: localStorage.getItem('tjc-slide-panels-v1')
+    })`)
+    await reader.webContents.session.clearStorageData({ storages: ['localstorage'] })
+    return legacyBackup(oldDirectory, data)
+  } finally {
+    reader?.destroy()
+  }
+}
+
+app.whenReady().then(async () => {
   if (process.platform === 'darwin') app.dock.setIcon(iconPath)
   try {
-    const saved = deviceSettings.readDeviceSettings(app.getPath('userData'))
-    projectorDisplayId = saved.projectorDisplayId
-    projectorAspectRatio = saved.projectorAspectRatio
+    let saved = store.load()
+    if (!saved.controls && hasLegacyProfile && !fs.existsSync(path.join(settingsDirectory, 'device-settings.json')) &&
+        !fs.existsSync(path.join(app.getPath('sessionData'), 'Local Storage'))) {
+      try {
+        const legacy = await readLegacyProfile()
+        store.restore(legacy)
+        saved = legacy
+      } catch (error) {
+        console.error('Unable to import the previous profile', error)
+        dialog.showErrorBox(t('settings.restoreLegacy'), t('settings.restoreFailed'))
+      }
+    }
+    projectorDisplayId = saved.device.projectorDisplayId
+    projectorAspectRatio = saved.device.projectorAspectRatio
   } catch (error) {
-    console.error('Unable to load device settings', error)
+    console.error('Unable to load saved settings', error)
     deviceSettingsError = 'main.deviceSettingsUnreadable'
   }
   createWindows()
@@ -182,6 +225,62 @@ ipcMain.handle('app:version', () => app.getVersion())
 function isAdminFrame(event) {
   return adminWindow && event.sender === adminWindow.webContents && event.senderFrame === adminWindow.webContents.mainFrame
 }
+
+// Saves must be acknowledged before the editor advances its saved baseline.
+ipcMain.on('settings:load', event => {
+  if (!isAdminFrame(event)) {
+    event.returnValue = { ok: false }
+    return
+  }
+  event.returnValue = { ok: !deviceSettingsError, controls: store.controls, hasLegacyProfile }
+})
+
+ipcMain.on('settings:save', (event, controls) => {
+  if (!isAdminFrame(event) || deviceSettingsError) {
+    event.returnValue = false
+    return
+  }
+  try {
+    store.save(controls)
+    event.returnValue = true
+  } catch (error) {
+    console.error('Unable to save settings', error)
+    event.returnValue = false
+  }
+})
+
+const backupFilters = [{ name: 'TJC Information', extensions: ['json'] }]
+ipcMain.handle('settings:backup', async event => {
+  if (!isAdminFrame(event)) throw new Error('Only the admin window can export settings.')
+  const { canceled, filePath } = await dialog.showSaveDialog(adminWindow, {
+    title: t('settings.backup'), defaultPath: 'TJC-Information-backup.json', filters: backupFilters
+  })
+  if (canceled) return false
+  store.exportTo(filePath)
+  return true
+})
+
+ipcMain.handle('settings:restore', async (event, legacy) => {
+  if (!isAdminFrame(event)) throw new Error('Only the admin window can restore settings.')
+  let backup
+  if (legacy && hasLegacyProfile) {
+    backup = await readLegacyProfile()
+  } else {
+    const { canceled, filePaths } = await dialog.showOpenDialog(adminWindow, {
+      title: t('settings.restore'), filters: backupFilters, properties: ['openFile']
+    })
+    if (canceled) return
+    backup = readBackup(filePaths[0])
+  }
+  const { response } = await dialog.showMessageBox(adminWindow, {
+    type: 'warning', buttons: [t('settings.cancel'), t('settings.restoreRestart')],
+    defaultId: 0, cancelId: 0, message: t('settings.confirmRestore'), detail: t('settings.restoreWarning')
+  })
+  if (response !== 1) return
+  store.restore(backup)
+  app.relaunch()
+  app.exit(0)
+})
 
 ipcMain.handle('app:set-language', (event, id) => {
   if (!isAdminFrame(event)) throw new Error('Only the admin window can change the language.')
@@ -347,7 +446,7 @@ ipcMain.handle('projector:set-aspect-ratio', (event, aspectRatio) => {
   if (!presentation.projectorRatios.includes(aspectRatio)) return { ok: false, error: 'Invalid projector aspect ratio.' }
   if (!projectorSize()) return { ok: false, error: t('main.projectorClosed') }
   try {
-    deviceSettings.writeDeviceSettings(app.getPath('userData'), { projectorDisplayId, projectorAspectRatio: aspectRatio })
+    store.saveDevice({ projectorDisplayId, projectorAspectRatio: aspectRatio })
   } catch (error) {
     console.error('Unable to save projector aspect ratio', error)
     return { ok: false, error: t('main.aspectSaveFailed', { error: error.message }) }
@@ -366,7 +465,7 @@ ipcMain.handle('projector:select-monitor', async (event, id) => {
   movingProjector = true
   try {
     await moveProjector(display)
-    deviceSettings.writeDeviceSettings(app.getPath('userData'), { projectorDisplayId: id, projectorAspectRatio })
+    store.saveDevice({ projectorDisplayId: id, projectorAspectRatio })
     projectorDisplayId = id
     deviceSettingsError = ''
     notifyMonitors()
