@@ -24,7 +24,7 @@ window.controlSettings = (() => {
     }
   } catch (error) {
     console.error('Unable to load Control Center settings', error)
-    return { ok: false, hasLegacyProfile: profile?.hasLegacyProfile }
+    return { ok: false }
   }
   return {
     ...profile,

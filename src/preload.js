@@ -5,7 +5,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   loadSettings: () => ipcRenderer.sendSync('settings:load'),
   saveSettings: controls => ipcRenderer.sendSync('settings:save', controls),
   backupSettings: () => ipcRenderer.invoke('settings:backup'),
-  restoreSettings: legacy => ipcRenderer.invoke('settings:restore', legacy),
+  restoreSettings: () => ipcRenderer.invoke('settings:restore'),
   setLanguage: language => ipcRenderer.invoke('app:set-language', language),
   checkForAppUpdate: () => ipcRenderer.invoke('app:check-for-update'),
   downloadAppUpdate: () => ipcRenderer.invoke('app:download-update'),

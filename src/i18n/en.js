@@ -276,7 +276,6 @@
     "settings.backups": "Slides and settings",
     "settings.backup": "Back up",
     "settings.restore": "Restore from file",
-    "settings.restoreLegacy": "Restore from v1.0.0",
     "settings.cancel": "Cancel",
     "settings.restoreRestart": "Restore and restart",
     "settings.confirmRestore": "Replace saved slides and settings?",

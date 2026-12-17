@@ -1,9 +1,8 @@
-const { app, BrowserWindow, screen, ipcMain, shell, dialog, session } = require('electron')
-const fs = require('node:fs')
+const { app, BrowserWindow, screen, ipcMain, shell, dialog } = require('electron')
 const path = require('path')
 const presentation = require('./presentation')
 const deviceSettings = require('./device-settings')
-const { createSettingsStore, readBackup, legacyBackup } = require('./settings-store')
+const { createSettingsStore, readBackup } = require('./settings-store')
 const { checkForUpdate } = require('./app-updates')
 const i18n = require('./i18n/i18n')
 
@@ -24,9 +23,6 @@ let language = i18n.defaultLanguage
 const settingsDirectory = process.platform === 'darwin' && app.isPackaged && !app.commandLine.hasSwitch('user-data-dir')
   ? path.join(app.getPath('appData'), 'tjc-information') : app.getPath('userData')
 const store = createSettingsStore(settingsDirectory)
-const oldDirectory = path.join(settingsDirectory, '..', 'tjc-service')
-const hasLegacyProfile = process.platform === 'darwin' && path.basename(settingsDirectory) === 'tjc-information' &&
-  fs.existsSync(path.join(oldDirectory, 'Local Storage'))
 
 // Messages shown in the Control Center follow the language chosen there.
 function t(key, params) {
@@ -163,45 +159,10 @@ function createWindows() {
   })
 }
 
-// Chromium owns the LevelDB files. Read a disposable copy with a file: origin,
-// never open the original v1.0.0 profile for writing.
-async function readLegacyProfile() {
-  const directory = fs.mkdtempSync(path.join(app.getPath('temp'), 'tjc-legacy-'))
-  // The session can keep writing cache files after its window closes.
-  process.once('exit', () => fs.rmSync(directory, { recursive: true, force: true }))
-  let reader
-  try {
-    fs.cpSync(path.join(oldDirectory, 'Local Storage'), path.join(directory, 'Local Storage'), { recursive: true })
-    const page = path.join(directory, 'read.html')
-    fs.writeFileSync(page, '<!doctype html>')
-    reader = new BrowserWindow({ show: false, webPreferences: { session: session.fromPath(directory, { cache: false }) } })
-    await reader.loadFile(page)
-    const data = await reader.webContents.executeJavaScript(`({
-      drafts: localStorage.getItem('tjc-presentation-drafts-v1'),
-      panels: localStorage.getItem('tjc-slide-panels-v1')
-    })`)
-    await reader.webContents.session.clearStorageData({ storages: ['localstorage'] })
-    return legacyBackup(oldDirectory, data)
-  } finally {
-    reader?.destroy()
-  }
-}
-
-app.whenReady().then(async () => {
+app.whenReady().then(() => {
   if (process.platform === 'darwin') app.dock.setIcon(iconPath)
   try {
-    let saved = store.load()
-    if (!saved.controls && hasLegacyProfile && !fs.existsSync(path.join(settingsDirectory, 'device-settings.json')) &&
-        !fs.existsSync(path.join(app.getPath('sessionData'), 'Local Storage'))) {
-      try {
-        const legacy = await readLegacyProfile()
-        store.restore(legacy)
-        saved = legacy
-      } catch (error) {
-        console.error('Unable to import the previous profile', error)
-        dialog.showErrorBox(t('settings.restoreLegacy'), t('settings.restoreFailed'))
-      }
-    }
+    const saved = store.load()
     projectorDisplayId = saved.device.projectorDisplayId
     projectorAspectRatio = saved.device.projectorAspectRatio
   } catch (error) {
@@ -232,7 +193,7 @@ ipcMain.on('settings:load', event => {
     event.returnValue = { ok: false }
     return
   }
-  event.returnValue = { ok: !deviceSettingsError, controls: store.controls, hasLegacyProfile }
+  event.returnValue = { ok: !deviceSettingsError, controls: store.controls }
 })
 
 ipcMain.on('settings:save', (event, controls) => {
@@ -260,18 +221,13 @@ ipcMain.handle('settings:backup', async event => {
   return true
 })
 
-ipcMain.handle('settings:restore', async (event, legacy) => {
+ipcMain.handle('settings:restore', async event => {
   if (!isAdminFrame(event)) throw new Error('Only the admin window can restore settings.')
-  let backup
-  if (legacy && hasLegacyProfile) {
-    backup = await readLegacyProfile()
-  } else {
-    const { canceled, filePaths } = await dialog.showOpenDialog(adminWindow, {
-      title: t('settings.restore'), filters: backupFilters, properties: ['openFile']
-    })
-    if (canceled) return
-    backup = readBackup(filePaths[0])
-  }
+  const { canceled, filePaths } = await dialog.showOpenDialog(adminWindow, {
+    title: t('settings.restore'), filters: backupFilters, properties: ['openFile']
+  })
+  if (canceled) return
+  const backup = readBackup(filePaths[0])
   const { response } = await dialog.showMessageBox(adminWindow, {
     type: 'warning', buttons: [t('settings.cancel'), t('settings.restoreRestart')],
     defaultId: 0, cancelId: 0, message: t('settings.confirmRestore'), detail: t('settings.restoreWarning')

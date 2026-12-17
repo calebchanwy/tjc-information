@@ -74,27 +74,25 @@ function initBackups() {
   if (!api?.backupSettings || !api.restoreSettings) return
   const backup = document.getElementById('backup-settings')
   const restore = document.getElementById('restore-settings')
-  const legacy = document.getElementById('restore-legacy')
   const status = document.getElementById('backup-status')
   document.getElementById('settings-backups').hidden = false
-  legacy.hidden = !window.controlSettings.hasLegacyProfile
-  for (const button of [backup, restore, legacy]) {
+  for (const button of [backup, restore]) {
     button.addEventListener('click', async () => {
-      backup.disabled = restore.disabled = legacy.disabled = true
+      backup.disabled = restore.disabled = true
       window.I18n.setText(status, '')
       status.classList.remove('error')
       try {
         if (button === backup) {
           if (await api.backupSettings()) window.I18n.setText(status, 'settings.backupSaved')
         } else {
-          await api.restoreSettings(button === legacy)
+          await api.restoreSettings()
         }
       } catch (error) {
         console.error('Unable to back up or restore settings', error)
         window.I18n.setText(status, button === backup ? 'settings.backupFailed' : 'settings.restoreFailed')
         status.classList.add('error')
       } finally {
-        backup.disabled = restore.disabled = legacy.disabled = false
+        backup.disabled = restore.disabled = false
       }
     })
   }

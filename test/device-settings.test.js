@@ -5,7 +5,7 @@ const os = require('node:os')
 const path = require('node:path')
 const vm = require('node:vm')
 const settings = require('../src/device-settings')
-const { createSettingsStore, legacyBackup, readBackup } = require('../src/settings-store')
+const { createSettingsStore, readBackup } = require('../src/settings-store')
 
 test('legacy monitor preferences support missing ratios and reject damaged files', () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tjc-monitor-test-'))
@@ -90,18 +90,6 @@ test('saved slides, preferences and projector survive restart and a backup round
   store.restore(readBackup(file))
   assert.deepEqual(createSettingsStore(directory).load(), saved)
   assert.deepEqual(readBackup(path.join(directory, 'before-restore.json')), changed)
-})
-
-test('legacy profile import supplies missing schedule and panel defaults without modifying the source', t => {
-  const directory = temporaryProfile(t)
-  const slides = savedSlides()
-  delete slides.settings.serviceSchedule
-  delete slides.settings.scheduleEnabled
-  const saved = legacyBackup(directory, { drafts: JSON.stringify(slides), panels: '{"editorExpanded":true}' })
-  assert.deepEqual(saved.controls.settings.serviceSchedule, [])
-  assert.equal(saved.controls.panels.editorExpanded, true)
-  assert.deepEqual(saved.controls.drafts, slides.drafts)
-  assert.deepEqual(fs.readdirSync(directory), [])
 })
 
 test('invalid restores, failed saves and startup after corruption preserve the original file', t => {

@@ -276,7 +276,6 @@
     "settings.backups": "投影片與設定",
     "settings.backup": "備份",
     "settings.restore": "從檔案還原",
-    "settings.restoreLegacy": "從 v1.0.0 還原",
     "settings.cancel": "取消",
     "settings.restoreRestart": "還原並重新啟動",
     "settings.confirmRestore": "要取代已儲存的投影片與設定嗎？",

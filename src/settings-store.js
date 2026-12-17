@@ -35,21 +35,6 @@ function readBackup(file) {
   return validateBackup(JSON.parse(fs.readFileSync(file, 'utf8')))
 }
 
-function legacyBackup(directory, { drafts, panels }) {
-  const saved = JSON.parse(drafts)
-  if (!record(saved?.settings)) throw new Error('No saved slides in the previous profile')
-  return validateBackup({
-    format,
-    device: readDeviceSettings(directory),
-    controls: {
-      ...saved,
-      settings: { serviceSchedule: [], scheduleEnabled: true, ...saved.settings },
-      language: 'en',
-      panels: { editorExpanded: false, sidebarCollapsed: true, previewShape: 'auto', ...JSON.parse(panels) }
-    }
-  })
-}
-
 function writeJSON(file, data) {
   const temporary = `${file}.${randomUUID()}.tmp`
   try {
@@ -99,4 +84,4 @@ function createSettingsStore(directory) {
   }
 }
 
-module.exports = { createSettingsStore, readBackup, legacyBackup }
+module.exports = { createSettingsStore, readBackup }
