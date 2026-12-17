@@ -91,15 +91,17 @@ old AppImage on Linux. Nothing installs or restarts automatically.
   slide is live, **Save & update live slide** also updates the projector.
 - Enter applies the current Bible field and selects the next
   field's text for easy replacement, cycling from book to chapter to verse and
-  back to the English book. Use the up and down arrow keys to browse Bible
-  book suggestions, then press Enter to select one.
+  back to the English book. Unchanged references aren't sent again. Use the
+  up and down arrow keys to browse Bible book suggestions, then press Enter
+  to select one.
 - Search, highlight, and reorder hymn plans. The Service hymns slide centers
   the hymn heading and numbers together between the divider and footer.
 - Customize text, layouts, slide visibility, clock settings, projector display,
   and aspect ratio. Both columns of a two-column text layout default to black.
   Use **Personalisation** to change either column's colour.
 - Choose **Add custom slide** or enable **Embed a website** on a supported slide to
-  show an HTTPS website or published Google Slides deck.
+  show an HTTPS website or published Google Slides deck. **Previous slide** and
+  **Next slide** keep focus and process rapid clicks in order.
 - Show a compact, single-row bilingual device reminder footer with muted-device icons.
 - Switch the Control Center between English and Chinese with the language
   toggle in its header. The choice is remembered on this device. Projected

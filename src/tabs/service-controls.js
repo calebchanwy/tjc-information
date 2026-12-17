@@ -78,7 +78,7 @@ window.initServiceControls = function () {
   let pendingType = null
   let queuedOutput = null
   let queuedLiveUpdate = null
-  let steppingGoogleSlides = false
+  let googleSlidesSteps = Promise.resolve()
   let readingGoogleSlidesPreview = false
   let previewTimer
   let previewRetryAt = 0
@@ -127,19 +127,24 @@ window.initServiceControls = function () {
     get('output-status').classList.toggle('error', isError)
   }
   function markLive(data, selectedType = data?.selectedType ?? data?.type) {
+    const previousDeck = googleSlidesDeck(liveSlide)
     liveSlide = data ? presentation.normalize(data) : null
     // An empty Bible or hymns slide projects the Service title but stays selected as sent.
     liveType = selectedType ?? liveSlide?.type ?? null
     updateSaveButton()
     outputStatus('')
     i18n.setText(get('google-slides-status'), '')
-    const image = get('google-slides-preview')
-    image.hidden = true
-    image.removeAttribute('src')
-    previewRetryAt = 0
-    previewNextFrameAt = 0
-    previewBurstUntil = Date.now() + 500
-    googleSlidesPreviewStatus(googleSlidesDeck(liveSlide) ? 'google.waiting' : '')
+    const deck = googleSlidesDeck(liveSlide)
+    if (previousDeck?.href !== deck?.href) {
+      googleSlidesSteps = Promise.resolve()
+      const image = get('google-slides-preview')
+      image.hidden = true
+      image.removeAttribute('src')
+      previewRetryAt = 0
+      previewNextFrameAt = 0
+      previewBurstUntil = Date.now() + 500
+      googleSlidesPreviewStatus(deck ? 'google.waiting' : '')
+    }
     updateGoogleSlidesPanel()
     paintLive()
     scheduleGoogleSlidesPreview()
@@ -215,37 +220,38 @@ window.initServiceControls = function () {
     updateGoogleSlidesButtons()
   }
   function updateGoogleSlidesButtons() {
-    const disabled = Boolean(pendingType) || steppingGoogleSlides || !googleSlidesDeck(liveSlide)
+    const disabled = Boolean(pendingType) || !googleSlidesDeck(liveSlide)
     for (const direction of ['previous', 'next']) {
-      get(`google-slides-${direction}`).disabled = disabled
+      const button = get(`google-slides-${direction}`)
+      if (button.disabled !== disabled) button.disabled = disabled
     }
   }
   for (const direction of ['previous', 'next']) {
-    get(`google-slides-${direction}`).addEventListener('click', async () => {
-      if (pendingType || steppingGoogleSlides || !googleSlidesDeck(liveSlide)) return
+    get(`google-slides-${direction}`).addEventListener('click', () => {
+      if (pendingType || !googleSlidesDeck(liveSlide)) return
       const notice = get('google-slides-status')
       if (!window.electronAPI?.stepGoogleSlides) {
         i18n.setText(notice, 'google.needElectron')
         return
       }
-      steppingGoogleSlides = true
-      updateGoogleSlidesButtons()
-      i18n.setText(notice, '')
-      try {
-        const result = await window.electronAPI.stepGoogleSlides(direction)
-        if (!result?.ok) throw new Error(result?.error || t('google.notAccepted'))
-        // Give the projector a paint before sampling the new slide.
-        const now = Date.now()
-        previewRetryAt = 0
-        previewNextFrameAt = now + 60
-        previewBurstUntil = now + 500
-        scheduleGoogleSlidesPreview()
-      } catch (error) {
-        i18n.setText(notice, 'google.navigateFailed', { error: error.message })
-      } finally {
-        steppingGoogleSlides = false
-        updateGoogleSlidesButtons()
-      }
+      // Keep keyboard focus and click order, but never forward old clicks to a new deck.
+      const slide = liveSlide
+      googleSlidesSteps = googleSlidesSteps.then(async () => {
+        if (pendingType || slide !== liveSlide) return
+        i18n.setText(notice, '')
+        try {
+          const result = await window.electronAPI.stepGoogleSlides(direction)
+          if (slide !== liveSlide) return
+          if (!result?.ok) throw new Error(result?.error || t('google.notAccepted'))
+          const now = Date.now()
+          previewRetryAt = 0
+          previewNextFrameAt = Math.min(previewNextFrameAt, now + 60)
+          previewBurstUntil = now + 500
+          scheduleGoogleSlidesPreview()
+        } catch (error) {
+          if (slide === liveSlide) i18n.setText(notice, 'google.navigateFailed', { error: error.message })
+        }
+      })
     })
   }
   try {
@@ -957,6 +963,9 @@ window.initServiceControls = function () {
     }
     const data = presentation.slideForOutput(payload, drafts.service)
     const selectedType = payload.type
+    // Enter also moves between Bible fields when there is nothing new to project.
+    if (fromEditor && selectedType === 'bible' && liveType === selectedType &&
+        JSON.stringify(data) === JSON.stringify(liveSlide)) return
     const reportError = (key, params) => {
       if (fromEditor && currentType === selectedType) slideError(key, params)
       else outputStatus(key, params, true)
@@ -982,7 +991,6 @@ window.initServiceControls = function () {
     if (currentType === selectedType) slideError(storageError)
     updateGoogleSlidesButtons()
     const sentRevision = revision
-    get('update-slide').disabled = true
     get('output-slides').setAttribute('aria-busy', 'true')
     try {
       const result = await window.electronAPI.sendVerse(data, { selectedType, onlyIfLive: fromEditor })
@@ -1002,7 +1010,6 @@ window.initServiceControls = function () {
     } finally {
       pendingType = null
       updateGoogleSlidesButtons()
-      get('update-slide').disabled = false
       get('output-slides').removeAttribute('aria-busy')
       const nextOutput = queuedOutput
       queuedOutput = null
