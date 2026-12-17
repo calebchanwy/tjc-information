@@ -109,7 +109,7 @@
     "placeholders.bodyEn": "One item per line",
     "placeholders.bodyZh": "One corresponding item per line",
     "placeholders.bread": "e.g. Bro. John Doe",
-    "placeholders.cup": "e.g. Bro. David Chan",
+    "placeholders.cup": "e.g. Sis. Jane Doe",
     "placeholders.serviceType": "e.g. Sabbath Service",
     "layouts.one": "One column",
     "layouts.centered": "One column, centred",

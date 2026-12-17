@@ -72,10 +72,9 @@ window.initServiceControls = function () {
   }
   let savedSettings = { ...settings }
   const hymnLimits = { hymns: 'maxHymns', hymnal: 'maxHymnal', communion: 'maxCommunion' }
-  const liveUpdatingSlides = ['hymns', 'hymnal']
-  const savesAutomatically = type => liveUpdatingSlides.includes(type)
+  const savesAutomatically = type => type === 'hymns' || type === 'hymnal'
   let draftSaveFailed = false
-  let pendingType = null
+  let pendingOutput = null
   let queuedOutput = null
   let queuedLiveUpdate = null
   let googleSlidesSteps = Promise.resolve()
@@ -220,7 +219,7 @@ window.initServiceControls = function () {
     updateGoogleSlidesButtons()
   }
   function updateGoogleSlidesButtons() {
-    const disabled = Boolean(pendingType) || !googleSlidesDeck(liveSlide)
+    const disabled = Boolean(pendingOutput) || !googleSlidesDeck(liveSlide)
     for (const direction of ['previous', 'next']) {
       const button = get(`google-slides-${direction}`)
       if (button.disabled !== disabled) button.disabled = disabled
@@ -228,7 +227,7 @@ window.initServiceControls = function () {
   }
   for (const direction of ['previous', 'next']) {
     get(`google-slides-${direction}`).addEventListener('click', () => {
-      if (pendingType || !googleSlidesDeck(liveSlide)) return
+      if (pendingOutput || !googleSlidesDeck(liveSlide)) return
       const notice = get('google-slides-status')
       if (!window.electronAPI?.stepGoogleSlides) {
         i18n.setText(notice, 'google.needElectron')
@@ -237,7 +236,7 @@ window.initServiceControls = function () {
       // Keep keyboard focus and click order, but never forward old clicks to a new deck.
       const slide = liveSlide
       googleSlidesSteps = googleSlidesSteps.then(async () => {
-        if (pendingType || slide !== liveSlide) return
+        if (pendingOutput || slide !== liveSlide) return
         i18n.setText(notice, '')
         try {
           const result = await window.electronAPI.stepGoogleSlides(direction)
@@ -845,7 +844,7 @@ window.initServiceControls = function () {
     get('website-options').hidden = !embedded
     get('websiteUrl').required = embedded
     get('slide-fields').hidden = embedded
-    get('hymn-plan-editor').hidden = embedded || !['hymns', 'hymnal', 'communion'].includes(currentType)
+    get('hymn-plan-editor').hidden = embedded || !hymnLimits[currentType]
   }
   function readEditorDraft() {
     revision++
@@ -871,10 +870,29 @@ window.initServiceControls = function () {
     } else {
       refreshDraftSaveStatus()
     }
-    if (liveUpdatingSlides.includes(data.type) && liveType === data.type) updateLiveDraft(data)
+    if (savesAutomatically(data.type) && liveType === data.type) updateLiveDraft(data)
     else if (changedLiveShared.length && liveType && sharedChangesAffectSlide(liveType, changedLiveShared)) {
       const liveShared = { ...savedShared, ...Object.fromEntries(changedLiveShared.map(key => [key, shared[key]])) }
       updateLiveDraft(presentation.normalize({ ...(savedDrafts[liveType] || presentation.defaults(liveType)), ...liveShared }))
+    }
+  }
+  function updateHymnPlan() {
+    slideError(storageError)
+    const { data } = readEditorDraft()
+    const { type, hymnNumbers, selectedHymn, maxHymns } = data
+    const plan = { hymnNumbers, selectedHymn, maxHymns }
+    // A hymn change must not save or project unfinished Bread and Cup edits.
+    if (savesAutomatically(type)) saveSlide(type)
+    else {
+      const saved = savedDrafts[type] || presentation.defaults(type)
+      save({ ...savedDrafts, [type]: { ...saved, ...plan } })
+    }
+
+    if (queuedOutput?.type === type) {
+      queuedOutput = { ...queuedOutput, ...plan }
+    } else if ((pendingOutput?.type ?? liveType) === type) {
+      const target = queuedLiveUpdate?.type === type ? queuedLiveUpdate : pendingOutput ?? liveSlide
+      if (!target.embedWebsite) updateLiveDraft(savesAutomatically(type) ? data : { ...target, ...plan })
     }
   }
   function sharedChangesAffectSlide(type, keys) {
@@ -889,7 +907,7 @@ window.initServiceControls = function () {
     save({ ...savedDrafts, [type]: { ...saved, embedWebsite, websiteUrl } })
   }
   function updateLiveDraft(data) {
-    if (pendingType) {
+    if (pendingOutput) {
       queuedLiveUpdate = data
     } else {
       broadcast(data, true)
@@ -948,9 +966,7 @@ window.initServiceControls = function () {
     get('serviceType').value = data.service
     get('embedWebsite').checked = data.embedWebsite
     get('websiteUrl').value = data.websiteUrl
-    const hasHymnPlan = ['hymns', 'hymnal', 'communion'].includes(currentType)
     get('hymnNumbers').closest('[data-field]').hidden = true
-    get('hymn-plan-editor').hidden = !hasHymnPlan
     window.hymnPlanController.setPlan(data.hymnNumbers, data.selectedHymn)
     configureWebsite()
     drafts[currentType] = gather()
@@ -983,8 +999,8 @@ window.initServiceControls = function () {
     }
   }
   async function broadcast(payload, fromEditor = false) {
-    if (pendingType) {
-      queuedOutput = payload.type === pendingType ? null : payload
+    if (pendingOutput) {
+      queuedOutput = payload.type === pendingOutput.type ? null : payload
       return
     }
     const data = presentation.slideForOutput(payload, drafts.service)
@@ -1013,7 +1029,7 @@ window.initServiceControls = function () {
       reportError('output.unavailable')
       return
     }
-    pendingType = selectedType
+    pendingOutput = payload
     if (currentType === selectedType) slideError(storageError)
     updateGoogleSlidesButtons()
     const sentRevision = revision
@@ -1034,7 +1050,7 @@ window.initServiceControls = function () {
       console.error('Unable to update projector', error)
       reportError(fromEditor ? 'output.updateFailed' : 'output.showFailed', { error: error.message })
     } finally {
-      pendingType = null
+      pendingOutput = null
       updateGoogleSlidesButtons()
       get('output-slides').removeAttribute('aria-busy')
       const nextOutput = queuedOutput
@@ -1273,7 +1289,7 @@ window.initServiceControls = function () {
     setPreviewShape()
     save()
   })
-  window.serviceController = { update, refreshDraftSaveStatus, savePreferences: () => save() }
+  window.serviceController = { updateHymnPlan, refreshDraftSaveStatus, savePreferences: () => save() }
   renderSlidePickers()
   selectSlide(profile.needsMigration === true)
   window.initScheduleEditor({

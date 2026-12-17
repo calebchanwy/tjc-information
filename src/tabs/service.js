@@ -149,7 +149,7 @@ window.initHymnPanel = function () {
     if (current.value && !selected.some(([number]) => number === current.value)) current.value = selected[0]?.[0] || ''
     document.getElementById('hymnNumbers').value = selected.map(([number]) => number).join(', ')
     renderPlan()
-    window.serviceController.update()
+    window.serviceController.updateHymnPlan()
   }
   function add(entry) {
     if (!selected.length) current.value = entry[0]
