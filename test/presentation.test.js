@@ -270,7 +270,7 @@ test('Welcome renders the next weekly service and preserves schedules through no
   assert.deepEqual(data.serviceSchedule, schedule)
   const slide = makeHost()
   presentation.render(slide.host, data, new Date(2026, 11, 19, 10))
-  assert.ok(slide.nodes.some(node => node.className === 'welcome-next-label' && node.textContent === 'NEXT SERVICE · 下一個聚會'))
+  assert.ok(slide.nodes.some(node => node.className === 'welcome-next-label' && node.textContent === 'NEXT SESSION · 下一個聚會'))
   assert.ok(slide.nodes.some(node => node.className === 'welcome-next-name' && node.textContent === 'Bible Study 查經'))
   const nextTime = slide.nodes.find(node => node.className === 'welcome-next-time')
   assert.equal(nextTime.children.length, 0)

@@ -486,7 +486,7 @@
         const section = element('div', 'welcome-next-service', undefined, panel)
         section.dataset.name = next.name
         section.dataset.start = String(next.start.getTime())
-        element('div', 'welcome-next-label', 'NEXT SERVICE · 下一個聚會', section)
+        element('div', 'welcome-next-label', 'NEXT SESSION · 下一個聚會', section)
         element('div', 'welcome-next-name', next.name, section)
         const time = next.start.toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', hour12: !data.clock24 })
         element('div', 'welcome-next-time', `${formatDate(next.start, false)} · ${time}`, section)
