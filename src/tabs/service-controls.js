@@ -115,7 +115,7 @@ window.initServiceControls = function () {
     }
     const unchanged = (stored || !presentation.isCustomSlide(currentType)) &&
       Object.entries(presentation.normalize(baseline)).every(([key, value]) =>
-        key === 'serviceSchedule' ? JSON.stringify(current[key]) === JSON.stringify(value) : current[key] === value)
+        key === 'serviceSchedule' || key === 'richText' ? JSON.stringify(current[key]) === JSON.stringify(value) : current[key] === value)
     const state = unchanged ? 'saved' : 'unsaved'
     i18n.setAttribute(indicator, 'title', unchanged ? 'editor.savedOnDevice'
       : draftSaveFailed ? storageError : 'editor.unsavedOnDevice')
@@ -471,7 +471,13 @@ window.initServiceControls = function () {
     }
     return svg
   }
+  const editors = {}
   for (const [key, [kind, hasPlaceholder]] of Object.entries(definitions)) {
+    if (kind === 'textarea') {
+      editors[key] = window.createSlideEditor(get('slide-fields'), key, update)
+      if (hasPlaceholder) i18n.setAttribute(get(key), 'placeholder', `placeholders.${key}`)
+      continue
+    }
     if (kind === 'select') {
       const group = document.createElement('div')
       group.className = 'control-field'
@@ -522,13 +528,11 @@ window.initServiceControls = function () {
     const text = document.createElement('span')
     i18n.setText(text, `fields.${key}`)
     label.appendChild(text)
-    const input = document.createElement(kind === 'textarea' ? kind : 'input')
+    const input = document.createElement('input')
     input.id = key
-    if (kind !== 'textarea') input.type = kind
-    else input.rows = ['bodyEn', 'bodyZh'].includes(key) ? 7 : 3
+    input.type = kind
     if (hasPlaceholder) i18n.setAttribute(input, 'placeholder', `placeholders.${key}`)
     if (kind === 'text') input.maxLength = 200
-    if (kind === 'textarea') input.maxLength = 3000
     if (key === 'textSize') {
       input.min = '70'
       input.max = '120'
@@ -632,6 +636,10 @@ window.initServiceControls = function () {
       }
     }
     for (const [key, [kind]] of Object.entries(definitions)) {
+      if (kind === 'textarea') {
+        editors[key].writeTo(data)
+        continue
+      }
       if (key === 'textSize') {
         data.textSize = savedDraft.textSize
         continue
@@ -702,6 +710,10 @@ window.initServiceControls = function () {
     get('style-status').classList.remove('error')
     const value = input.type === 'checkbox' ? input.checked : input.type === 'number' ? Number(input.value) : input.value
     drafts[type] = { ...(drafts[type] || presentation.defaults(type)), [key]: value }
+    if (type === 'prayer' && type === currentType) {
+      editors.bodyEn.updatePrayerStyle(drafts[type])
+      editors.bodyZh.updatePrayerStyle(drafts[type])
+    }
     if (type === currentType) readEditorDraft()
     else revision++
     if (savesAutomatically(type)) saveSlide(type, savedShared)
@@ -907,7 +919,8 @@ window.initServiceControls = function () {
     for (const [key, [kind]] of Object.entries(definitions)) {
       if (key === 'textSize') continue
       const input = get(key)
-      if (kind === 'checkbox') input.checked = data[key]
+      if (kind === 'textarea') editors[key].load(data)
+      else if (kind === 'checkbox') input.checked = data[key]
       else input.value = data[key] ?? ''
       if (kind === 'select') {
         document.querySelectorAll(`input[name="${key}-choice"]`).forEach(radio => { radio.checked = radio.value === input.value })
@@ -1041,7 +1054,7 @@ window.initServiceControls = function () {
       return
     }
     if (currentType !== liveType) return
-    for (const input of document.querySelectorAll('#slide-fields input, #slide-fields textarea, #shared-fields input, #website-controls input')) {
+    for (const input of document.querySelectorAll('#slide-fields input, #shared-fields input, #website-controls input')) {
       if (input.closest('#website-controls') && get('website-controls').hidden) continue
       if (input.id === 'websiteUrl' && !get('embedWebsite').checked) continue
       if (get('embedWebsite').checked && presentation.websiteSlides.includes(currentType) && input.closest('#slide-fields')) continue
@@ -1242,7 +1255,7 @@ window.initServiceControls = function () {
         return
       }
     }
-    if (event.key !== 'Enter' || event.target.tagName !== 'INPUT') return
+    if (event.key !== 'Enter' || event.target.tagName !== 'INPUT' || event.target.type === 'color') return
     if (settings.enter && !bibleReferenceKeys.includes(key)) {
       event.preventDefault()
       updateCurrentSlide()

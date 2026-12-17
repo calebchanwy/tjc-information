@@ -89,6 +89,11 @@ old AppImage on Linux. Nothing installs or restarts automatically.
   when the app accepts the slide.
 - **Save draft** saves manual edits without changing the projector. When the
   slide is live, **Save & update live slide** also updates the projector.
+- Use the toolbar above multiline slide text to format a selection, change its
+  size or colour, or highlight it. Apply headings, alignment, lists and indents
+  to paragraphs. Undo, redo and clear formatting are available in each field.
+- **How do I pray?** automatically emphasises text in “…” or 「…」 in both
+  the editor and the projected slide.
 - Enter applies the current Bible field and selects the next
   field's text for easy replacement, cycling from book to chapter to verse and
   back to the English book. Unchanged references aren't sent again. Use the

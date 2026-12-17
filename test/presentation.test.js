@@ -216,6 +216,95 @@ function makeHost() {
   return { host, nodes }
 }
 
+test('formatted drafts round-trip through output with inline styles, paragraphs and list numbering', () => {
+  const draft = {
+    type: 'announcements', bodyEn: 'Today\nOne\nTwo\n\nMore', bodyZh: '聚會',
+    richText: {
+      bodyEn: [
+        { insert: 'Today' }, { insert: '\n', attributes: { header: 2, align: 'center' } },
+        { insert: 'On', attributes: { bold: true, italic: true, color: '#123456', size: '125%' } },
+        { insert: 'e' }, { insert: '\n', attributes: { list: 'ordered' } },
+        { insert: 'Two' }, { insert: '\n', attributes: { list: 'ordered' } },
+        { insert: '\nMore' }, { insert: '\n', attributes: { list: 'ordered', indent: 1 } }
+      ],
+      bodyZh: [
+        { insert: '聚會', attributes: { underline: true, strike: true, background: '#fff29a' } },
+        { insert: '\n', attributes: { list: 'bullet' } }
+      ]
+    }
+  }
+  const data = presentation.slideForOutput(JSON.parse(JSON.stringify(presentation.normalize(draft))))
+  assert.deepEqual(data.richText, draft.richText)
+  const { host, nodes } = makeHost()
+  presentation.render(host, data)
+  assert.equal(host.querySelector('.rich-heading-2').style.textAlign, 'center')
+  const markers = nodes.filter(node => node.className.startsWith('rich-marker'))
+  assert.deepEqual(markers.map(node => node.style.counterReset || node.textContent), ['ordinal 1', 'ordinal 2', 'ordinal 1', '•'])
+  assert.equal(markers[2].className, 'rich-marker lower-alpha')
+  assert.equal(nodes.find(node => node.textContent === 'More').style.fontSize, undefined)
+  const selected = nodes.find(node => node.textContent === 'On').style
+  assert.equal(selected.fontWeight, '700')
+  assert.equal(selected.fontStyle, 'italic')
+  assert.equal(selected.color, '#123456')
+  assert.equal(selected.fontSize, '125%')
+  assert.equal(nodes.find(node => node.textContent === 'e').style.color, undefined)
+  const chinese = nodes.find(node => node.textContent === '聚會').style
+  assert.equal(chinese.textDecoration, 'underline line-through')
+  assert.equal(chinese.backgroundColor, '#fff29a')
+})
+
+test('discard mismatched, embedded or unsupported formatting without losing plain text', () => {
+  const data = { type: 'requests', bodyEn: '<img>', bodyZh: '代禱' }
+  for (const ops of [null, [{ insert: 'old\n', attributes: { bold: true } }], [{ insert: { image: 'x' } }]]) {
+    const normalized = presentation.normalize({ ...data, richText: { bodyEn: ops } })
+    assert.deepEqual(normalized.richText, {})
+    assert.equal(normalized.bodyEn, data.bodyEn)
+  }
+  const richText = {
+    bodyEn: [{ insert: '<img>', attributes: { bold: true, color: 'url(x)', size: '900%', link: 'x' } },
+      { insert: '\n', attributes: { indent: 900, list: 'html', align: 'bad', header: 8 } }],
+    englishTitle: [{ insert: '\n', attributes: { list: 'ordered' } }]
+  }
+  const normalized = presentation.normalize({ ...data, richText })
+  assert.deepEqual(normalized.richText, { bodyEn: [{ insert: '<img>', attributes: { bold: true } }, { insert: '\n' }] })
+  const { host, nodes } = makeHost()
+  presentation.render(host, normalized)
+  assert.equal(nodes.find(node => node.textContent === '<img>').tag, 'span')
+})
+
+test('prayer editor and slide derive emphasis without treating it as saved formatting', () => {
+  const prayer = presentation.defaults('prayer')
+  for (const [key, phrases] of [
+    ['bodyEn', ['“In the name of the Lord Jesus Christ I pray.”', '“Hallelujah!”', '“Amen.”']],
+    ['bodyZh', ['「奉主耶穌聖名禱告」', '「哈利路亞，讚美主耶穌」', '「阿們」']]
+  ]) {
+    const runs = [...presentation.prayerRuns([{ insert: prayer[key] }])]
+    assert.equal(runs.map(run => run.insert).join(''), prayer[key])
+    assert.deepEqual(runs.filter(run => run.emphasis).map(run => run.insert), phrases)
+  }
+  const runs = [...presentation.prayerRuns([{ insert: '“First\nSecond” 「阿們」' }])]
+  assert.deepEqual(runs.filter(run => run.emphasis).map(run => run.insert), ['「阿們」'])
+  assert.deepEqual(presentation.textAttributes({ prayerEmphasis: true, underline: true }), { underline: true })
+})
+
+test('formatted welcome and communion text retains line breaks and prayer quotes span multiple runs', () => {
+  for (const [type, key] of [['welcome', 'welcomeZh'], ['communion', 'bread'], ['communion', 'cup']]) {
+    const { host, nodes } = makeHost()
+    presentation.render(host, {
+      type, [key]: '主\n', richText: { [key]: [{ insert: '主', attributes: { bold: true } }, { insert: '\n\n' }] }
+    })
+    assert.equal(nodes.find(node => node.textContent === '主').style.fontWeight, '700')
+    assert.equal(nodes.filter(node => node.className === 'rich-line').length, 2)
+  }
+  const { host, nodes } = makeHost()
+  presentation.render(host, {
+    type: 'prayer', bodyEn: 'Say “Amen.”', bodyZh: '',
+    richText: { bodyEn: [{ insert: 'Say “A' }, { insert: 'men', attributes: { bold: true } }, { insert: '.”\n' }] }
+  })
+  const quotes = nodes.filter(node => node.className.includes('prayer-emphasis'))
+  assert.equal(quotes.flatMap(node => node.children).map(node => node.textContent).join(''), '“Amen.”')
+})
+
 test('weekly schedules select the next start, including at the start and across weeks', () => {
   const schedule = [
     { name: 'Sabbath Service 安息日聚會', day: 6, start: '10:00' },

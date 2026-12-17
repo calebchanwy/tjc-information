@@ -165,6 +165,9 @@
     [`${part}Align`, ''], [`${part}LineSpacing`, ''], [`${part}LetterSpacing`, 0]
   ]))
   const alignments = ['', 'left', 'center', 'right']
+  const textSizes = ['75%', '90%', '110%', '125%', '150%', '175%', '200%']
+  const textLimit = 3000
+  const multilineFields = ['bodyEn', 'bodyZh', 'welcomeEn', 'welcomeZh', 'bread', 'cup']
   const lineSpacings = ['', '1', '1.2', '1.5', '1.8']
   const styleDefaults = new Map([...Object.values(textStyleFields), customStyleFields].map(fields => [
     fields, Object.fromEntries(fields.flatMap(field => [
@@ -176,7 +179,7 @@
 
   function defaults(type = 'bible') {
     return {
-      ...communionStyles, type, embedWebsite: false, websiteUrl: '', englishTitle: '', chineseTitle: '', englishBook: '', chineseBook: '',
+      ...communionStyles, type, richText: {}, embedWebsite: false, websiteUrl: '', englishTitle: '', chineseTitle: '', englishBook: '', chineseBook: '',
       chapter: '', verse: '', service: '', hymnNumbers: '', selectedHymn: '', maxHymns: type === 'hymns' ? 2 : 3, bread: '', cup: '',
       welcomeEn: 'Welcome To\nTrue Jesus Church', welcomeZh: '歡迎光臨真耶穌教會',
       clock24: false, ...(type === 'welcome' ? { serviceSchedule: [], scheduleEnabled: true } : {}), reminderEn, reminderZh,
@@ -211,12 +214,66 @@
     return result
   }
 
+  function textAttributes(attrs = {}) {
+    const attributes = {}
+    for (const name of ['bold', 'italic', 'underline', 'strike']) {
+      if (attrs[name] === true) attributes[name] = true
+    }
+    for (const name of ['color', 'background']) {
+      if (typeof attrs[name] === 'string' && /^#[0-9a-f]{6}$/i.test(attrs[name])) attributes[name] = attrs[name]
+    }
+    if (textSizes.includes(attrs.size)) attributes.size = attrs.size
+    if (attrs.align && alignments.includes(attrs.align)) attributes.align = attrs.align
+    if (Number.isInteger(attrs.indent) && attrs.indent >= 1 && attrs.indent <= 8) attributes.indent = attrs.indent
+    if (['bullet', 'ordered'].includes(attrs.list)) attributes.list = attrs.list
+    else if ([1, 2, 3].includes(attrs.header)) attributes.header = attrs.header
+    return attributes
+  }
+
+  // Quotes can span several user-formatted runs, but never cross a paragraph.
+  function* prayerRuns(ops) {
+    const text = ops.map(op => op.insert).join('')
+    const quotes = text.matchAll(/[“「].*?[”」]/g)
+    let quote = quotes.next().value
+    let offset = 0
+    for (const { insert, attributes } of ops) {
+      const end = offset + insert.length
+      while (offset < end) {
+        const emphasis = Boolean(quote && offset >= quote.index)
+        const boundary = emphasis ? quote.index + quote[0].length : quote?.index ?? end
+        const next = Math.min(end, boundary)
+        yield { insert: text.slice(offset, next), attributes, emphasis }
+        offset = next
+        if (emphasis && offset === boundary) quote = quotes.next().value
+      }
+    }
+  }
+
+  // Keep plain text authoritative. Only accept matching text inserts, never HTML or embedded objects.
+  function normalizeRichText(data) {
+    const result = {}
+    if (!data.richText) return result
+    for (const key of multilineFields) {
+      const ops = data.richText[key]
+      if (!Array.isArray(ops) || ops.length > textLimit + 1 || data[key].length > textLimit ||
+          !ops.every(op => typeof op?.insert === 'string' && op.insert.length && op.insert.length <= textLimit + 1) ||
+          ops.map(op => op.insert).join('') !== `${data[key]}\n`) continue
+      const clean = ops.map(({ insert, attributes: attrs }) => {
+        const attributes = textAttributes(attrs || {})
+        return Object.keys(attributes).length ? { insert, attributes } : { insert }
+      })
+      if (clean.some(op => op.attributes)) result[key] = clean
+    }
+    return result
+  }
+
   function normalize(data = {}) {
     const type = slides.some(slide => slide.id === data.type) || isCustomSlide(data.type) || data.type === 'blank' ? data.type : 'bible'
     const result = defaults(type)
     for (const key of Object.keys(result)) {
       if (key !== 'type' && typeof data[key] === typeof result[key]) result[key] = data[key]
     }
+    result.richText = normalizeRichText(result)
     if (type === 'welcome') {
       if (data.serviceSchedule !== undefined && !validServiceSchedule(data.serviceSchedule)) {
         console.error('Invalid service schedule in slide data')
@@ -399,6 +456,51 @@
       if (data[`style${key}LetterSpacing`]) node.style.letterSpacing = `${data[`style${key}LetterSpacing`]}px`
       return node
     }
+    function formattedText(parent, key, emphasisKey) {
+      const ops = data.richText[key] || (emphasisKey && [{ insert: `${data[key]}\n` }])
+      if (!ops) return false
+      const counters = []
+      let runs = []
+      function line(format) {
+        const paragraph = element('p', 'rich-line', undefined, parent)
+        const depth = format.indent || 0
+        if (format.align) paragraph.style.textAlign = format.align
+        if (depth) paragraph.style.marginInlineStart = `${depth * 1.5}em`
+        if (format.header) paragraph.classList.add(`rich-heading-${format.header}`)
+        if (format.list) {
+          counters.length = depth + 1
+          const marker = element('span', 'rich-marker', undefined, paragraph)
+          if (format.list === 'bullet') marker.textContent = '•'
+          else {
+            counters[depth] = (counters[depth] || 0) + 1
+            const numbering = ['decimal', 'lower-alpha', 'lower-roman'][depth % 3]
+            marker.classList.add(numbering)
+            marker.style.counterReset = `ordinal ${counters[depth]}`
+          }
+        } else counters.length = 0
+        if (!runs.length) element('span', '', '\u00a0', paragraph)
+        for (const { text, attributes: attrs, emphasis } of runs) {
+          const target = emphasis ? textStyle(element('span', 'prayer-emphasis', undefined, paragraph), emphasisKey) : paragraph
+          const span = element('span', '', text, target)
+          if (attrs.bold) span.style.fontWeight = '700'
+          if (attrs.italic) span.style.fontStyle = 'italic'
+          if (attrs.underline || attrs.strike) span.style.textDecoration = [attrs.underline && 'underline', attrs.strike && 'line-through'].filter(Boolean).join(' ')
+          if (attrs.color) span.style.color = attrs.color
+          if (attrs.background) span.style.backgroundColor = attrs.background
+          if (attrs.size) span.style.fontSize = attrs.size
+        }
+        runs = []
+      }
+      // Quill stores paragraph formats on the terminating newline, not on the text.
+      for (const { insert, attributes = {}, emphasis } of emphasisKey ? prayerRuns(ops) : ops) {
+        const parts = insert.split('\n')
+        parts.forEach((text, index) => {
+          if (text) runs.push({ text, attributes, emphasis })
+          if (index < parts.length - 1) line(attributes)
+        })
+      }
+      return true
+    }
     function bilingual(parent, en, zh, className = '', keys = ['TitleEn', 'TitleZh']) {
       const block = element('div', `bilingual ${className}`, undefined, parent)
       if (className !== 'slide-title' || en.trim()) textStyle(element('div', 'english-line', en, block), keys[0])
@@ -469,7 +571,11 @@
     if (data.type === 'welcome') {
       const sidebar = element('div', 'welcome-sidebar')
       sidebar.appendChild(logo)
-      bilingual(sidebar, data.welcomeEn, data.welcomeZh, 'welcome-message', ['WelcomeEn', 'WelcomeZh'])
+      const message = element('div', 'bilingual welcome-message', undefined, sidebar)
+      for (const [key, className, style] of [['welcomeEn', 'english-line', 'WelcomeEn'], ['welcomeZh', 'chinese-line', 'WelcomeZh']]) {
+        const node = textStyle(element('div', className, undefined, message), style)
+        if (!formattedText(node, key)) node.textContent = data[key]
+      }
       if (data.showReminder) {
         const reminder = element('div', 'welcome-reminder', undefined, sidebar)
         deviceIcons(reminder, element)
@@ -554,7 +660,10 @@
       for (const [label, value] of [['BREAD', data.bread], ['CUP', data.cup]]) {
         const part = element('div', 'communion-part', undefined, right)
         textStyle(element('div', 'content-heading', label, part), label === 'BREAD' ? 'BreadLabel' : 'CupLabel')
-        stylePart(element('div', 'communion-text', value, part), label.toLowerCase())
+        const node = element('div', 'communion-text', undefined, part)
+        const key = label.toLowerCase()
+        stylePart(node, key)
+        if (!formattedText(node, key)) node.textContent = value
       }
     } else {
       content.classList.add('text-columns')
@@ -566,16 +675,9 @@
         if (!text.trim()) continue
         const column = element('div', `text-column text-${language}`, undefined, content)
         textStyle(column, language === 'en' ? 'BodyEn' : 'BodyZh')
-        text.split('\n').forEach(line => {
-          const paragraph = element('p', '', undefined, column)
-          if (data.type === 'prayer') {
-            for (const part of line.split(/([“「].*?[”」])/g)) {
-              const emphasis = /^[“「]/.test(part)
-              const span = element('span', emphasis ? 'prayer-emphasis' : '', part, paragraph)
-              if (emphasis) textStyle(span, language === 'en' ? 'PrayerEmphasisEn' : 'PrayerEmphasisZh')
-            }
-          } else paragraph.textContent = line || '\u00a0'
-        })
+        const emphasisKey = data.type === 'prayer' ? (language === 'en' ? 'PrayerEmphasisEn' : 'PrayerEmphasisZh') : null
+        if (formattedText(column, language === 'en' ? 'bodyEn' : 'bodyZh', emphasisKey)) continue
+        text.split('\n').forEach(line => element('p', '', line || '\u00a0', column))
       }
     }
   }
@@ -754,7 +856,7 @@
       !Array.from(host.querySelectorAll('.slide-content, .bilingual, .bible-numbers, .device-banner, .slide-reminder, .clock-date, .slide-service-label, .clock-time, .welcome-next-service')).some(overflows)
   }
 
-  const api = { slides, optionalSlides, projectorRatios, projectorFrameSize, layouts, isCustomSlide, textStyleFields, styleFieldsFor, defaults, defaultBodyZhColor, migrateLabelColors, normalize, slideForOutput, hymnNumbers, visibleHymns, communionParts, communionStyles, fontFamilies, websiteSlides, websiteURL, googleSlidesEmbedURL, clock, validServiceSchedule, nextService, render, updateWelcomeClock, fit }
+  const api = { slides, optionalSlides, projectorRatios, projectorFrameSize, layouts, isCustomSlide, textStyleFields, styleFieldsFor, defaults, defaultBodyZhColor, migrateLabelColors, normalize, slideForOutput, hymnNumbers, visibleHymns, communionParts, communionStyles, fontFamilies, websiteSlides, websiteURL, googleSlidesEmbedURL, clock, validServiceSchedule, nextService, render, updateWelcomeClock, fit, textSizes, textLimit, textAttributes, prayerRuns }
   if (typeof module !== 'undefined' && module.exports) module.exports = api
   else root.Presentation = api
 })(typeof window !== 'undefined' ? window : globalThis)

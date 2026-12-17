@@ -78,7 +78,8 @@
     }
   },
   "dependencies": {
-    "electron-squirrel-startup": "^1.0.1"
+    "electron-squirrel-startup": "^1.0.1",
+    "quill": "^2.0.3"
   },
   "overrides": {
     "node-gyp": {
