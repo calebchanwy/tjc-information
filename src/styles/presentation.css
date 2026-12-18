@@ -424,3 +424,67 @@
   .appearance-workspace { grid-template-columns: minmax(320px, 1fr) minmax(0, 1.65fr); }
   .appearance-preview { position: sticky; top: 16px; }
 }
+@media (min-width: 1200px) and (min-height: 800px) {
+  .admin-page main,
+  .admin-page main > .w-full,
+  .admin-page #tab-content {
+    display: flex;
+    flex-direction: column;
+  }
+  .admin-page main > .w-full,
+  .admin-page #tab-content,
+  .admin-page #tab-content > .tab-panel:not(.hidden) {
+    flex: 1;
+    min-height: 0;
+  }
+  .admin-page #tab-content > .tab-panel:not(.hidden) {
+    display: flex;
+    flex-direction: column;
+  }
+  .admin-page [data-tab-panel="Service"] .service-controls,
+  .admin-page .settings-workspace,
+  .admin-page .appearance-workspace {
+    flex: 1;
+    min-height: 0;
+  }
+  .admin-page [data-tab-panel="Service"] .service-controls {
+    align-items: stretch;
+  }
+  .admin-page .projector-controls {
+    height: 100%;
+    max-height: none;
+  }
+  .admin-page .projector-controls .slide-picker-grid {
+    flex: 1;
+  }
+  .admin-page .editor-workspace {
+    grid-template-rows: auto minmax(0, 1fr);
+    min-height: 0;
+  }
+  .admin-page .editor-controls {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .admin-page .editor-content {
+    flex: 1;
+    min-height: 0;
+  }
+  .admin-page .editor-form {
+    min-height: 0;
+    overflow-y: auto;
+  }
+  .admin-page .settings-workspace {
+    align-content: stretch;
+  }
+  .admin-page [data-tab-panel="Personalisation"] > div {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .admin-page .appearance-workspace {
+    align-items: stretch;
+    align-content: stretch;
+  }
+}
