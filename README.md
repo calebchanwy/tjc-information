@@ -31,6 +31,13 @@ Never bypass a macOS “app is damaged” warning.
 
 ## First launch
 
+Use the globe menu at the top right of the Control Center to choose **English**,
+**繁體中文** (Traditional Chinese), or **简体中文** (Simplified Chinese).
+Choosing a Chinese script immediately updates built-in text in the previews
+and on the projector, including hymn titles and the default welcome and prayer
+text. Your own wording stays as entered. Choosing **English** keeps the last
+Chinese script on slides, even after restarting. The initial script is Traditional.
+
 Connect the projector and set it as an extended display in your computer's
 display settings. In the app, select it under **Settings → Projector monitor**
 and click **Apply & save**. Prepare slides in the editor and select
@@ -43,6 +50,10 @@ sends changes to the projector when that slide is live.
 
 - Prepare English and Chinese service slides, including hymns, Bible references,
   announcements, welcome and clock, and prayer.
+- Show the selected hymn’s English and Chinese titles below the hymn numbers, or
+  turn them off in **Settings**. Chinese titles follow the UK hymnal numbering
+  and are used with permission from the True Jesus Church.
+- Hymnal and Communion hymn numbers are larger, with extra spacing on Communion.
 - Format text with headings, lists, alignment, colour, and highlighting.
 - Plan services and schedule upcoming sessions.
 - Add custom slides and embed supported websites or published Google Slides.
