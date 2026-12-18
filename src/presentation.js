@@ -1,6 +1,7 @@
 (function (root) {
   const reminderEn = 'Please Turn Off/Silence Your Devices'
   const reminderZh = '請靜音或關閉所有電子設備'
+  const logoCache = new WeakMap()
   const dateFormatters = {
     weekday: new Intl.DateTimeFormat('en-GB', { weekday: 'long' }),
     month: new Intl.DateTimeFormat('en-GB', { month: 'long' }),
@@ -565,9 +566,14 @@
       if (data[`${part}LetterSpacing`]) node.style.letterSpacing = `${data[`${part}LetterSpacing`]}px`
     }
 
-    const logo = element('img', 'slide-logo')
-    logo.src = '../assets/logo_tjc_eng_cn.png'
-    logo.alt = 'True Jesus Church 真耶穌教會'
+    let logo = logoCache.get(host)
+    if (logo) host.appendChild(logo)
+    else {
+      logo = element('img', 'slide-logo')
+      logo.src = '../assets/logo_tjc_eng_cn.png'
+      logo.alt = 'True Jesus Church 真耶穌教會'
+      logoCache.set(host, logo)
+    }
     if (data.type === 'welcome') {
       const sidebar = element('div', 'welcome-sidebar')
       sidebar.appendChild(logo)
@@ -750,8 +756,19 @@
       size = style.getPropertyValue('--field-scale').trim() === '1' ? matchedSize * 0.95 : Math.min(size, matchedSize)
       time.style.fontSize = `${size}px`
     }
-    while ((overflows(time) || (dateWidth && time.clientWidth > dateWidth + 1)) && size > 24) {
-      time.style.fontSize = `${--size}px`
+    const doesOverflow = () => overflows(time) || (dateWidth && time.clientWidth > dateWidth + 1)
+    if (doesOverflow() && size > 24) {
+      // Same result as stepping down 1px at a time from the starting size, found with a binary search.
+      const start = size
+      let low = 1
+      let high = Math.ceil(start - 24)
+      while (low < high) {
+        const step = Math.floor((low + high) / 2)
+        time.style.fontSize = `${start - step}px`
+        if (doesOverflow()) low = step + 1
+        else high = step
+      }
+      time.style.fontSize = `${start - low}px`
     }
     time.style.width = ''
   }

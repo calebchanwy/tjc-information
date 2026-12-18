@@ -84,6 +84,10 @@ window.initServiceControls = function () {
   let previewNextFrameAt = 0
   let previewBurstUntil = 0
   let revision = 0
+  let scheduledSave = null
+  let scheduledSaveTimer = null
+  let previewFrame = null
+  let statusFrame = null
   let projectorShape = '16/9'
   const validatedSlides = new Map()
   let liveSlide = null
@@ -100,13 +104,13 @@ window.initServiceControls = function () {
   function refreshDraftSaveStatus() {
     if (get('slide-update-actions').hidden) return
     const indicator = get('slide-status')
-    const stored = savedDrafts[currentType]
+    const stored = latestDrafts()[currentType]
     const current = presentation.normalize(slideDraft(currentType))
     // Bible fields are applied individually on Enter, but pending input is still unsaved.
     if (currentType === 'bible') {
       for (const key of bibleReferenceKeys) current[key] = get(key).value
     }
-    const baseline = { ...(stored || presentation.defaults(currentType)), ...savedShared }
+    const baseline = { ...(stored || presentation.defaults(currentType)), ...latestShared() }
     if (hymnLimits[currentType]) baseline.maxHymns = savedSettings[hymnLimits[currentType]]
     if (currentType === 'welcome') {
       baseline.serviceSchedule = savedSettings.serviceSchedule
@@ -191,12 +195,17 @@ window.initServiceControls = function () {
     const slide = liveSlide
     readingGoogleSlidesPreview = true
     const now = Date.now()
-    previewNextFrameAt = now + (now < previewBurstUntil ? 100 : 1000)
+    previewNextFrameAt = now + (now < previewBurstUntil ? 100 : 2000)
     try {
-      const result = await window.electronAPI.getGoogleSlidesPreview()
-      if (slide !== liveSlide) return
-      if (!result?.ok || !result.image) throw new Error(result?.error || t('google.noImage'))
       const image = get('google-slides-preview')
+      const result = await window.electronAPI.getGoogleSlidesPreview(image.hasAttribute('src'))
+      if (slide !== liveSlide) return
+      if (!result?.ok || (!result.image && !result.unchanged)) throw new Error(result?.error || t('google.noImage'))
+      if (result.unchanged) {
+        image.hidden = false
+        googleSlidesPreviewStatus('')
+        return
+      }
       if (image.getAttribute('src') !== result.image) image.src = result.image
       image.hidden = false
       googleSlidesPreviewStatus('')
@@ -628,8 +637,11 @@ window.initServiceControls = function () {
   get('showReminder').checked = shared.showReminder
 
   function gather() {
-    const data = presentation.defaults(currentType)
+    const data = { ...presentation.defaults(currentType), ...(drafts[currentType] || {}) }
+    // Editors write into richText, which must not be shared with a saved draft.
+    data.richText = { ...data.richText }
     const savedDraft = drafts[currentType] || data
+    const slide = slides.find(item => item.id === currentType)
     for (const { key } of presentation.styleFieldsFor(currentType)) {
       for (const [suffix] of textAppearanceFields) {
         const name = `style${key}${suffix}`
@@ -638,7 +650,7 @@ window.initServiceControls = function () {
     }
     for (const [key, [kind]] of Object.entries(definitions)) {
       if (kind === 'textarea') {
-        editors[key].writeTo(data)
+        if (slide?.fields.includes(key)) editors[key].writeTo(data)
         continue
       }
       if (key === 'textSize') {
@@ -676,7 +688,39 @@ window.initServiceControls = function () {
     }
     return data
   }
-  function save(nextDrafts = savedDrafts, nextShared = savedShared) {
+  // A scheduled save is the newest state, so anything saved or compared next must build on it.
+  function latestDrafts() {
+    return scheduledSave?.drafts ?? savedDrafts
+  }
+  function latestShared() {
+    return scheduledSave?.shared ?? savedShared
+  }
+  function flushScheduledSave() {
+    if (scheduledSave) save()
+  }
+  function scheduleSave(nextDrafts, nextShared) {
+    scheduledSave = { drafts: nextDrafts, shared: nextShared }
+    scheduledSaveTimer ??= setTimeout(flushScheduledSave, 300)
+    scheduleDraftStatus()
+  }
+  function scheduleDraftPreview() {
+    if (previewFrame !== null) return
+    previewFrame = requestAnimationFrame(() => {
+      previewFrame = null
+      preview()
+    })
+  }
+  function scheduleDraftStatus() {
+    if (statusFrame !== null) return
+    statusFrame = requestAnimationFrame(() => {
+      statusFrame = null
+      refreshDraftSaveStatus()
+    })
+  }
+  function save(nextDrafts = latestDrafts(), nextShared = latestShared()) {
+    clearTimeout(scheduledSaveTimer)
+    scheduledSaveTimer = null
+    scheduledSave = null
     if (storageError === 'storage.restoreFailed') {
       slideError(storageError)
       return false
@@ -709,7 +753,7 @@ window.initServiceControls = function () {
     return !draftSaveFailed
   }
   function saveSlide(type, nextShared = shared) {
-    return save({ ...savedDrafts, [type]: { ...drafts[type], ...nextShared } }, nextShared)
+    return save({ ...latestDrafts(), [type]: { ...drafts[type], ...nextShared } }, nextShared)
   }
   function updateAppearance(type, key, input) {
     if (!input.validity.valid || (input.type === 'number' && input.value === '')) {
@@ -725,10 +769,16 @@ window.initServiceControls = function () {
       editors.bodyEn.updatePrayerStyle(drafts[type])
       editors.bodyZh.updatePrayerStyle(drafts[type])
     }
-    if (type === currentType) readEditorDraft()
+    if (type === currentType) {
+      readEditorDraft(false)
+      scheduleDraftPreview()
+    }
     else revision++
-    if (savesAutomatically(type)) saveSlide(type, savedShared)
-    else if (type === currentType) refreshDraftSaveStatus()
+    if (savesAutomatically(type)) {
+      const sharedState = latestShared()
+      scheduleSave({ ...latestDrafts(), [type]: { ...drafts[type], ...sharedState } }, sharedState)
+    }
+    else if (type === currentType) scheduleDraftStatus()
     previewAppearance()
     if (storageError) {
       i18n.setText(get('style-status'), storageError)
@@ -846,7 +896,7 @@ window.initServiceControls = function () {
     get('slide-fields').hidden = embedded
     get('hymn-plan-editor').hidden = embedded || !hymnLimits[currentType]
   }
-  function readEditorDraft() {
+  function readEditorDraft(updatePreview = true) {
     revision++
     const data = gather()
     const previousLabel = labelFor(currentType)
@@ -855,38 +905,40 @@ window.initServiceControls = function () {
     configureWebsite()
     const label = labelFor(currentType)
     if (label !== previousLabel) updateCustomSlideLabel(currentType, label)
-    return { data, fits: preview() }
+    return { data, fits: updatePreview ? preview() : undefined }
   }
   function update() {
     slideError(storageError)
     const previousShared = shared
-    const { data } = readEditorDraft()
+    const { data } = readEditorDraft(false)
+    scheduleDraftPreview()
     const changedShared = sharedKeys.filter(key => previousShared[key] !== shared[key])
     const changedLiveShared = changedShared.filter(key => liveSharedKeys.includes(key))
     if (savesAutomatically(data.type)) {
-      saveSlide(data.type, shared)
+      scheduleSave({ ...latestDrafts(), [data.type]: { ...drafts[data.type], ...shared } }, shared)
     } else if (changedLiveShared.length) {
-      save(savedDrafts, { ...savedShared, ...Object.fromEntries(changedLiveShared.map(key => [key, shared[key]])) })
+      scheduleSave(latestDrafts(), {
+        ...latestShared(), ...Object.fromEntries(changedLiveShared.map(key => [key, shared[key]]))
+      })
     } else {
-      refreshDraftSaveStatus()
+      scheduleDraftStatus()
     }
     if (savesAutomatically(data.type) && liveType === data.type) updateLiveDraft(data)
     else if (changedLiveShared.length && liveType && sharedChangesAffectSlide(liveType, changedLiveShared)) {
-      const liveShared = { ...savedShared, ...Object.fromEntries(changedLiveShared.map(key => [key, shared[key]])) }
-      updateLiveDraft(presentation.normalize({ ...(savedDrafts[liveType] || presentation.defaults(liveType)), ...liveShared }))
+      const liveShared = { ...latestShared(), ...Object.fromEntries(changedLiveShared.map(key => [key, shared[key]])) }
+      updateLiveDraft(presentation.normalize({ ...(latestDrafts()[liveType] || presentation.defaults(liveType)), ...liveShared }))
     }
   }
   function updateHymnPlan() {
     slideError(storageError)
-    const { data } = readEditorDraft()
+    const { data } = readEditorDraft(false)
+    scheduleDraftPreview()
     const { type, hymnNumbers, selectedHymn, maxHymns } = data
     const plan = { hymnNumbers, selectedHymn, maxHymns }
     // A hymn change must not save or project unfinished Bread and Cup edits.
-    if (savesAutomatically(type)) saveSlide(type)
-    else {
-      const saved = savedDrafts[type] || presentation.defaults(type)
-      save({ ...savedDrafts, [type]: { ...saved, ...plan } })
-    }
+    const base = latestDrafts()
+    if (savesAutomatically(type)) scheduleSave({ ...base, [type]: { ...drafts[type], ...shared } }, shared)
+    else scheduleSave({ ...base, [type]: { ...(base[type] || presentation.defaults(type)), ...plan } }, latestShared())
 
     if (queuedOutput?.type === type) {
       queuedOutput = { ...queuedOutput, ...plan }
@@ -902,9 +954,11 @@ window.initServiceControls = function () {
   }
   function updateWebsite() {
     slideError(storageError)
-    const { type, embedWebsite, websiteUrl } = readEditorDraft().data
-    const saved = savedDrafts[type] || presentation.defaults(type)
-    save({ ...savedDrafts, [type]: { ...saved, embedWebsite, websiteUrl } })
+    const { type, embedWebsite, websiteUrl } = readEditorDraft(false).data
+    scheduleDraftPreview()
+    const base = latestDrafts()
+    const saved = base[type] || presentation.defaults(type)
+    scheduleSave({ ...base, [type]: { ...saved, embedWebsite, websiteUrl } }, latestShared())
   }
   function updateLiveDraft(data) {
     if (pendingOutput) {
@@ -919,7 +973,7 @@ window.initServiceControls = function () {
     for (const key of titleKeys) get(key).value = ''
     serviceInput.value = ''
     closeServiceSuggestions()
-    const resetDrafts = { ...savedDrafts }
+    const resetDrafts = { ...latestDrafts() }
     for (const [type, fields] of [
       ['bible', bibleReferenceKeys],
       ['hymns', ['hymnNumbers', 'selectedHymn']]
@@ -934,7 +988,7 @@ window.initServiceControls = function () {
     queuedLiveUpdate = null
     slideError(storageError)
     readEditorDraft()
-    save(resetDrafts, { ...savedShared, englishTitle: '', chineseTitle: '', service: '' })
+    save(resetDrafts, { ...latestShared(), englishTitle: '', chineseTitle: '', service: '' })
   })
   function selectSlide(persist = true) {
     revision++
@@ -949,7 +1003,9 @@ window.initServiceControls = function () {
     for (const [key, [kind]] of Object.entries(definitions)) {
       if (key === 'textSize') continue
       const input = get(key)
-      if (kind === 'textarea') editors[key].load(data)
+      if (kind === 'textarea') {
+        if (slide.fields.includes(key)) editors[key].load(data)
+      }
       else if (kind === 'checkbox') input.checked = data[key]
       else input.value = data[key] ?? ''
       if (kind === 'select') {
@@ -1159,7 +1215,7 @@ window.initServiceControls = function () {
     validatedSlides.delete(id)
     if (queuedOutput?.type === id) queuedOutput = null
     delete drafts[id]
-    const remaining = { ...savedDrafts }
+    const remaining = { ...latestDrafts() }
     delete remaining[id]
     if (currentType === id) currentType = 'bible'
     save(remaining)
@@ -1290,6 +1346,7 @@ window.initServiceControls = function () {
     save()
   })
   window.serviceController = { updateHymnPlan, refreshDraftSaveStatus, savePreferences: () => save() }
+  window.addEventListener('beforeunload', () => { flushScheduledSave() })
   renderSlidePickers()
   selectSlide(profile.needsMigration === true)
   window.initScheduleEditor({

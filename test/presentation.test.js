@@ -36,6 +36,7 @@ test('identity fonts are bundled and loaded by both admin and projector pages', 
   assert.match(identityStyles, /SourceSansPro-Light\.otf[\s\S]*?font-weight: 300;/)
   assert.match(identityStyles, /SourceSansPro-Semibold\.otf[\s\S]*?font-weight: 600 900;/)
   assert.doesNotMatch(identityStyles, /SourceSansPro-Bold\.otf/)
+  assert.equal(fs.existsSync(path.join(root, 'fonts/source-sans-pro/SourceSansPro-Bold.otf')), false)
   for (const page of ['admin.html', 'projector.html']) {
     assert.match(fs.readFileSync(path.join(root, page), 'utf8'), /styles\/identity\.css/)
   }
@@ -51,6 +52,14 @@ test('Welcome messages default to regular weight while allowing bold overrides',
   presentation.render(host, { type: 'welcome', welcomeEn: 'Welcome', welcomeZh: '歡迎', styleWelcomeEnBold: 'true', styleWelcomeZhBold: 'true' })
   assert.equal(nodes.find(node => node.textContent === 'Welcome').style.fontWeight, '700')
   assert.equal(nodes.find(node => node.textContent === '歡迎').style.fontWeight, '700')
+})
+
+test('slide rerenders reuse the decoded logo element for the same canvas', () => {
+  const { host } = makeHost()
+  presentation.render(host, { type: 'bible' })
+  const logo = host.children.find(node => node.className === 'slide-logo')
+  presentation.render(host, { type: 'hymnal' })
+  assert.equal(host.children.find(node => node.className === 'slide-logo'), logo)
 })
 
 test('text style metadata and flat defaults cover visible fields without changing existing defaults', () => {
@@ -1012,6 +1021,38 @@ test('fit finds the largest readable font with logarithmic overflow checks', () 
   }
 })
 
+test('clock fit shrinks from the exact starting size like a 1px step-down', () => {
+  const originalGetComputedStyle = global.getComputedStyle
+  const makeClock = (largestFit, dateWidth = 280) => {
+    const time = {
+      style: { fontSize: '' }, clientHeight: 100, clientWidth: 100, scrollWidth: 100,
+      get scrollHeight() { return parseFloat(this.style.fontSize) > largestFit ? 150 : 100 }
+    }
+    return {
+      time,
+      host: {
+        parentElement: { clientWidth: 720, clientHeight: 405 }, style: {},
+        querySelector: selector => ({ '.clock-time': time, '.clock-date': { clientWidth: dateWidth } })[selector],
+        querySelectorAll: () => []
+      }
+    }
+  }
+  global.getComputedStyle = () => ({ fontSize: '80px', getPropertyValue: () => '1' })
+  try {
+    // The start size is 80 * 280 / 100 * 0.95, about 212.8, so every step down keeps its fraction.
+    const fractional = makeClock(60.8)
+    presentation.fit(fractional.host)
+    assert.ok(Math.abs(parseFloat(fractional.time.style.fontSize) - 60.8) < 1e-9, fractional.time.style.fontSize)
+    // Like the 1px loop, the last step may land just under 24px.
+    const floor = makeClock(0)
+    presentation.fit(floor.host)
+    assert.ok(Math.abs(parseFloat(floor.time.style.fontSize) - 23.8) < 1e-9, floor.time.style.fontSize)
+  } finally {
+    if (originalGetComputedStyle === undefined) delete global.getComputedStyle
+    else global.getComputedStyle = originalGetComputedStyle
+  }
+})
+
 test('default clock text is slightly narrower than the date without enlarging a custom clock size', () => {
   const originalGetComputedStyle = global.getComputedStyle
   let fieldScale = '1'
@@ -1296,6 +1337,7 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
   assert.equal(projector.bounds.x, 1024)
   assert.equal(storedDisplayId, 2)
   projector.events.resize()
+  await new Promise(resolve => setTimeout(resolve, 60))
   assert.equal(admin.sent.at(-2)[0], 'projector:size')
   assert.equal(admin.sent.at(-1)[0], 'projector:monitors')
 
@@ -1352,7 +1394,9 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
   }
   assert.match((await capture({ ...adminEvent, senderFrame: {} })).error, /Only the admin/)
   assert.equal((await capture(adminEvent)).image, 'data:image/jpeg;base64,cHJldmlldw==')
-  assert.equal(captures, 1)
+  assert.equal((await capture(adminEvent, false)).image, 'data:image/jpeg;base64,cHJldmlldw==')
+  assert.equal((await capture(adminEvent, true)).unchanged, true)
+  assert.equal(captures, 3)
 
   // The empty Bible card renders the service title, but only that card can update it.
   assert.equal(send(sendEvent, { type: 'service' }, { selectedType: 'bible' }).ok, true)

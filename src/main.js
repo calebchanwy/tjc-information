@@ -16,6 +16,8 @@ let projectorDisplayId = null
 let projectorAspectRatio = 'auto'
 let deviceSettingsError = ''
 let movingProjector = false
+let projectorResizeTimer = null
+let lastProjectorPreview = null
 let availableUpdate = null
 let checkingForUpdate = false
 let checkedUpdateOnLaunch = false
@@ -133,10 +135,15 @@ function createWindows() {
   })
   projectorWindow.loadFile(path.join(__dirname, 'projector.html'))
   projectorWindow.on('resize', () => {
-    if (adminWindow && !adminWindow.isDestroyed()) {
-      adminWindow.webContents.send('projector:size', projectorSize())
-      notifyMonitors()
-    }
+    clearTimeout(projectorResizeTimer)
+    projectorResizeTimer = setTimeout(() => {
+      projectorResizeTimer = null
+      if (!projectorWindow || projectorWindow.isDestroyed()) return
+      if (adminWindow && !adminWindow.isDestroyed()) {
+        adminWindow.webContents.send('projector:size', projectorSize())
+        notifyMonitors()
+      }
+    }, 50)
   })
   projectorWindow.once('ready-to-show', () => {
     try {
@@ -338,7 +345,7 @@ ipcMain.handle('verse:update', (event, data, options) => {
 })
 ipcMain.handle('verse:current', () => projectorWindow && !projectorWindow.isDestroyed()
   ? { ...liveSlide, selectedType: liveType } : null)
-ipcMain.handle('projector:google-slides-preview', async event => {
+ipcMain.handle('projector:google-slides-preview', async (event, hasImage) => {
   if (!adminWindow || event.sender !== adminWindow.webContents || event.senderFrame !== adminWindow.webContents.mainFrame) {
     return { ok: false, error: 'Only the admin window can view the live projector preview.' }
   }
@@ -353,7 +360,13 @@ ipcMain.handle('projector:google-slides-preview', async event => {
     return { ok: false, error: t('main.previewNotReady') }
   }
   const thumbnail = image.getSize().width > 720 ? image.resize({ width: 720 }) : image
-  return { ok: true, image: `data:image/jpeg;base64,${thumbnail.toJPEG(82).toString('base64')}` }
+  const jpeg = thumbnail.toJPEG(82)
+  // Only skip the image when the admin window still shows the previous frame, which a reload would have dropped.
+  if (hasImage === true && lastProjectorPreview?.slide === slide && lastProjectorPreview.jpeg.equals(jpeg)) {
+    return { ok: true, unchanged: true }
+  }
+  lastProjectorPreview = { slide, jpeg }
+  return { ok: true, image: `data:image/jpeg;base64,${jpeg.toString('base64')}` }
 })
 ipcMain.handle('projector:step-google-slides', async (event, direction) => {
   if (!adminWindow || event.sender !== adminWindow.webContents || event.senderFrame !== adminWindow.webContents.mainFrame) {

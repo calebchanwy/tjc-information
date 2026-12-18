@@ -18,7 +18,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   onProjectorSize: (cb) => ipcRenderer.on('projector:size', (event, size) => cb(size)),
   sendVerse: (data, options) => ipcRenderer.invoke('verse:update', data, options),
   stepGoogleSlides: (direction) => ipcRenderer.invoke('projector:step-google-slides', direction),
-  getGoogleSlidesPreview: () => ipcRenderer.invoke('projector:google-slides-preview'),
+  getGoogleSlidesPreview: hasImage => ipcRenderer.invoke('projector:google-slides-preview', hasImage === true),
   onVerse: (cb) => {
     let receivedUpdate = false
     ipcRenderer.on('verse:update', (event, data) => {

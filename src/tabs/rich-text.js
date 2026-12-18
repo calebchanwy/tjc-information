@@ -222,6 +222,7 @@
         const { ops } = prayer ? userContents(contents) : contents
         data[key] = editor.getText().slice(0, -1)
         if (ops.some(op => op.attributes)) data.richText[key] = ops
+        else delete data.richText[key]
       }
     }
   }
