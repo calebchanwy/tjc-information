@@ -18,6 +18,8 @@ let deviceSettingsError = ''
 let movingProjector = false
 let projectorResizeTimer = null
 let lastProjectorPreview = null
+let projectorPreviewDirty = true
+let settingsRevision = 0
 let availableUpdate = null
 let checkingForUpdate = false
 let checkedUpdateOnLaunch = false
@@ -200,19 +202,43 @@ ipcMain.on('settings:load', event => {
     event.returnValue = { ok: false }
     return
   }
-  event.returnValue = { ok: !deviceSettingsError, controls: store.controls }
+  event.returnValue = { ok: !deviceSettingsError, controls: store.controls, revision: settingsRevision }
 })
 
-ipcMain.on('settings:save', (event, controls) => {
+ipcMain.handle('settings:save', async (event, request) => {
+  if (!isAdminFrame(event) || deviceSettingsError) {
+    return { ok: false, error: 'Unable to save settings from this window.' }
+  }
+  const { revision, controls } = request ?? {}
+  if (!Number.isSafeInteger(revision) || revision <= settingsRevision) {
+    return { ok: false, error: 'The settings save request is out of date.' }
+  }
+  settingsRevision = revision
+  try {
+    await store.saveAsync(controls)
+    return { ok: true }
+  } catch (error) {
+    console.error('Unable to save settings', error)
+    return { ok: false, error: error.message }
+  }
+})
+
+ipcMain.on('settings:flush', (event, controls) => {
   if (!isAdminFrame(event) || deviceSettingsError) {
     event.returnValue = false
     return
   }
+  const { revision, controls: snapshot } = controls ?? {}
+  if (!Number.isSafeInteger(revision) || revision <= settingsRevision) {
+    event.returnValue = false
+    return
+  }
+  settingsRevision = revision
   try {
-    store.save(controls)
+    store.save(snapshot)
     event.returnValue = true
   } catch (error) {
-    console.error('Unable to save settings', error)
+    console.error('Unable to flush settings before closing', error)
     event.returnValue = false
   }
 })
@@ -340,12 +366,14 @@ ipcMain.handle('verse:update', (event, data, options) => {
   }
   liveSlide = nextSlide
   liveType = selectedType
+  projectorPreviewDirty = true
+  if (!nextSlide.embedWebsite) lastProjectorPreview = null
   projectorWindow.webContents.send('verse:update', liveSlide)
   return { ok: true }
 })
 ipcMain.handle('verse:current', () => projectorWindow && !projectorWindow.isDestroyed()
   ? { ...liveSlide, selectedType: liveType } : null)
-ipcMain.handle('projector:google-slides-preview', async (event, hasImage) => {
+ipcMain.handle('projector:google-slides-preview', async (event, hasImage, force) => {
   if (!adminWindow || event.sender !== adminWindow.webContents || event.senderFrame !== adminWindow.webContents.mainFrame) {
     return { ok: false, error: 'Only the admin window can view the live projector preview.' }
   }
@@ -355,18 +383,27 @@ ipcMain.handle('projector:google-slides-preview', async (event, hasImage) => {
   if (!slide.embedWebsite || !presentation.googleSlidesEmbedURL(slide.websiteUrl)) {
     return { ok: false, error: t('main.noGoogleSlides') }
   }
+  if (lastProjectorPreview?.slide === slide && !projectorPreviewDirty && force !== true) {
+    return hasImage === true
+      ? { ok: true, unchanged: true }
+      : { ok: true, image: lastProjectorPreview.dataURL }
+  }
   const image = await projector.webContents.capturePage()
   if (slide !== liveSlide || projector !== projectorWindow || image.isEmpty()) {
     return { ok: false, error: t('main.previewNotReady') }
   }
   const thumbnail = image.getSize().width > 720 ? image.resize({ width: 720 }) : image
   const jpeg = thumbnail.toJPEG(82)
-  // Only skip the image when the admin window still shows the previous frame, which a reload would have dropped.
-  if (hasImage === true && lastProjectorPreview?.slide === slide && lastProjectorPreview.jpeg.equals(jpeg)) {
-    return { ok: true, unchanged: true }
+  if (lastProjectorPreview?.slide === slide && lastProjectorPreview.jpeg.equals(jpeg)) {
+    projectorPreviewDirty = false
+    return hasImage === true
+      ? { ok: true, unchanged: true }
+      : { ok: true, image: lastProjectorPreview.dataURL }
   }
-  lastProjectorPreview = { slide, jpeg }
-  return { ok: true, image: `data:image/jpeg;base64,${jpeg.toString('base64')}` }
+  const dataURL = `data:image/jpeg;base64,${jpeg.toString('base64')}`
+  lastProjectorPreview = { slide, jpeg, dataURL }
+  projectorPreviewDirty = false
+  return { ok: true, image: dataURL }
 })
 ipcMain.handle('projector:step-google-slides', async (event, direction) => {
   if (!adminWindow || event.sender !== adminWindow.webContents || event.senderFrame !== adminWindow.webContents.mainFrame) {
@@ -401,6 +438,7 @@ ipcMain.handle('projector:step-google-slides', async (event, direction) => {
       }
       return true
     })()`)
+    if (sent) projectorPreviewDirty = true
     return sent ? { ok: true } : notReady
   } catch (error) {
     console.error('Unable to control the Google Slides player', error)
@@ -408,14 +446,14 @@ ipcMain.handle('projector:step-google-slides', async (event, direction) => {
   }
 })
 ipcMain.handle('projector:size', projectorSize)
-ipcMain.handle('projector:set-aspect-ratio', (event, aspectRatio) => {
+ipcMain.handle('projector:set-aspect-ratio', async (event, aspectRatio) => {
   if (!adminWindow || event.sender !== adminWindow.webContents || event.senderFrame !== adminWindow.webContents.mainFrame) {
     return { ok: false, error: 'Only the admin window can change the projector aspect ratio.' }
   }
   if (!presentation.projectorRatios.includes(aspectRatio)) return { ok: false, error: 'Invalid projector aspect ratio.' }
   if (!projectorSize()) return { ok: false, error: t('main.projectorClosed') }
   try {
-    store.saveDevice({ projectorDisplayId, projectorAspectRatio: aspectRatio })
+    await store.saveDeviceAsync({ projectorDisplayId, projectorAspectRatio: aspectRatio })
   } catch (error) {
     console.error('Unable to save projector aspect ratio', error)
     return { ok: false, error: t('main.aspectSaveFailed', { error: error.message }) }
@@ -434,7 +472,7 @@ ipcMain.handle('projector:select-monitor', async (event, id) => {
   movingProjector = true
   try {
     await moveProjector(display)
-    store.saveDevice({ projectorDisplayId: id, projectorAspectRatio })
+    await store.saveDeviceAsync({ projectorDisplayId: id, projectorAspectRatio })
     projectorDisplayId = id
     deviceSettingsError = ''
     notifyMonitors()

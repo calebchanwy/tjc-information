@@ -48,6 +48,33 @@ function writeJSON(file, data) {
 function createSettingsStore(directory) {
   const file = path.join(directory, 'profile.json')
   let current
+  let desired
+  // Synchronous flushes invalidate asynchronous snapshots that have not reached the queue yet.
+  let writeVersion = 0
+  let writes = Promise.resolve()
+  function persist(next) {
+    if (!current) throw new Error('Settings could not be loaded')
+    const previousVersion = writeVersion
+    writeVersion++
+    try {
+      fs.mkdirSync(directory, { recursive: true })
+      writeJSON(file, next)
+      current = next
+      desired = next
+    } catch (error) {
+      writeVersion = previousVersion
+      throw error
+    }
+  }
+  function enqueueWrite(version, next) {
+    const operation = writes.then(async () => {
+      if (!current) throw new Error('Settings could not be loaded')
+      if (version === writeVersion) persist(next)
+      return true
+    })
+    writes = operation.catch(() => {})
+    return operation
+  }
   return {
     get controls() { return current?.controls },
     load() {
@@ -57,18 +84,31 @@ function createSettingsStore(directory) {
         if (error.code !== 'ENOENT') throw error
         current = { format, controls: null, device: readDeviceSettings(directory) }
       }
+      desired = current
       return current
     },
-    save(controls, device = current?.device) {
+    save(controls, device = desired?.device ?? current?.device) {
       if (!current) throw new Error('Settings could not be loaded')
       validateControls(controls)
       const next = { format, controls, device: validateDeviceSettings(device) }
-      fs.mkdirSync(directory, { recursive: true })
-      writeJSON(file, next)
-      current = next
+      persist(next)
+    },
+    saveAsync(controls) {
+      if (!current) throw new Error('Settings could not be loaded')
+      validateControls(controls)
+      const next = { format, controls, device: desired?.device ?? current.device }
+      desired = next
+      return enqueueWrite(++writeVersion, next)
     },
     saveDevice(device) {
-      this.save(current?.controls, device)
+      this.save(desired?.controls ?? current?.controls, device)
+    },
+    saveDeviceAsync(device) {
+      if (!current) throw new Error('Settings could not be loaded')
+      const validated = validateDeviceSettings(device)
+      const next = { format, controls: desired?.controls ?? current.controls, device: validated }
+      desired = next
+      return enqueueWrite(++writeVersion, next)
     },
     exportTo(destination) {
       if (!current?.controls) throw new Error('No saved settings available')
@@ -78,8 +118,16 @@ function createSettingsStore(directory) {
       const next = validateBackup(backup)
       fs.mkdirSync(directory, { recursive: true })
       if (fs.existsSync(file)) fs.copyFileSync(file, path.join(directory, 'before-restore.json'))
-      writeJSON(file, next)
-      current = next
+      const previousVersion = writeVersion
+      writeVersion++
+      try {
+        writeJSON(file, next)
+        current = next
+        desired = next
+      } catch (error) {
+        writeVersion = previousVersion
+        throw error
+      }
     }
   }
 }

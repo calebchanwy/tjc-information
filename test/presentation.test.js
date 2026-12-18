@@ -23,18 +23,21 @@ test('all eleven reference slides have distinct editable fields and defaults', (
 test('identity fonts are bundled and loaded by both admin and projector pages', () => {
   const root = path.join(__dirname, '../src')
   const identityStyles = fs.readFileSync(path.join(root, 'styles/identity.css'), 'utf8')
-  for (const font of [
-    'source-sans-pro/SourceSansPro-Light.otf',
-    'source-sans-pro/SourceSansPro-Regular.otf',
-    'source-sans-pro/SourceSansPro-Semibold.otf',
-    'playfair-display/PlayfairDisplay-Regular.otf',
-    'playfair-display/PlayfairDisplay-Bold.otf'
-  ]) {
+  const fonts = [
+    'source-sans-pro/SourceSansPro-Light.woff2',
+    'source-sans-pro/SourceSansPro-Regular.woff2',
+    'source-sans-pro/SourceSansPro-Semibold.woff2',
+    'playfair-display/PlayfairDisplay-Regular.woff2',
+    'playfair-display/PlayfairDisplay-Bold.woff2'
+  ]
+  for (const font of fonts) {
     assert.ok(fs.existsSync(path.join(root, 'fonts', font)), font)
     assert.ok(identityStyles.includes(font), font)
+    assert.equal(fs.readFileSync(path.join(root, 'fonts', font)).subarray(0, 4).toString(), 'wOF2')
   }
-  assert.match(identityStyles, /SourceSansPro-Light\.otf[\s\S]*?font-weight: 300;/)
-  assert.match(identityStyles, /SourceSansPro-Semibold\.otf[\s\S]*?font-weight: 600 900;/)
+  assert.ok(fonts.reduce((sum, font) => sum + fs.statSync(path.join(root, 'fonts', font)).size, 0) < 500_000)
+  assert.match(identityStyles, /SourceSansPro-Light\.woff2[\s\S]*?font-weight: 300;/)
+  assert.match(identityStyles, /SourceSansPro-Semibold\.woff2[\s\S]*?font-weight: 600 900;/)
   assert.doesNotMatch(identityStyles, /SourceSansPro-Bold\.otf/)
   assert.equal(fs.existsSync(path.join(root, 'fonts/source-sans-pro/SourceSansPro-Bold.otf')), false)
   for (const page of ['admin.html', 'projector.html']) {
@@ -1143,10 +1146,15 @@ test('preload receives latest live slide without overwriting a newer update', as
   let listener
   let resolveCurrent
   const invokes = []
+  const syncCalls = []
   const ipcRenderer = {
     invoke: (channel, ...args) => {
       invokes.push([channel, ...args])
       return channel === 'verse:current' ? new Promise(resolve => { resolveCurrent = resolve }) : Promise.resolve({ ok: true })
+    },
+    sendSync: (channel, ...args) => {
+      syncCalls.push([channel, ...args])
+      return channel === 'settings:load' ? { ok: true, revision: 7 } : true
     },
     on: (channel, callback) => { listener = callback }
   }
@@ -1168,6 +1176,16 @@ test('preload receives latest live slide without overwriting a newer update', as
   await api.checkForAppUpdate()
   await api.downloadAppUpdate()
   assert.deepEqual(invokes.slice(-2), [['app:check-for-update'], ['app:download-update']])
+  api.loadSettings()
+  const controls = { language: 'en' }
+  await api.saveSettings(controls)
+  assert.equal(invokes.at(-1)[0], 'settings:save')
+  assert.equal(invokes.at(-1)[1].revision, 8)
+  assert.equal(invokes.at(-1)[1].controls, controls)
+  assert.equal(api.flushSettings(controls), true)
+  assert.equal(syncCalls.at(-1)[0], 'settings:flush')
+  assert.equal(syncCalls.at(-1)[1].revision, 9)
+  assert.equal(syncCalls.at(-1)[1].controls, controls)
 })
 
 test('main process restores monitor, saves changes, acknowledges sends and reports a closed projector', async () => {
@@ -1175,6 +1193,7 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
   const windows = []
   let storedDisplayId = 2
   let storedAspectRatio = '16/10'
+  let savedSettings
   const openedUpdates = []
   const updatePrompts = []
   const downloadUrl = 'https://github.com/calebchanwy/tjc-information/releases/download/v1.2.3/TJC-Information-1.2.3-mac-arm64.dmg'
@@ -1233,10 +1252,12 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
       : name === './settings-store' ? {
         createSettingsStore: () => ({
           load: () => ({ device: { projectorDisplayId: storedDisplayId, projectorAspectRatio: storedAspectRatio } }),
-          saveDevice(data) {
+          saveAsync: async controls => { savedSettings = controls },
+          saveDeviceAsync(data) {
             storedDisplayId = data.projectorDisplayId
             storedAspectRatio = data.projectorAspectRatio
-          }
+          },
+          save(controls) { savedSettings = controls }
         })
       } : name === './app-updates' ? {
         checkForUpdate: async (version, device) => {
@@ -1256,8 +1277,16 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
   const subframe = { ...updateEvent, senderFrame: {} }
   handlers['settings:load'](subframe)
   assert.equal(subframe.returnValue.ok, false)
-  handlers['settings:save'](subframe, {})
+  assert.equal((await handlers['settings:save'](subframe, { revision: 1, controls: {} })).ok, false)
+  assert.equal((await handlers['settings:save'](updateEvent, { revision: 1, controls: { language: 'en' } })).ok, true)
+  assert.deepEqual(savedSettings, { language: 'en' })
+  assert.equal((await handlers['settings:save'](updateEvent, { revision: 1, controls: {} })).ok, false)
+  handlers['settings:flush'](subframe, { revision: 2, controls: {} })
   assert.equal(subframe.returnValue, false)
+  const flushEvent = { ...updateEvent }
+  handlers['settings:flush'](flushEvent, { revision: 2, controls: { language: 'zh-Hant' } })
+  assert.equal(flushEvent.returnValue, true)
+  assert.deepEqual(savedSettings, { language: 'zh-Hant' })
   await assert.rejects(handlers['settings:backup']({ sender: projector.webContents }), /Only the admin window/)
   await assert.rejects(handlers['settings:restore'](subframe), /Only the admin window/)
   const openGitHubProject = handlers['app:open-github-project']
@@ -1313,9 +1342,9 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
   assert.equal(handlers['projector:size']().height, 768)
   assert.equal(handlers['projector:size']().aspectRatio, '16/10')
   const aspectRatioEvent = { sender: admin.webContents, senderFrame: admin.webContents.mainFrame }
-  assert.equal(handlers['projector:set-aspect-ratio']({ sender: admin.webContents }, '4/3').ok, false)
-  assert.equal(handlers['projector:set-aspect-ratio'](aspectRatioEvent, 'invalid').ok, false)
-  assert.equal(handlers['projector:set-aspect-ratio'](aspectRatioEvent, '4/3').size.aspectRatio, '4/3')
+  assert.equal((await handlers['projector:set-aspect-ratio']({ sender: admin.webContents }, '4/3')).ok, false)
+  assert.equal((await handlers['projector:set-aspect-ratio'](aspectRatioEvent, 'invalid')).ok, false)
+  assert.equal((await handlers['projector:set-aspect-ratio'](aspectRatioEvent, '4/3')).size.aspectRatio, '4/3')
   assert.equal(projector.sent.at(-1)[0], 'projector:size')
   assert.equal(projector.sent.at(-1)[1].aspectRatio, '4/3')
   assert.equal((await handlers['projector:select-monitor']({ sender: {} }, 1)).ok, false)
@@ -1395,6 +1424,22 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
   assert.match((await capture({ ...adminEvent, senderFrame: {} })).error, /Only the admin/)
   assert.equal((await capture(adminEvent)).image, 'data:image/jpeg;base64,cHJldmlldw==')
   assert.equal((await capture(adminEvent, false)).image, 'data:image/jpeg;base64,cHJldmlldw==')
+  assert.equal((await capture(adminEvent, true)).unchanged, true)
+  assert.equal(captures, 1)
+  assert.equal(handlers['verse:update'](adminEvent, {
+    type: 'announcements', embedWebsite: true, websiteUrl: deckURL
+  }).ok, true)
+  assert.equal((await capture(adminEvent, true)).image, 'data:image/jpeg;base64,cHJldmlldw==')
+  assert.equal(captures, 2)
+  projector.webContents.capturePage = async () => {
+    captures++
+    return {
+      isEmpty: () => false, getSize: () => ({ width: 720, height: 405 }),
+      toJPEG: () => Buffer.from('auto-advanced')
+    }
+  }
+  assert.equal((await capture(adminEvent, true, true)).image, 'data:image/jpeg;base64,YXV0by1hZHZhbmNlZA==')
+  assert.equal(captures, 3)
   assert.equal((await capture(adminEvent, true)).unchanged, true)
   assert.equal(captures, 3)
 

@@ -79,13 +79,15 @@ window.initServiceControls = function () {
   let queuedLiveUpdate = null
   let googleSlidesSteps = Promise.resolve()
   let readingGoogleSlidesPreview = false
+  let previewRefreshPending = false
   let previewTimer
   let previewRetryAt = 0
-  let previewNextFrameAt = 0
-  let previewBurstUntil = 0
+  const previewFallbackDelay = 15000
   let revision = 0
   let scheduledSave = null
   let scheduledSaveTimer = null
+  let pendingSave = null
+  let saveRevision = 0
   let previewFrame = null
   let statusFrame = null
   let projectorShape = '16/9'
@@ -144,8 +146,6 @@ window.initServiceControls = function () {
       image.hidden = true
       image.removeAttribute('src')
       previewRetryAt = 0
-      previewNextFrameAt = 0
-      previewBurstUntil = Date.now() + 500
       googleSlidesPreviewStatus(deck ? 'google.waiting' : '')
     }
     updateGoogleSlidesPanel()
@@ -181,26 +181,29 @@ window.initServiceControls = function () {
     const panel = get('google-slides-controls')
     return !document.hidden && !panel.hidden && !panel.closest('[data-tab-panel]').classList.contains('hidden')
   }
-  function scheduleGoogleSlidesPreview() {
+  function scheduleGoogleSlidesPreview(delay = 0, force = false) {
     clearTimeout(previewTimer)
-    if (readingGoogleSlidesPreview || !canPreviewGoogleSlides()) return
+    if (readingGoogleSlidesPreview) {
+      previewRefreshPending = true
+      return
+    }
+    if (!canPreviewGoogleSlides()) return
     if (!window.electronAPI?.getGoogleSlidesPreview) {
       googleSlidesPreviewStatus('google.openDesktop')
       return
     }
-    previewTimer = setTimeout(refreshGoogleSlidesPreview, Math.max(0, previewNextFrameAt - Date.now(), previewRetryAt - Date.now()))
+    previewTimer = setTimeout(() => refreshGoogleSlidesPreview(force), Math.max(delay, previewRetryAt - Date.now()))
   }
-  async function refreshGoogleSlidesPreview() {
+  async function refreshGoogleSlidesPreview(force = false) {
     if (!canPreviewGoogleSlides()) return
     const slide = liveSlide
     readingGoogleSlidesPreview = true
-    const now = Date.now()
-    previewNextFrameAt = now + (now < previewBurstUntil ? 100 : 2000)
     try {
       const image = get('google-slides-preview')
-      const result = await window.electronAPI.getGoogleSlidesPreview(image.hasAttribute('src'))
+      const result = await window.electronAPI.getGoogleSlidesPreview(image.hasAttribute('src'), force)
       if (slide !== liveSlide) return
       if (!result?.ok || (!result.image && !result.unchanged)) throw new Error(result?.error || t('google.noImage'))
+      previewRetryAt = 0
       if (result.unchanged) {
         image.hidden = false
         googleSlidesPreviewStatus('')
@@ -216,7 +219,11 @@ window.initServiceControls = function () {
       previewRetryAt = Date.now() + 5000
     } finally {
       readingGoogleSlidesPreview = false
-      scheduleGoogleSlidesPreview()
+      if (previewRefreshPending) {
+        previewRefreshPending = false
+        scheduleGoogleSlidesPreview()
+      } else if (previewRetryAt) scheduleGoogleSlidesPreview()
+      else scheduleGoogleSlidesPreview(previewFallbackDelay, true)
     }
   }
   function updateGoogleSlidesPanel() {
@@ -251,11 +258,8 @@ window.initServiceControls = function () {
           const result = await window.electronAPI.stepGoogleSlides(direction)
           if (slide !== liveSlide) return
           if (!result?.ok) throw new Error(result?.error || t('google.notAccepted'))
-          const now = Date.now()
           previewRetryAt = 0
-          previewNextFrameAt = Math.min(previewNextFrameAt, now + 60)
-          previewBurstUntil = now + 500
-          scheduleGoogleSlidesPreview()
+          scheduleGoogleSlidesPreview(250)
         } catch (error) {
           if (slide === liveSlide) i18n.setText(notice, 'google.navigateFailed', { error: error.message })
         }
@@ -690,10 +694,10 @@ window.initServiceControls = function () {
   }
   // A scheduled save is the newest state, so anything saved or compared next must build on it.
   function latestDrafts() {
-    return scheduledSave?.drafts ?? savedDrafts
+    return scheduledSave?.drafts ?? pendingSave?.drafts ?? savedDrafts
   }
   function latestShared() {
-    return scheduledSave?.shared ?? savedShared
+    return scheduledSave?.shared ?? pendingSave?.shared ?? savedShared
   }
   function flushScheduledSave() {
     if (scheduledSave) save()
@@ -717,40 +721,59 @@ window.initServiceControls = function () {
       refreshDraftSaveStatus()
     })
   }
+  function settingsSnapshot(nextDrafts, nextShared) {
+    return {
+      drafts: nextDrafts, shared: nextShared, currentType, settings, hiddenSlides: [...hiddenSlides], labelColorVersion: 2,
+      language: i18n.language,
+      panels: {
+        editorExpanded: slideToggle.getAttribute('aria-expanded') === 'true',
+        sidebarCollapsed: get('sidebar').hasAttribute('data-collapsed'),
+        previewShape: get('preview-shape').value
+      }
+    }
+  }
   function save(nextDrafts = latestDrafts(), nextShared = latestShared()) {
     clearTimeout(scheduledSaveTimer)
     scheduledSaveTimer = null
     scheduledSave = null
     if (storageError === 'storage.restoreFailed') {
       slideError(storageError)
-      return false
+      return Promise.resolve(false)
     }
+    const snapshot = settingsSnapshot(nextDrafts, nextShared)
+    const pending = { drafts: nextDrafts, shared: nextShared }
+    const currentRevision = ++saveRevision
+    pendingSave = pending
+    refreshDraftSaveStatus()
+    let writing
     try {
-      profile.save({
-        drafts: nextDrafts, shared: nextShared, currentType, settings, hiddenSlides: [...hiddenSlides], labelColorVersion: 2,
-        language: i18n.language,
-        panels: {
-          editorExpanded: slideToggle.getAttribute('aria-expanded') === 'true',
-          sidebarCollapsed: get('sidebar').hasAttribute('data-collapsed'),
-          previewShape: get('preview-shape').value
-        }
-      })
+      writing = profile.save(snapshot)
+    } catch (error) {
+      writing = Promise.reject(error)
+    }
+    return writing.then(() => {
+      if (currentRevision !== saveRevision) return true
       savedDrafts = nextDrafts
       savedShared = nextShared
       savedSettings = { ...settings }
+      pendingSave = null
       if (draftSaveFailed) {
         if (get('slide-status-error').dataset.i18n === storageError) slideError()
         storageError = ''
         draftSaveFailed = false
       }
-    } catch (error) {
-      draftSaveFailed = true
-      console.error('Unable to save presentation drafts', error)
-      storageError = 'storage.saveFailed'
-      slideError(storageError)
-    }
-    refreshDraftSaveStatus()
-    return !draftSaveFailed
+      refreshDraftSaveStatus()
+      return true
+    }).catch(error => {
+      if (currentRevision === saveRevision) {
+        draftSaveFailed = true
+        console.error('Unable to save presentation drafts', error)
+        storageError = 'storage.saveFailed'
+        slideError(storageError)
+        refreshDraftSaveStatus()
+      }
+      return false
+    })
   }
   function saveSlide(type, nextShared = shared) {
     return save({ ...latestDrafts(), [type]: { ...drafts[type], ...nextShared } }, nextShared)
@@ -1346,19 +1369,32 @@ window.initServiceControls = function () {
     save()
   })
   window.serviceController = { updateHymnPlan, refreshDraftSaveStatus, savePreferences: () => save() }
-  window.addEventListener('beforeunload', () => { flushScheduledSave() })
+  window.addEventListener('beforeunload', () => {
+    clearTimeout(scheduledSaveTimer)
+    scheduledSaveTimer = null
+    const nextDrafts = latestDrafts()
+    const nextShared = latestShared()
+    try {
+      profile.flush(settingsSnapshot(nextDrafts, nextShared))
+      saveRevision++
+      pendingSave = null
+      scheduledSave = null
+    } catch (error) {
+      console.error('Unable to flush presentation drafts before closing', error)
+    }
+  })
   renderSlidePickers()
   selectSlide(profile.needsMigration === true)
   window.initScheduleEditor({
     getSchedule: () => settings.serviceSchedule.map(entry => ({ ...entry })),
     getEnabled: () => settings.scheduleEnabled,
-    onSave: (schedule, enabled) => {
+    onSave: async (schedule, enabled) => {
       if (!presentation.validServiceSchedule(schedule)) throw new Error('Invalid service schedule')
       if (typeof enabled !== 'boolean') throw new Error('Invalid service schedule setting')
       const previous = { schedule: settings.serviceSchedule, enabled: settings.scheduleEnabled }
       settings.serviceSchedule = schedule.map(entry => ({ ...entry }))
       settings.scheduleEnabled = enabled
-      if (!save()) {
+      if (!await save()) {
         settings.serviceSchedule = previous.schedule
         settings.scheduleEnabled = previous.enabled
         refreshDraftSaveStatus()
@@ -1446,8 +1482,8 @@ window.initServiceControls = function () {
     updateGoogleSlidesPanel()
     i18n.setText(get('editor-title'), 'editor.titleFor', { label: labelFor(currentType) })
   })
-  document.addEventListener('visibilitychange', scheduleGoogleSlidesPreview)
-  document.addEventListener('admin-tab-change', scheduleGoogleSlidesPreview)
+  document.addEventListener('visibilitychange', () => scheduleGoogleSlidesPreview())
+  document.addEventListener('admin-tab-change', () => scheduleGoogleSlidesPreview())
   document.fonts.ready.then(preview)
   document.fonts.addEventListener('loadingdone', () => validatedSlides.clear())
   document.fonts.addEventListener('loadingerror', () => validatedSlides.clear())

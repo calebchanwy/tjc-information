@@ -4,7 +4,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
 
-function createEditor(initial = [], initialEnabled = true) {
+function createEditor(initial = [], initialEnabled = true, save) {
   class Element {
     constructor() {
       this.children = []
@@ -56,15 +56,16 @@ function createEditor(initial = [], initialEnabled = true) {
   let saved = initial
   let enabled = initialEnabled
   let fail = false
+  function persist(schedule, value) {
+    if (fail) return false
+    saved = JSON.parse(JSON.stringify(schedule))
+    enabled = value
+    return true
+  }
   window.initScheduleEditor({
     getSchedule: () => saved,
     getEnabled: () => enabled,
-    onSave: (schedule, value) => {
-      if (fail) return false
-      saved = JSON.parse(JSON.stringify(schedule))
-      enabled = value
-      return true
-    }
+    onSave: (schedule, value) => save ? save(schedule, value, persist) : persist(schedule, value)
   })
   const rows = () => elements['schedule-events'].querySelectorAll('.schedule-row')
   const set = (row, key, value) => {
@@ -129,5 +130,27 @@ test('failed automatic saves expose a retry without discarding edits', () => {
   editor.fail = false
   editor.elements['schedule-retry'].dispatch('click')
   assert.deepEqual(editor.saved, [{ name: 'Study', day: 3, start: '19:30' }])
+  assert.equal(editor.elements['schedule-retry'].hidden, true)
+})
+
+test('async editor saves wait for confirmation and persist edits made during an in-flight save', async () => {
+  const original = { name: 'Service', day: 6, start: '10:00' }
+  const pending = []
+  const editor = createEditor([original], true, (schedule, enabled, persist) =>
+    new Promise(resolve => pending.push(() => resolve(persist(schedule, enabled)))))
+  const row = editor.rows()[0]
+
+  editor.set(row, 'name', 'Worship')
+  assert.deepEqual(editor.saved, [original])
+  editor.set(row, 'start', '11:00')
+  pending.shift()()
+  await new Promise(resolve => setImmediate(resolve))
+
+  assert.deepEqual(editor.saved, [{ name: 'Worship', day: 6, start: '10:00' }])
+  assert.equal(pending.length, 1)
+  pending.shift()()
+  await new Promise(resolve => setImmediate(resolve))
+
+  assert.deepEqual(editor.saved, [{ name: 'Worship', day: 6, start: '11:00' }])
   assert.equal(editor.elements['schedule-retry'].hidden, true)
 })

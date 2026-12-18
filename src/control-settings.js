@@ -5,6 +5,13 @@ window.controlSettings = (() => {
   const draftsKey = 'tjc-presentation-drafts-v1'
   const panelsKey = 'tjc-slide-panels-v1'
   const languageKey = 'tjc-control-center-language'
+  const queue = window.createSettingsSaveQueue(async controls => {
+    if (api?.saveSettings) return api.saveSettings(controls)
+    localStorage.setItem(draftsKey, JSON.stringify(controls))
+    localStorage.setItem(panelsKey, JSON.stringify(controls.panels))
+    localStorage.setItem(languageKey, controls.language)
+    return { ok: true }
+  })
   let profile
   try {
     profile = api?.loadSettings?.() ?? { ok: true }
@@ -29,13 +36,18 @@ window.controlSettings = (() => {
   return {
     ...profile,
     save(controls) {
+      return queue.enqueue(structuredClone(controls))
+    },
+    flush(controls) {
       if (api?.saveSettings) {
-        if (!api.saveSettings(controls)) throw new Error('Unable to write settings')
+        if (!api.flushSettings?.(controls)) throw new Error('Unable to write settings')
       } else {
         localStorage.setItem(draftsKey, JSON.stringify(controls))
         localStorage.setItem(panelsKey, JSON.stringify(controls.panels))
         localStorage.setItem(languageKey, controls.language)
       }
+      queue.cancelPending()
+      return true
     }
   }
 })()

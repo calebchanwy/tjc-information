@@ -6,6 +6,7 @@ const path = require('node:path')
 const vm = require('node:vm')
 const settings = require('../src/device-settings')
 const { createSettingsStore, readBackup } = require('../src/settings-store')
+const { createSettingsSaveQueue } = require('../src/settings-save-queue')
 
 test('legacy monitor preferences support missing ratios and reject damaged files', () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tjc-monitor-test-'))
@@ -42,7 +43,7 @@ function savedSlides() {
   }
 }
 
-test('the renderer imports old storage once and never falls back to stale drafts after migration', () => {
+test('the renderer imports old storage once and never falls back to stale drafts after migration', async () => {
   const source = fs.readFileSync(path.join(__dirname, '../src/control-settings.js'), 'utf8')
   const { language, panels, ...drafts } = savedSlides()
   const legacy = {
@@ -53,14 +54,17 @@ test('the renderer imports old storage once and never falls back to stale drafts
   let profile = { ok: true, controls: null }
   let reads = 0
   function launch() {
-    const window = { electronAPI: { loadSettings: () => profile, saveSettings: () => false } }
+    const window = {
+      createSettingsSaveQueue,
+      electronAPI: { loadSettings: () => profile, saveSettings: async () => ({ ok: false, error: 'Disk full' }) }
+    }
     const localStorage = { getItem(key) { reads++; return legacy[key] } }
-    vm.runInNewContext(source, { window, localStorage, console: { error() {} } })
+    vm.runInNewContext(source, { window, localStorage, console: { error() {} }, structuredClone })
     return window.controlSettings
   }
   const imported = launch()
   assert.deepEqual(structuredClone(imported.controls), savedSlides())
-  assert.throws(() => imported.save(imported.controls), /Unable to write/)
+  await assert.rejects(imported.save(imported.controls), /Disk full/)
   assert.equal(legacy['tjc-presentation-drafts-v1'], JSON.stringify(drafts))
   const initialReads = reads
   profile = { ok: true, controls: { ...savedSlides(), language: 'en' } }
@@ -90,6 +94,20 @@ test('saved slides, preferences and projector survive restart and a backup round
   store.restore(readBackup(file))
   assert.deepEqual(createSettingsStore(directory).load(), saved)
   assert.deepEqual(readBackup(path.join(directory, 'before-restore.json')), changed)
+})
+
+test('an async settings write cannot overwrite a newer close-time flush', async t => {
+  const directory = temporaryProfile(t)
+  const file = path.join(directory, 'profile.json')
+  const store = createSettingsStore(directory)
+  store.load()
+  const pendingWrite = store.saveAsync(savedSlides())
+  const flushed = { ...savedSlides(), language: 'en' }
+  store.save(flushed)
+  await pendingWrite
+
+  assert.deepEqual(store.controls, flushed)
+  assert.deepEqual(readBackup(file).controls, flushed)
 })
 
 test('invalid restores, failed saves and startup after corruption preserve the original file', t => {

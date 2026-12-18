@@ -17,6 +17,8 @@
     const i18n = window.I18n
     const rows = new WeakMap()
     let savedState
+    let saving = false
+    let saveAgain = false
 
     function message(key, error = false, params) {
       i18n.setText(status, key, params)
@@ -141,7 +143,12 @@
       saveChanges()
     }
     retry.onclick = saveChanges
-    function saveChanges() {
+    async function saveChanges() {
+      if (saving) {
+        saveAgain = true
+        return
+      }
+      saving = true
       const schedule = []
       const completed = []
       let incomplete = false
@@ -175,10 +182,14 @@
       })
       const state = JSON.stringify({ schedule, enabled: enabled.checked })
       try {
-        if (state !== savedState && onSave(schedule, enabled.checked) !== true) {
-          retry.hidden = false
-          message('schedule.saveFailed', true)
-          return
+        if (state !== savedState) {
+          const result = onSave(schedule, enabled.checked)
+          const accepted = result && typeof result.then === 'function' ? await result : result
+          if (accepted !== true) {
+            retry.hidden = false
+            message('schedule.saveFailed', true)
+            return
+          }
         }
         savedState = state
         for (const [row, entry] of completed) rows.get(row).saved = entry
@@ -188,6 +199,12 @@
         console.error('Unable to save schedule', error)
         retry.hidden = false
         message('schedule.saveFailed', true)
+      } finally {
+        saving = false
+        if (saveAgain) {
+          saveAgain = false
+          void saveChanges()
+        }
       }
     }
     editor.disabled = false

@@ -1,9 +1,15 @@
 const { contextBridge, ipcRenderer } = require('electron')
+let settingsRevision = 0
 
 contextBridge.exposeInMainWorld('electronAPI', {
   getAppVersion: () => ipcRenderer.invoke('app:version'),
-  loadSettings: () => ipcRenderer.sendSync('settings:load'),
-  saveSettings: controls => ipcRenderer.sendSync('settings:save', controls),
+  loadSettings: () => {
+    const settings = ipcRenderer.sendSync('settings:load')
+    settingsRevision = settings?.revision ?? 0
+    return settings
+  },
+  saveSettings: controls => ipcRenderer.invoke('settings:save', { revision: ++settingsRevision, controls }),
+  flushSettings: controls => ipcRenderer.sendSync('settings:flush', { revision: ++settingsRevision, controls }),
   backupSettings: () => ipcRenderer.invoke('settings:backup'),
   restoreSettings: () => ipcRenderer.invoke('settings:restore'),
   setLanguage: language => ipcRenderer.invoke('app:set-language', language),
@@ -18,7 +24,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   onProjectorSize: (cb) => ipcRenderer.on('projector:size', (event, size) => cb(size)),
   sendVerse: (data, options) => ipcRenderer.invoke('verse:update', data, options),
   stepGoogleSlides: (direction) => ipcRenderer.invoke('projector:step-google-slides', direction),
-  getGoogleSlidesPreview: hasImage => ipcRenderer.invoke('projector:google-slides-preview', hasImage === true),
+  getGoogleSlidesPreview: (hasImage, force = false) =>
+    ipcRenderer.invoke('projector:google-slides-preview', hasImage === true, force === true),
   onVerse: (cb) => {
     let receivedUpdate = false
     ipcRenderer.on('verse:update', (event, data) => {
