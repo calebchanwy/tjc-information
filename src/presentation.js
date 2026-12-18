@@ -1,6 +1,6 @@
 (function (root) {
-  const reminderEn = 'Please Turn Off/Silence Your Devices'
-  const reminderZh = '請靜音或關閉所有電子設備'
+  const commonJS = typeof module !== 'undefined' && module.exports
+  const i18n = commonJS ? require('./i18n/i18n') : root.I18n
   const logoCache = new WeakMap()
   const dateFormatters = {
     weekday: new Intl.DateTimeFormat('en-GB', { weekday: 'long' }),
@@ -54,9 +54,9 @@
     { id: 'times', label: 'Service times', fields: ['layout', 'bodyEn', 'bodyZh'] }
   ]
   const headings = {
-    hymnal: ['HYMNAL', '詩頌'], requests: ['PRAYER REQUESTS', '代禱'],
-    announcements: ['ANNOUNCEMENTS', '佈告'], communion: ['HOLY COMMUNION', '聖餐典禮'],
-    prayer: ['How Do I Pray?', '該如何禱告?'], times: ['SERVICE TIMES', '時間表']
+    hymnal: 'projection.hymnal', requests: 'projection.requests',
+    announcements: 'projection.announcements', communion: 'projection.communion',
+    prayer: 'projection.prayer', times: 'projection.times'
   }
   const textStyleFields = {
     welcome: [
@@ -178,20 +178,19 @@
     ]))
   ]))
 
-  function defaults(type = 'bible') {
+  function defaults(type = 'bible', language = i18n.slideLanguage) {
+    const slideLanguage = i18n.resolveSlideLanguage(language)
     return {
-      ...communionStyles, type, richText: {}, embedWebsite: false, websiteUrl: '', englishTitle: '', chineseTitle: '', englishBook: '', chineseBook: '',
-      chapter: '', verse: '', service: '', hymnNumbers: '', selectedHymn: '', maxHymns: type === 'hymns' ? 2 : 3, bread: '', cup: '',
-      welcomeEn: 'Welcome To\nTrue Jesus Church', welcomeZh: '歡迎光臨真耶穌教會',
-      clock24: false, ...(type === 'welcome' ? { serviceSchedule: [], scheduleEnabled: true } : {}), reminderEn, reminderZh,
+      ...communionStyles, type, slideLanguage, richText: {}, embedWebsite: false, websiteUrl: '', englishTitle: '', chineseTitle: '', englishBook: '', chineseBook: '',
+      chapter: '', verse: '', service: '', hymnNumbers: '', selectedHymn: '', maxHymns: type === 'hymns' ? 2 : 3,
+      showHymnTitles: true, bread: '', cup: '',
+      welcomeEn: i18n.translate('en', 'projection.welcome'), welcomeZh: i18n.translate(slideLanguage, 'projection.welcome'),
+      clock24: false, ...(type === 'welcome' ? { serviceSchedule: [], scheduleEnabled: true } : {}),
+      reminderEn: i18n.translate('en', 'projection.reminder'), reminderZh: i18n.translate(slideLanguage, 'projection.reminder'),
       showReminder: !['communion', 'prayer'].includes(type), textSize: 100,
       ...(isCustomSlide(type) ? { customTitle: '', layout: 'one' } : optionalSlides.includes(type) ? { layout: 'two' } : {}),
-      bodyEn: type === 'prayer'
-        ? 'Kneel with humility.\nClose your eyes to concentrate.\nBegin by saying, “In the name of the Lord Jesus Christ I pray.”\nPraise the Lord by saying, “Hallelujah!”\nSpend time to speak with God from your heart and ask Him to fill you with the Holy Spirit.\nConclude your prayer with, “Amen.”'
-        : '',
-      bodyZh: type === 'prayer'
-        ? '帶著謙卑的心跪下。\n闔上雙眼，專心一意。\n先頌：「奉主耶穌聖名禱告」\n複頌讚詞：「哈利路亞，讚美主耶穌」\n用心靈與神對話，祈求祂賜聖靈充滿我們。\n最後以「阿們」結束禱告。'
-        : '',
+      bodyEn: type === 'prayer' ? i18n.translate('en', 'projection.prayerBody') : '',
+      bodyZh: type === 'prayer' ? i18n.translate(slideLanguage, 'projection.prayerBody') : '',
       ...styleDefaults.get(styleFieldsFor(type))
     }
   }
@@ -268,13 +267,33 @@
     return result
   }
 
-  function normalize(data = {}) {
+  function localizeDefault(data, key, phrase) {
+    const other = data.slideLanguage === 'zh-Hans' ? 'zh-Hant' : 'zh-Hans'
+    if (data[key] !== i18n.translate(other, phrase)) return
+    const text = i18n.translate(data.slideLanguage, phrase)
+    // The paired defaults differ only by script, so formatted runs keep their character offsets.
+    if (data.richText[key]) {
+      if (text.length !== data[key].length) return
+      let offset = 0
+      for (const op of data.richText[key]) {
+        const end = offset + op.insert.length
+        op.insert = `${text}\n`.slice(offset, end)
+        offset = end
+      }
+    }
+    data[key] = text
+  }
+
+  function normalize(data = {}, language = data.slideLanguage) {
     const type = slides.some(slide => slide.id === data.type) || isCustomSlide(data.type) || data.type === 'blank' ? data.type : 'bible'
-    const result = defaults(type)
+    const result = defaults(type, language)
     for (const key of Object.keys(result)) {
-      if (key !== 'type' && typeof data[key] === typeof result[key]) result[key] = data[key]
+      if (key === 'type' || key === 'slideLanguage' || key === 'reminderEn' || key === 'reminderZh') continue
+      if (typeof data[key] === typeof result[key]) result[key] = data[key]
     }
     result.richText = normalizeRichText(result)
+    localizeDefault(result, 'welcomeZh', 'projection.welcome')
+    if (type === 'prayer') localizeDefault(result, 'bodyZh', 'projection.prayerBody')
     if (type === 'welcome') {
       if (data.serviceSchedule !== undefined && !validServiceSchedule(data.serviceSchedule)) {
         console.error('Invalid service schedule in slide data')
@@ -304,8 +323,6 @@
       result[letterSpacingKey] = Number.isFinite(result[letterSpacingKey])
         ? Math.min(10, Math.max(-2, result[letterSpacingKey])) : 0
     }
-    result.reminderEn = reminderEn
-    result.reminderZh = reminderZh
     if (!websiteSlides.includes(type)) result.embedWebsite = false
     for (const part of Object.keys(communionParts)) {
       if (!fontFamilies.includes(result[`${part}Font`])) result[`${part}Font`] = communionStyles[`${part}Font`]
@@ -321,6 +338,10 @@
     // Accept the original Bible payload as well as the new slide payload.
     if (typeof data.english === 'string') result.englishBook = data.english
     if (typeof data.chinese === 'string') result.chineseBook = data.chinese
+    const book = bookNames.get(result.chineseBook)
+    const service = serviceNames.get(result.service)
+    if (book) result.chineseBook = chineseText(book, result.slideLanguage)
+    if (service) result.service = chineseText(service, result.slideLanguage)
     result.textSize = Math.min(120, Math.max(70, result.textSize || 100))
     result.maxHymns = Number.isFinite(result.maxHymns) ? Math.max(1, Math.floor(result.maxHymns)) : defaults(type).maxHymns
     const numbers = hymnNumbers(result.hymnNumbers)
@@ -332,6 +353,38 @@
     return value.split(/[,\r\n]+/).map(number => number.trim()).filter(Boolean)
   }
 
+  function chineseText(titles, language = i18n.slideLanguage) {
+    return language === 'zh-Hans' && titles.zhHans ? titles.zhHans : titles.zh
+  }
+
+  // Only exact preset names change script. Custom text is not transliterated.
+  let bookNames = new Map()
+  let serviceNames = new Map()
+  function setSlidePresets(books, services) {
+    const index = entries => new Map(entries.flatMap(pair => [[pair.zh, pair], [pair.zhHans, pair]]))
+    bookNames = index(Object.values(books))
+    serviceNames = index(services)
+  }
+  if (commonJS) setSlidePresets(require('./data/books.json'), require('./service-types').labelPairs)
+
+  // Titles come from the bundled hymn list each window loads, so slide payloads only carry the on/off choice.
+  let hymnTitles = new Map()
+  function setHymnTitles(library) {
+    const text = value => typeof value === 'string' ? value.trim() : ''
+    const entries = library !== null && typeof library === 'object' ? Object.entries(library) : []
+    hymnTitles = new Map(entries.flatMap(([number, title]) => {
+      const titles = title !== null && typeof title === 'object'
+        ? { en: text(title.en), zh: text(title.zh), zhHans: text(title.zhHans) } : null
+      return titles && (titles.en || titles.zh || titles.zhHans) ? [[number, titles]] : []
+    }))
+  }
+  function hymnTitle(number, language = i18n.slideLanguage) {
+    const titles = hymnTitles.get(number)
+    if (!titles) return null
+    const zh = chineseText(titles, language)
+    return titles.en || zh ? { en: titles.en, zh } : null
+  }
+
   function slideForOutput(payload, serviceDraft) {
     const data = normalize(payload)
     const emptyBible = data.type === 'bible' &&
@@ -339,7 +392,7 @@
     const emptyHymns = data.type === 'hymns' && !hymnNumbers(data.hymnNumbers).length
     if (!emptyBible && !emptyHymns) return data
     return normalize({
-      ...serviceDraft, type: 'service',
+      ...serviceDraft, type: 'service', slideLanguage: data.slideLanguage,
       englishTitle: data.englishTitle, chineseTitle: data.chineseTitle,
       service: data.service, showReminder: data.showReminder
     })
@@ -429,6 +482,7 @@
     }
     host.replaceChildren()
     host.className = `slide-canvas slide-${data.type}`
+    host.lang = data.slideLanguage
     host.style.setProperty('--text-scale', data.textSize / 100)
     if (data.type === 'blank') return
 
@@ -508,10 +562,10 @@
       if (className !== 'slide-title' || zh.trim()) textStyle(element('div', 'chinese-line', zh, block), keys[1])
       return block
     }
-    function fixedLabel(parent, className, english, chinese, keys) {
+    function fixedLabel(parent, className, phrase, keys) {
       const label = element('div', className, undefined, parent)
-      textStyle(element('span', 'fixed-label-en', `${english} `, label), keys[0])
-      textStyle(element('span', 'fixed-label-zh', chinese, label), keys[1])
+      textStyle(element('span', 'fixed-label-en', `${i18n.translate('en', phrase)} `, label), keys[0])
+      textStyle(element('span', 'fixed-label-zh', i18n.translate(data.slideLanguage, phrase), label), keys[1])
       return label
     }
     if (data.embedWebsite) {
@@ -551,6 +605,13 @@
           line.style.fontWeight = data.communionHymnsFont === 'Source Sans Pro' ? '600' : '700'
         }
       }
+      // Only a single highlighted hymn gets a caption; a cleared selection highlights every number.
+      const title = data.showHymnTitles && data.selectedHymn ? hymnTitle(data.selectedHymn, data.slideLanguage) : null
+      if (title) {
+        const caption = element('div', 'hymn-caption', undefined, lines)
+        if (title.en) element('div', 'hymn-caption-en', title.en, caption)
+        if (title.zh) element('div', 'hymn-caption-zh', title.zh, caption)
+      }
     }
     function stylePart(node, part) {
       node.style.fontFamily = data[`${part}Font`]
@@ -570,9 +631,12 @@
     if (logo) host.appendChild(logo)
     else {
       logo = element('img', 'slide-logo')
-      logo.src = '../assets/logo_tjc_eng_cn.png'
-      logo.alt = 'True Jesus Church 真耶穌教會'
       logoCache.set(host, logo)
+    }
+    if (logo.lang !== data.slideLanguage) {
+      logo.lang = data.slideLanguage
+      logo.src = data.slideLanguage === 'zh-Hans' ? '../assets/logo_tjc_eng_zh_hans.png' : '../assets/logo_tjc_eng_cn.png'
+      logo.alt = `True Jesus Church ${i18n.translate(data.slideLanguage, 'app.logoAlt')}`
     }
     if (data.type === 'welcome') {
       const sidebar = element('div', 'welcome-sidebar')
@@ -598,7 +662,7 @@
         const section = element('div', 'welcome-next-service', undefined, panel)
         section.dataset.name = next.name
         section.dataset.start = String(next.start.getTime())
-        element('div', 'welcome-next-label', 'NEXT SESSION · 下一個聚會', section)
+        element('div', 'welcome-next-label', `${i18n.translate('en', 'projection.nextSession')} · ${i18n.translate(data.slideLanguage, 'projection.nextSession')}`, section)
         element('div', 'welcome-next-name', next.name, section)
         const time = next.start.toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', hour12: !data.clock24 })
         element('div', 'welcome-next-time', `${formatDate(next.start, false)} · ${time}`, section)
@@ -635,13 +699,12 @@
       const heading = element('div', 'slide-heading custom-slide-heading')
       textStyle(element('span', '', data.customTitle, heading), 'HeadingEn')
     } else {
-      const heading = headings[data.type]
-      fixedLabel(host, 'slide-heading', heading[0], heading[1], ['HeadingEn', 'HeadingZh'])
+      fixedLabel(host, 'slide-heading', headings[data.type], ['HeadingEn', 'HeadingZh'])
     }
     element('div', 'slide-rule')
     const content = element('div', 'slide-content')
     if (data.type === 'bible') {
-      fixedLabel(content, 'bible-label', 'BIBLE VERSE', '經文', ['BibleLabelEn', 'BibleLabelZh'])
+      fixedLabel(content, 'bible-label', 'projection.bible', ['BibleLabelEn', 'BibleLabelZh'])
       const reference = element('div', 'bible-reference', undefined, content)
       const englishBook = data.englishBook.trim()
       const chineseBook = data.chineseBook.trim()
@@ -656,11 +719,11 @@
       if (numbers[0] && numbers[1]) element('span', 'bible-number-separator', ':', bibleNumbers)
       if (numbers[1]) textStyle(element('span', 'bible-verse', numbers[1], bibleNumbers), 'Verse')
     } else if (['hymns', 'hymnal'].includes(data.type)) {
-      if (data.type === 'hymns') fixedLabel(content, 'content-heading hymns-label', 'HYMNS', '詩', ['HymnsLabelEn', 'HymnsLabelZh'])
+      if (data.type === 'hymns') fixedLabel(content, 'content-heading hymns-label', 'projection.hymns', ['HymnsLabelEn', 'HymnsLabelZh'])
       hymn(content)
     } else if (data.type === 'communion') {
       const left = element('div', 'communion-hymns', undefined, content)
-      fixedLabel(left, 'content-heading hymns-label', 'HYMNS', '詩', ['CommunionHymnsLabelEn', 'CommunionHymnsLabelZh'])
+      fixedLabel(left, 'content-heading hymns-label', 'projection.hymns', ['CommunionHymnsLabelEn', 'CommunionHymnsLabelZh'])
       hymn(left)
       const right = element('div', 'communion-elements', undefined, content)
       for (const [label, value] of [['BREAD', data.bread], ['CUP', data.cup]]) {
@@ -873,7 +936,7 @@
       !Array.from(host.querySelectorAll('.slide-content, .bilingual, .bible-numbers, .device-banner, .slide-reminder, .clock-date, .slide-service-label, .clock-time, .welcome-next-service')).some(overflows)
   }
 
-  const api = { slides, optionalSlides, projectorRatios, projectorFrameSize, layouts, isCustomSlide, textStyleFields, styleFieldsFor, defaults, defaultBodyZhColor, migrateLabelColors, normalize, slideForOutput, hymnNumbers, visibleHymns, communionParts, communionStyles, fontFamilies, websiteSlides, websiteURL, googleSlidesEmbedURL, clock, validServiceSchedule, nextService, render, updateWelcomeClock, fit, textSizes, textLimit, textAttributes, prayerRuns }
-  if (typeof module !== 'undefined' && module.exports) module.exports = api
+  const api = { slides, optionalSlides, projectorRatios, projectorFrameSize, layouts, isCustomSlide, textStyleFields, styleFieldsFor, defaults, defaultBodyZhColor, migrateLabelColors, normalize, slideForOutput, chineseText, setSlidePresets, hymnNumbers, setHymnTitles, hymnTitle, visibleHymns, communionParts, communionStyles, fontFamilies, websiteSlides, websiteURL, googleSlidesEmbedURL, clock, validServiceSchedule, nextService, render, updateWelcomeClock, fit, textSizes, textLimit, textAttributes, prayerRuns }
+  if (commonJS) module.exports = api
   else root.Presentation = api
 })(typeof window !== 'undefined' ? window : globalThis)

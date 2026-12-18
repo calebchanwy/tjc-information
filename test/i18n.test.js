@@ -5,7 +5,8 @@ const path = require('node:path')
 const vm = require('node:vm')
 const languages = {
   en: require('../src/i18n/en'),
-  'zh-Hant': require('../src/i18n/zh-Hant')
+  'zh-Hant': require('../src/i18n/zh-Hant'),
+  'zh-Hans': require('../src/i18n/zh-Hans')
 }
 const i18n = require('../src/i18n/i18n')
 const presentation = require('../src/presentation')
@@ -52,6 +53,27 @@ test('translation fills parameters and falls back to English, then to the key', 
   assert.equal(warn.mock.callCount(), 1)
 })
 
+test('the Control Center starts in the saved language even when older local storage disagrees', () => {
+  const localStorage = { getItem: () => 'zh-Hant' }
+  const page = fs.readFileSync(path.join(src, 'admin.html'), 'utf8')
+  function load(controls) {
+    const window = { localStorage, electronAPI: { loadSettings: () => ({ ok: true, controls }) } }
+    const context = vm.createContext({ window, localStorage, console })
+    for (const [, file] of page.matchAll(/<script src="(settings-save-queue\.js|control-settings\.js|i18n\/[^"]+)"/g)) {
+      vm.runInContext(fs.readFileSync(path.join(src, file), 'utf8'), context)
+    }
+    return window.I18n
+  }
+  const chinese = load({ language: 'zh-Hans' })
+  assert.equal(chinese.language, 'zh-Hans')
+  assert.equal(chinese.slideLanguage, 'zh-Hans')
+  assert.equal(chinese.t('tabs.Settings'), '设置')
+  assert.deepEqual(structuredClone(chinese.languages), i18n.languages)
+  const english = load({ language: 'en', slideLanguage: 'zh-Hans' })
+  assert.equal(english.t('tabs.Settings'), 'Settings')
+  assert.equal(english.slideLanguage, 'zh-Hans')
+})
+
 test('changing language re-translates tagged text and attributes and is remembered', () => {
   class Element {
     constructor() { this.dataset = {}; this.attributes = {}; this.textContent = '' }
@@ -68,7 +90,7 @@ test('changing language re-translates tagged text and attributes and is remember
     }
     const window = { document, localStorage: { getItem: key => storage[key] ?? null, setItem: (key, value) => { storage[key] = value } } }
     const context = vm.createContext({ window, console, Event: class { constructor(type) { this.type = type } } })
-    for (const file of ['en.js', 'zh-Hant.js', 'i18n.js']) vm.runInContext(fs.readFileSync(path.join(src, 'i18n', file), 'utf8'), context)
+    for (const file of [...Object.keys(languages), 'i18n']) vm.runInContext(fs.readFileSync(path.join(src, 'i18n', `${file}.js`), 'utf8'), context)
     const create = () => { const element = new Element(); elements.push(element); return element }
     return { I18n: window.I18n, document, events, create }
   }
@@ -76,6 +98,7 @@ test('changing language re-translates tagged text and attributes and is remember
   const storage = {}
   const { I18n, document, events, create } = load(storage)
   assert.equal(I18n.language, 'en')
+  assert.equal(I18n.slideLanguage, 'zh-Hant')
   const status = create()
   const button = create()
   const version = create()
@@ -97,10 +120,20 @@ test('changing language re-translates tagged text and attributes and is remember
   assert.deepEqual(events, ['language-change'])
 
   assert.equal(load(storage).I18n.language, 'zh-Hant')
+  I18n.setLanguage('zh-Hans')
+  assert.equal(document.documentElement.lang, 'zh-Hans')
+  assert.equal(button.getAttribute('aria-label'), '移除诗歌 184')
+  assert.equal(load(storage).I18n.language, 'zh-Hans')
+  I18n.setLanguage('en')
+  assert.equal(button.getAttribute('aria-label'), 'Remove hymn 184')
+  assert.equal(I18n.slideLanguage, 'zh-Hans')
+  assert.equal(load(storage).I18n.slideLanguage, 'zh-Hans')
+  I18n.setLanguage('zh-Hant')
+  assert.equal(I18n.slideLanguage, 'zh-Hant')
   assert.equal(load({ 'tjc-control-center-language': 'xx' }).I18n.language, 'en')
 })
 
-test('every phrase the Control Center uses exists', () => {
+test('every phrase the Control Center and projector use exists', () => {
   const namespaces = new Set(Object.keys(english).map(key => key.split('.')[0]))
   const used = new Set()
   for (const file of sourceFiles()) {

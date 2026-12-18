@@ -174,6 +174,8 @@ app.whenReady().then(() => {
     const saved = store.load()
     projectorDisplayId = saved.device.projectorDisplayId
     projectorAspectRatio = saved.device.projectorAspectRatio
+    language = i18n.resolveLanguage(saved.controls?.language)
+    liveSlide = presentation.defaults('welcome', i18n.resolveSlideLanguage(language, saved.controls?.slideLanguage))
   } catch (error) {
     console.error('Unable to load saved settings', error)
     deviceSettingsError = 'main.deviceSettingsUnreadable'
@@ -276,6 +278,17 @@ ipcMain.handle('app:set-language', (event, id) => {
   const next = i18n.resolveLanguage(id)
   if (next === language) return
   language = next
+  const slideLanguage = i18n.resolveSlideLanguage(language, liveSlide.slideLanguage)
+  if (slideLanguage !== liveSlide.slideLanguage) {
+    if (liveSlide.embedWebsite || liveSlide.type === 'blank') {
+      // Keep the same deck for in-flight preview captures and navigation.
+      liveSlide.slideLanguage = slideLanguage
+    } else {
+      // Reuse the actual output, not a draft that may contain unsent edits.
+      liveSlide = presentation.normalize(liveSlide, slideLanguage)
+      if (projectorWindow && !projectorWindow.isDestroyed()) projectorWindow.webContents.send('verse:update', liveSlide)
+    }
+  }
   notifyMonitors()
 })
 
@@ -348,7 +361,7 @@ ipcMain.handle('verse:update', (event, data, options) => {
   if (!projectorWindow || projectorWindow.isDestroyed()) {
     return { ok: false, error: t('main.projectorClosedRestart') }
   }
-  const nextSlide = presentation.normalize(data)
+  const nextSlide = presentation.normalize(data, liveSlide.slideLanguage)
   const selectedType = options?.selectedType ?? nextSlide.type
   if (selectedType !== nextSlide.type &&
       !(nextSlide.type === 'service' && ['bible', 'hymns'].includes(selectedType))) {

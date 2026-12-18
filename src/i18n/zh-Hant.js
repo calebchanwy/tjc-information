@@ -1,7 +1,7 @@
-// Control Center phrases for 中文. Keep interpolation placeholders unchanged.
+// Control Center and slide phrases for 繁體中文. Keep interpolation placeholders unchanged.
 ;(function (root) {
   const language = {
-  "name": "中文",
+  "name": "繁體中文",
   "phrases": {
     "app.title": "真耶穌教會資訊 | 控制中心",
     "app.controlCenter": "控制中心",
@@ -28,6 +28,18 @@
     "slides.blank": "空白畫面",
     "slides.custom": "自訂投影片 {number}",
     "slides.customUnnamed": "自訂投影片",
+    "projection.welcome": "歡迎光臨真耶穌教會",
+    "projection.nextSession": "下一個聚會",
+    "projection.reminder": "請靜音或關閉所有電子設備",
+    "projection.hymns": "詩",
+    "projection.bible": "經文",
+    "projection.hymnal": "詩頌",
+    "projection.requests": "代禱",
+    "projection.announcements": "佈告",
+    "projection.communion": "聖餐典禮",
+    "projection.prayer": "該如何禱告?",
+    "projection.prayerBody": "帶著謙卑的心跪下。\n闔上雙眼，專心一意。\n先頌：「奉主耶穌聖名禱告」\n複頌讚詞：「哈利路亞，讚美主耶穌」\n用心靈與神對話，祈求祂賜聖靈充滿我們。\n最後以「阿們」結束禱告。",
+    "projection.times": "時間表",
     "live.unknown": "尚未取得投影機狀態。",
     "live.closed": "投影機已關閉",
     "live.blank": "投影機正顯示空白畫面",
@@ -266,6 +278,8 @@
     "settings.slideVisibilityHelp": "隱藏投影片會保留草稿，不影響投影畫面。",
     "settings.maxHymns": "每張投影片的詩歌顯示上限",
     "settings.maxHymnsHelp": "完整的詩歌安排會保留。",
+    "settings.showHymnTitles": "在詩歌編號下方顯示選取詩歌的名稱",
+    "settings.showHymnTitlesHelp": "在聚會詩歌、詩頌及聖餐投影片顯示英文及中文詩歌名稱。未選取單一詩歌或編號不在詩歌列表中時不顯示名稱。",
     "settings.showReminder": "在投影片底部顯示設備靜音提醒",
     "settings.editing": "編輯偏好設定",
     "settings.autofillBooks": "自動填入另一種語言的書卷名稱",

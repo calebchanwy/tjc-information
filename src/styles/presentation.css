@@ -3,6 +3,7 @@
 .projector-page { display: grid; place-items: center; margin: 0; width: 100vw; height: 100vh; overflow: hidden; background: #000; }
 .projector-page .slide-frame { height: 100%; aspect-ratio: auto; }
 .slide-canvas { position: absolute; top: 50%; left: 50%; width: 720px; height: 405px; transform-origin: center; background: white; color: #000; font-family: var(--slide-font); line-height: 1.2; --slide-font: 'Source Sans Pro', 'Noto Sans CJK TC', Arial, 'Microsoft JhengHei', sans-serif; --accent: #23356f; --text-scale: 1; }
+.slide-canvas:lang(zh-Hans) { --slide-font: 'Source Sans Pro', 'Noto Sans CJK SC', 'PingFang SC', Arial, 'Microsoft YaHei', sans-serif; }
 .slide-blank { background: #000; }
 .slide-website { display: block; width: 100%; height: 100%; border: 0; background: white; }
 .website-error { padding: 24px; font-size: 20px; color: #991b1b; background: #fef2f2; }
@@ -47,10 +48,16 @@
 .slide-hymns .hymns-label, .slide-bible .bible-label { display: flex; align-items: baseline; justify-content: center; gap: .4em; max-width: 100%; margin: 0; padding: 0; border-radius: 0; background: none; font-size: .72em; letter-spacing: .04em; }
 .slide-bible .bible-label { font-weight: 400; }
 .slide-hymns .hymn-number { margin-top: 0; }
-.slide-hymns .hymn-line { line-height: 1.35; }
 .hymn-number { margin-top: 10px; text-align: center; font-size: calc(1.9em * var(--field-scale, 1)); white-space: pre-wrap; }
-.hymn-line { font-size: .785714em; font-weight: 400; color: color-mix(in srgb, var(--hymn-color, #000) 55%, white); line-height: 1.7; }
-.hymn-current { font-size: 1em; font-weight: 600; color: var(--hymn-color, #000); }
+/* Scale the digits, not the row heights, so the caption keeps its space. */
+.hymn-line { --number-scale: 1; font-size: calc(.785714em * var(--number-scale)); font-weight: 400; color: color-mix(in srgb, var(--hymn-color, #000) 55%, white); line-height: calc(1.35 / var(--number-scale)); }
+.hymn-current { font-size: calc(1em * var(--number-scale)); font-weight: 600; color: var(--hymn-color, #000); }
+:is(.slide-hymnal, .slide-communion) .hymn-line { --number-scale: 1.35; }
+.slide-hymnal .hymn-line { line-height: calc(1.7 / var(--number-scale)); }
+.slide-communion .hymn-line { line-height: calc(1.8 / var(--number-scale)); }
+.hymn-caption { margin-top: .5em; font-size: .55em; font-weight: 400; line-height: 1.3; color: var(--hymn-color, #000); text-wrap: balance; }
+.hymn-caption::before { content: ''; display: block; width: 2.2em; height: 2px; margin: 0 auto .5em; background: var(--accent); opacity: .55; }
+.hymn-caption-zh { margin-top: .1em; }
 .hymn-plan-choice { flex: 1; min-width: 0; text-align: left; padding: 4px; border-radius: 4px; }
 .hymn-plan-choice[aria-pressed=true] { font-weight: 600; }
 .hymn-plan-choice:focus-visible { outline: 2px solid #2b3b76; outline-offset: 2px; }
@@ -115,6 +122,8 @@
 .communion-hymn-lines, .communion-text { font-size: var(--communion-part-size, 1em); overflow: hidden; }
 .communion-text { text-align: center; white-space: pre-wrap; margin-top: 14px; }
 .slide-communion:has(.slide-reminder) .slide-content { bottom: 65px; }
+/* Without the reminder, only the hymn column needs to clear the footer logo. */
+.slide-communion:not(:has(.slide-reminder)) .communion-hymn-lines { margin-bottom: 45px; }
 .welcome-sidebar { position: absolute; inset: 0 auto 0 0; display: flex; flex-direction: column; width: 280px; height: 100%; padding: 18px 20px; background: #f5f8fa; border-right: 1px solid #dce7ec; }
 .welcome-sidebar .slide-logo { position: static; width: 170px; height: 42px; }
 .welcome-message { position: static; min-height: 0; margin-block: auto; padding-inline: 4px; text-align: center; font-size: 22px; line-height: 1.45; }
@@ -285,26 +294,18 @@
 .admin-page main header p { color: #466172; font-weight: 600; }
 .admin-page #admin-panel-title { color: var(--identity-navy); font-family: 'Playfair Display', 'Noto Serif CJK TC', Georgia, serif; }
 .admin-header-meta { display: flex; align-items: center; gap: 12px; }
-.language-toggle { position: relative; display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 2px; border: 1px solid #d5e0e7; border-radius: 999px; background: white; }
-.language-toggle::before { content: ''; position: absolute; grid-area: 1 / 1 / 2 / 2; inset: 0; border-radius: inherit; background: var(--identity-blue); transform: translateX(calc(var(--language-index) * 100%)); pointer-events: none; }
-.language-option { position: relative; text-align: center; cursor: pointer; }
-.language-option input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
-.language-option span { display: block; padding: 4px 12px; border-radius: 999px; color: #466172; font-size: 0.875rem; font-weight: 600; line-height: 1.5; }
-.language-option:hover span { color: var(--identity-navy); }
-.language-option:has(input:checked) span { color: white; }
-.language-option:has(input:focus-visible) span { outline: 2px solid var(--identity-blue); outline-offset: 2px; }
+.language-picker { position: relative; display: flex; align-items: center; }
+.language-picker svg { position: absolute; left: 10px; width: 18px; height: 18px; color: var(--identity-blue); pointer-events: none; }
+.language-picker select { padding: 5px 8px 5px 34px; border: 1px solid #bccdd7; border-radius: 6px; color: var(--identity-navy); background: white; font-size: .875rem; font-weight: 600; cursor: pointer; }
+.language-picker select:hover { border-color: var(--identity-blue); }
+.language-picker select:focus-visible { outline: 2px solid var(--identity-blue); outline-offset: 2px; }
 @media (prefers-reduced-motion: no-preference) {
-  .language-toggle::before { transition: transform 180ms ease-in-out; }
-  .language-option span { transition: color 120ms ease-in-out 30ms; }
   .slide-picker-card {
     transition: background-color 180ms ease, border-color 180ms ease, color 150ms ease, transform 100ms ease;
   }
   .slide-picker-card:active { transform: scale(.98); }
   .slide-picker-card > svg { transition: transform 180ms ease-out; }
   .slide-picker-card:is(:has(input:checked), [aria-pressed=true]) > svg { transform: scale(1.12); }
-}
-@media (forced-colors: active) {
-  .language-option:has(input:checked) span { box-shadow: inset 0 0 0 2px Highlight; forced-color-adjust: none; color: ButtonText; background: ButtonFace; }
 }
 .admin-page .control-card, .admin-page [data-tab-panel="Personalisation"] > div { border-color: #d7e2e8; border-radius: 10px; box-shadow: 0 2px 10px rgb(35 53 111 / .04); }
 .admin-page .control-card h2, .admin-page [data-tab-panel="Personalisation"] h2 { color: var(--identity-navy); }

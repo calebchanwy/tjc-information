@@ -64,39 +64,21 @@ sidebarToggle?.addEventListener('click', () => {
   window.serviceController?.savePreferences()
 })
 
-function renderLanguageToggle() {
-  const toggle = $('language-toggle')
-  if (!toggle) return
-  const options = i18n.languages.map(({ id, name }, index) => {
-    const option = document.createElement('label')
-    option.className = 'language-option'
-    const input = document.createElement('input')
-    input.type = 'radio'
-    input.name = 'language'
-    input.value = id
-    input.checked = id === i18n.language
-    if (input.checked) toggle.style.setProperty('--language-index', index)
-    input.addEventListener('change', () => {
-      if (!input.checked) return
-      toggle.style.setProperty('--language-index', index)
-      i18n.setLanguage(id)
-    })
-    const label = document.createElement('span')
-    label.lang = id
-    label.textContent = name
-    option.append(input, label)
-    return option
-  })
-  toggle.replaceChildren(...options)
+const languageSelect = $('language-select')
+for (const { id, name } of i18n.languages) {
+  const option = new Option(name, id)
+  option.lang = id
+  languageSelect.add(option)
 }
+languageSelect.addEventListener('change', () => i18n.setLanguage(languageSelect.value))
 
-function shareLanguage() {
+function syncLanguage() {
+  languageSelect.value = i18n.language
   window.electronAPI?.setLanguage?.(i18n.language)?.catch(error => console.error('Unable to share the language with the app', error))
 }
 
-renderLanguageToggle()
-shareLanguage()
-document.addEventListener('language-change', shareLanguage)
+syncLanguage()
+document.addEventListener('language-change', syncLanguage)
 
 function setActiveTab(tabName) {
   navTabs.forEach((button) => {
@@ -191,7 +173,9 @@ Promise.all([
   loadTabModules(), loadJsonFile('data/hymns.json'), loadJsonFile('data/books.json'), window.ServiceTypesReady
 ]).then(([panels, hymns, books]) => {
   window.hymnLibrary = hymns
+  window.Presentation.setHymnTitles(hymns)
   window.bookMap = books
+  window.Presentation.setSlidePresets(books, window.ServiceTypes.labelPairs)
   renderTabModules(panels)
   setActiveTab('Service')
   if (typeof window.initHymnPanel === 'function') window.initHymnPanel()
@@ -207,12 +191,12 @@ Promise.all([
   document.getElementById('tab-content').replaceChildren(message)
 })
 
-let bookMap
 let bookMaps
 
 function getBookMaps() {
-  if (bookMaps && bookMap === window.bookMap) return bookMaps
-  bookMap = window.bookMap || {}
+  if (bookMaps && bookMaps.source === window.bookMap && bookMaps.language === i18n.slideLanguage) return bookMaps
+  const bookMap = Object.fromEntries(Object.entries(window.bookMap).map(([english, titles]) =>
+    [english, window.Presentation.chineseText(titles)]))
   const englishBookOptions = Object.keys(bookMap).map((key) => capitalizeWords(key))
   const chineseBookOptions = [...new Set(Object.values(bookMap))]
   const englishBookSearchOptions = englishBookOptions.map(option => [option, normalizeBookSuggestion(option)])
@@ -230,7 +214,7 @@ function getBookMaps() {
     Object.entries(bookMap).map(([english, chinese]) => [normalizeBookKey(chinese), capitalizeWords(english)])
   )
 
-  bookMaps = { englishBookOptions, chineseBookOptions, englishBookSearchOptions, chineseBookSearchOptions, englishEntries, englishToChineseMap, chineseToEnglishMap }
+  bookMaps = { source: window.bookMap, language: i18n.slideLanguage, englishBookOptions, chineseBookOptions, englishBookSearchOptions, chineseBookSearchOptions, englishEntries, englishToChineseMap, chineseToEnglishMap }
   return bookMaps
 }
 
@@ -331,7 +315,7 @@ function renderBookSuggestions(inputId, listId, isEnglish) {
       const mapData = getBookMaps()
       if (isEnglish) {
         const english = getTranslatedEnglishBook(option) || option
-        const chinese = mapData.englishToChineseMap[normalizeBookKey(english)] || getTranslatedChineseBook(option) || bookMap[normalizeBookKey(english)] || ''
+        const chinese = mapData.englishToChineseMap[normalizeBookKey(english)] || getTranslatedChineseBook(option) || ''
         setBookPair(english, chinese)
       } else {
         const chinese = option

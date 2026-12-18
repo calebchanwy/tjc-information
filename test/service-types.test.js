@@ -44,6 +44,8 @@ test('exact English, Chinese and bilingual names complete with canonical preset 
   assert.equal(serviceTypes.complete(' sabbath service '), 'Sabbath Service 安息日聚會')
   assert.equal(serviceTypes.complete('安息日聚會'), 'Sabbath Service 安息日聚會')
   assert.equal(serviceTypes.complete('Sabbath Bible Study  安息日查經'), 'Sabbath Bible Study 安息日查經')
+  assert.equal(serviceTypes.complete('查經', 'zh-Hans'), 'Bible Study 查经')
+  assert.equal(serviceTypes.complete('Bible Study 查经', 'zh-Hant'), 'Bible Study 查經')
   assert.equal(serviceTypes.complete('ytTc'), 'YTTC')
   for (const label of serviceTypes.labels) assert.equal(serviceTypes.complete(label), label)
 })
@@ -51,5 +53,6 @@ test('exact English, Chinese and bilingual names complete with canonical preset 
 test('partial or custom input is preserved rather than guessed or overwritten', () => {
   for (const value of ['', 'Sabbath', 'Study', 'Custom Service 自訂聚會', 'Sabbath Service Special']) {
     assert.equal(serviceTypes.complete(value), value)
+    assert.equal(serviceTypes.complete(value, 'zh-Hans'), value)
   }
 })

@@ -61,8 +61,13 @@ test('slide rerenders reuse the decoded logo element for the same canvas', () =>
   const { host } = makeHost()
   presentation.render(host, { type: 'bible' })
   const logo = host.children.find(node => node.className === 'slide-logo')
-  presentation.render(host, { type: 'hymnal' })
+  const original = logo.src
+  presentation.render(host, { type: 'hymnal', slideLanguage: 'zh-Hans' })
   assert.equal(host.children.find(node => node.className === 'slide-logo'), logo)
+  assert.notEqual(logo.src, original)
+  assert.equal(logo.alt, 'True Jesus Church 真耶稣教会')
+  presentation.render(host, { type: 'hymnal', slideLanguage: 'zh-Hant' })
+  assert.equal(logo.src, original)
 })
 
 test('text style metadata and flat defaults cover visible fields without changing existing defaults', () => {
@@ -299,6 +304,28 @@ test('prayer editor and slide derive emphasis without treating it as saved forma
   assert.deepEqual(presentation.textAttributes({ prayerEmphasis: true, underline: true }), { underline: true })
 })
 
+test('changing script preserves formatted defaults in both directions and never rewrites custom or cleared text', () => {
+  for (const [type, key, firstWords] of [['welcome', 'welcomeZh', '欢迎'], ['prayer', 'bodyZh', '带着']]) {
+    const original = presentation.defaults(type)
+    const text = original[key]
+    original.richText[key] = [
+      { insert: text.slice(0, 2), attributes: { bold: true } },
+      { insert: `${text.slice(2)}\n` }
+    ]
+    const simplified = presentation.normalize(original, 'zh-Hans')
+    assert.deepEqual(simplified.richText[key][0], { insert: firstWords, attributes: { bold: true } })
+    assert.equal(simplified.richText[key].map(op => op.insert).join(''), `${simplified[key]}\n`)
+    assert.equal(original.richText[key][0].insert, text.slice(0, 2))
+    assert.deepEqual(presentation.normalize(simplified, 'zh-Hant'), original)
+    for (const custom of ['', `${text} 自訂`]) {
+      const richText = { [key]: [{ insert: `${custom}\n`, attributes: { italic: true } }] }
+      const draft = presentation.normalize({ type, [key]: custom, richText }, 'zh-Hans')
+      assert.equal(draft[key], custom)
+      assert.deepEqual(draft.richText, richText)
+    }
+  }
+})
+
 test('formatted welcome and communion text retains line breaks and prayer quotes span multiple runs', () => {
   for (const [type, key] of [['welcome', 'welcomeZh'], ['communion', 'bread'], ['communion', 'cup']]) {
     const { host, nodes } = makeHost()
@@ -373,6 +400,10 @@ test('Welcome renders the next weekly service and preserves schedules through no
   presentation.render(slide.host, data, new Date(2026, 11, 19, 10))
   assert.ok(slide.nodes.some(node => node.className === 'welcome-next-label' && node.textContent === 'NEXT SESSION · 下一個聚會'))
   assert.ok(slide.nodes.some(node => node.className === 'welcome-next-name' && node.textContent === 'Bible Study 查經'))
+  const simplified = makeHost()
+  presentation.render(simplified.host, { ...data, slideLanguage: 'zh-Hans' }, new Date(2026, 11, 19, 10))
+  assert.equal(simplified.host.querySelector('.welcome-next-label').textContent, 'NEXT SESSION · 下一个聚会')
+  assert.equal(simplified.host.querySelector('.welcome-next-name').textContent, 'Bible Study 查經')
   const nextTime = slide.nodes.find(node => node.className === 'welcome-next-time')
   assert.equal(nextTime.children.length, 0)
   assert.match(nextTime.textContent, /^Saturday 19 December · /)
@@ -698,6 +729,72 @@ test('an explicitly cleared hymn highlight survives normalization and uses the f
   }
 })
 
+test('only the selected hymn shows its English and Chinese titles, and only while enabled', () => {
+  presentation.setHymnTitles({
+    1: { en: ' Holy, Holy, Holy ', zh: ' 頌讚獨一真神 ' },
+    2: { en: 7, zh: ' ' },
+    3: { zh: '亞伯拉罕的神' },
+    '274B': 'From Greenland’s Icy Mountains'
+  })
+  try {
+    assert.equal(presentation.hymnTitle('constructor'), null)
+    assert.equal(presentation.hymnTitle('2'), null)
+    assert.equal(presentation.hymnTitle('274B'), null)
+    const tree = node => [node.className, node.textContent, node.children.map(tree)]
+    const titles = (type, data) => {
+      const { host, nodes } = makeHost()
+      presentation.render(host, { type, hymnNumbers: '1, 2, 3, 274B', maxHymns: 4, ...data })
+      const list = type === 'communion' ? 'communion-hymn-lines' : 'hymn-number'
+      return nodes.find(node => node.className.split(' ').includes(list)).children.map(tree)
+    }
+    const numbers = ['1', '2', '3', '274B'].map(number => [number, []])
+    for (const type of ['hymns', 'hymnal', 'communion']) {
+      assert.equal(presentation.normalize({ type }).showHymnTitles, true)
+      assert.equal(presentation.normalize({ type, showHymnTitles: 'no' }).showHymnTitles, true)
+      assert.deepEqual(titles(type, { selectedHymn: '1' }).map(([, text, children]) => [text, children]), [
+        ...numbers,
+        ['', [['hymn-caption-en', 'Holy, Holy, Holy', []], ['hymn-caption-zh', '頌讚獨一真神', []]]]
+      ])
+      assert.deepEqual(titles(type, { selectedHymn: '3' }).at(-1), ['hymn-caption', '', [['hymn-caption-zh', '亞伯拉罕的神', []]]])
+      for (const data of [{ selectedHymn: '' }, { selectedHymn: '1', showHymnTitles: false }, { selectedHymn: '2' }]) {
+        assert.deepEqual(titles(type, data).map(([, text, children]) => [text, children]), numbers)
+      }
+    }
+  } finally {
+    presentation.setHymnTitles({})
+  }
+})
+
+test('the projector starts in the live script and keeps it when hymn titles arrive later', async () => {
+  const src = path.join(__dirname, '../src')
+  const { host } = makeHost()
+  host.parentElement = { clientWidth: 0, clientHeight: 0 }
+  let receive
+  let respond
+  const window = {
+    addEventListener() {},
+    electronAPI: { onVerse: callback => { receive = callback } }
+  }
+  const document = { getElementById: () => host, fonts: { ready: new Promise(() => {}), addEventListener() {} } }
+  const fetch = url => {
+    assert.equal(url, 'data/hymns.json')
+    return new Promise(resolve => { respond = resolve })
+  }
+  const context = vm.createContext({ window, document, fetch, setInterval() {}, console })
+  const page = fs.readFileSync(path.join(src, 'projector.html'), 'utf8')
+  for (const [, file] of page.matchAll(/<script src="([^"]+)"/g)) {
+    vm.runInContext(fs.readFileSync(path.join(src, file), 'utf8'), context)
+  }
+  assert.equal(host.children.length, 0)
+  receive({ type: 'hymnal', hymnNumbers: '296B', slideLanguage: 'zh-Hans' })
+  assert.equal(host.querySelector('.fixed-label-zh').textContent, '诗颂')
+  assert.equal(host.querySelector('.hymn-caption'), null)
+  respond({ ok: true, json: async () => require('../src/data/hymns.json') })
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(host.querySelector('.hymn-caption-en').textContent, 'Must Jesus Bear the Cross Alone?')
+  assert.equal(host.querySelector('.hymn-caption-zh').textContent, '岂能让主独背十架')
+})
+
 test('Communion formatting is independent, type safe and preserved in normalized sends', () => {
   const data = presentation.normalize({
     type: 'communion', bread: 'Bread reading', cup: 'Cup reading',
@@ -864,10 +961,11 @@ test('empty Bible and service hymn drafts show the styled service title without 
     { type: 'bible', englishBook: ' ', chapter: ' ', verse: '' },
     { type: 'hymns', hymnNumbers: ', \n' }
   ]) {
-    const output = presentation.slideForOutput({ ...draft, chineseTitle: '安息日聚會', showReminder: false }, {
-      englishTitle: 'Stale title', styleTitleZhFont: 'Georgia'
+    const output = presentation.slideForOutput({ ...draft, chineseTitle: '安息日聚會', showReminder: false, slideLanguage: 'zh-Hans' }, {
+      englishTitle: 'Stale title', styleTitleZhFont: 'Georgia', slideLanguage: 'zh-Hant'
     })
     assert.equal(output.type, 'service')
+    assert.equal(output.slideLanguage, 'zh-Hans')
     assert.equal(output.englishTitle, '')
     assert.equal(output.chineseTitle, '安息日聚會')
     assert.equal(output.styleTitleZhFont, 'Georgia')
@@ -1251,7 +1349,10 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
       : name === './device-settings' ? require('../src/device-settings')
       : name === './settings-store' ? {
         createSettingsStore: () => ({
-          load: () => ({ device: { projectorDisplayId: storedDisplayId, projectorAspectRatio: storedAspectRatio } }),
+          load: () => ({
+            device: { projectorDisplayId: storedDisplayId, projectorAspectRatio: storedAspectRatio },
+            controls: { language: 'en', slideLanguage: 'zh-Hans' }
+          }),
           saveAsync: async controls => { savedSettings = controls },
           saveDeviceAsync(data) {
             storedDisplayId = data.projectorDisplayId
@@ -1271,6 +1372,7 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
   })
   assert.equal(handlers['app:version'](), '1.2.3-rc.1')
   assert.equal(handlers['verse:current']().type, 'welcome')
+  assert.equal(handlers['verse:current']().welcomeZh, '欢迎光临真耶稣教会')
   assert.equal(handlers['verse:update']({ sender: {} }, { type: 'hymnal' }).ok, false)
   const [admin, projector] = windows
   const updateEvent = { sender: admin.webContents, senderFrame: admin.webContents.mainFrame }
@@ -1381,7 +1483,22 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
   setLanguage(adminEvent, 'zh-Hant')
   assert.equal(admin.sent.length, sentBeforeLanguage + 1)
   assert.equal(admin.sent.at(-1)[0], 'projector:monitors')
+  assert.equal(projector.sent.at(-1)[1].reminderZh, '請靜音或關閉所有電子設備')
   assert.equal((await step(adminEvent, 'next')).error, '目前沒有投影中的 Google 簡報。')
+  setLanguage(adminEvent, 'zh-Hans')
+  assert.equal(projector.sent.at(-1)[1].reminderZh, '请静音或关闭所有电子设备')
+  assert.equal(projector.sent.at(-1)[1].hymnNumbers, '93')
+  assert.equal((await step(adminEvent, 'next')).error, '当前没有正在投影的 Google 幻灯片。')
+  const simplifiedCount = projector.sent.length
+  setLanguage(adminEvent, 'en')
+  assert.equal(projector.sent.length, simplifiedCount)
+  assert.equal(handlers['verse:current']().slideLanguage, 'zh-Hans')
+  assert.equal(send(sendEvent, { type: 'bible', slideLanguage: 'zh-Hant', chineseBook: '約翰福音',
+    service: 'Sabbath Service 安息日聚會', chineseTitle: '我的標題' }).ok, true)
+  const bible = projector.sent.at(-1)[1]
+  assert.equal(bible.chineseBook, '约翰福音')
+  assert.equal(bible.service, 'Sabbath Service 安息日聚会')
+  assert.equal(bible.chineseTitle, '我的標題')
   setLanguage(adminEvent, 'unknown')
   assert.match((await capture(adminEvent)).error, /No Google Slides/)
   const deckURL = 'https://docs.google.com/presentation/d/e/example/pub'
@@ -1423,6 +1540,9 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
   }
   assert.match((await capture({ ...adminEvent, senderFrame: {} })).error, /Only the admin/)
   assert.equal((await capture(adminEvent)).image, 'data:image/jpeg;base64,cHJldmlldw==')
+  setLanguage(adminEvent, 'zh-Hant')
+  setLanguage(adminEvent, 'en')
+  assert.equal(projector.sent.length, messageCount)
   assert.equal((await capture(adminEvent, false)).image, 'data:image/jpeg;base64,cHJldmlldw==')
   assert.equal((await capture(adminEvent, true)).unchanged, true)
   assert.equal(captures, 1)

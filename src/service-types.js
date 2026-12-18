@@ -1,21 +1,27 @@
 (function (root) {
   function create(data) {
     if (!Array.isArray(data.options) || !data.options.length ||
-        !data.options.every(option => Array.isArray(option) && option.length === 2 && option.every(value => typeof value === 'string'))) {
+        !data.options.every(option => Array.isArray(option) && option.length === 3 && option.every(value => typeof value === 'string'))) {
       throw new Error('Invalid service type preset data')
     }
     const options = data.options
     const normalize = value => value.trim().toLowerCase().replace(/\s+/g, ' ')
-    const labels = options.map(([english, chinese]) => [english, chinese].filter(Boolean).join(' '))
+    const label = (english, chinese) => chinese ? `${english} ${chinese}` : english
+    const labelPairs = options.map(([english, zh, zhHans]) => ({
+      zh: label(english, zh), zhHans: label(english, zhHans)
+    }))
+    const labels = labelPairs.map(pair => pair.zh)
+    const simplified = labelPairs.map(pair => pair.zhHans)
+    const labelsFor = language => language === 'zh-Hans' ? simplified : labels
 
-    function complete(value) {
+    function complete(value, language) {
       const key = normalize(value)
-      const index = options.findIndex(([english, chinese], index) =>
-        [english, chinese, labels[index]].filter(Boolean).some(label => normalize(label) === key))
-      return index === -1 ? value : labels[index]
+      const index = options.findIndex((names, index) =>
+        [...names, labels[index], simplified[index]].some(name => name && normalize(name) === key))
+      return index === -1 ? value : labelsFor(language)[index]
     }
 
-    return { labels, complete }
+    return { labels, labelPairs, labelsFor, complete }
   }
   if (typeof module !== 'undefined' && module.exports) module.exports = create(require('./data/service-types.json'))
   else root.ServiceTypesReady = fetch('data/service-types.json').then(response => {

@@ -11,15 +11,17 @@ const slideId = id => slides.some(slide => slide.id === id) || isCustomSlide(id)
 
 function validateControls(controls) {
   if (!record(controls)) throw new Error('Missing Control Center settings')
-  const { drafts, shared, settings, hiddenSlides, language, panels, currentType } = controls
+  const { drafts, shared, settings, hiddenSlides, language, slideLanguage, panels, currentType } = controls
   if (!record(drafts) || !Object.entries(drafts).every(([id, draft]) => slideId(id) && record(draft)) ||
       !slideId(currentType) || !Array.isArray(hiddenSlides) || !hiddenSlides.every(id => optionalSlides.includes(id)) ||
       !record(shared) || !['englishTitle', 'chineseTitle', 'service'].every(key => typeof shared[key] === 'string') ||
       typeof shared.showReminder !== 'boolean') throw new Error('Invalid saved slides')
   if (!record(settings) || !['autofill', 'enter', 'scheduleEnabled'].every(key => typeof settings[key] === 'boolean') ||
       !['maxHymns', 'maxHymnal', 'maxCommunion'].every(key => Number.isSafeInteger(settings[key]) && settings[key] >= 1) ||
+      !['undefined', 'boolean'].includes(typeof settings.showHymnTitles) ||
       !validServiceSchedule(settings.serviceSchedule)) throw new Error('Invalid presentation settings')
-  if (language !== resolveLanguage(language) || typeof panels?.editorExpanded !== 'boolean' ||
+  if (language !== resolveLanguage(language) || ![undefined, 'zh-Hant', 'zh-Hans'].includes(slideLanguage) ||
+      typeof panels?.editorExpanded !== 'boolean' ||
       typeof panels.sidebarCollapsed !== 'boolean' || !['auto', '16/9', '4/3', '16/10', '21/9'].includes(panels.previewShape)) {
     throw new Error('Invalid Control Center preferences')
   }

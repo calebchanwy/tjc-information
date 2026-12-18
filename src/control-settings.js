@@ -1,4 +1,4 @@
-// Load before the language toggle and editors initialise. Old releases saved
+// Load before localisation and the editors initialise. Old releases saved
 // three separate values; leave them intact after the first successful import.
 window.controlSettings = (() => {
   const api = window.electronAPI

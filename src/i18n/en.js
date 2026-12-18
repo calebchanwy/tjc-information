@@ -1,4 +1,4 @@
-// Control Center phrases for English. Keep interpolation placeholders unchanged.
+// Control Center and slide phrases for English. Keep interpolation placeholders unchanged.
 ;(function (root) {
   const language = {
   "name": "English",
@@ -28,6 +28,18 @@
     "slides.blank": "Blank screen",
     "slides.custom": "Custom slide {number}",
     "slides.customUnnamed": "Custom slide",
+    "projection.welcome": "Welcome To\nTrue Jesus Church",
+    "projection.nextSession": "NEXT SESSION",
+    "projection.reminder": "Please Turn Off/Silence Your Devices",
+    "projection.hymns": "HYMNS",
+    "projection.bible": "BIBLE VERSE",
+    "projection.hymnal": "HYMNAL",
+    "projection.requests": "PRAYER REQUESTS",
+    "projection.announcements": "ANNOUNCEMENTS",
+    "projection.communion": "HOLY COMMUNION",
+    "projection.prayer": "How Do I Pray?",
+    "projection.prayerBody": "Kneel with humility.\nClose your eyes to concentrate.\nBegin by saying, “In the name of the Lord Jesus Christ I pray.”\nPraise the Lord by saying, “Hallelujah!”\nSpend time to speak with God from your heart and ask Him to fill you with the Holy Spirit.\nConclude your prayer with, “Amen.”",
+    "projection.times": "SERVICE TIMES",
     "live.unknown": "Projector state not yet available.",
     "live.closed": "Projector is closed",
     "live.blank": "Projector is blank",
@@ -266,6 +278,8 @@
     "settings.slideVisibilityHelp": "Hiding a slide keeps its draft and leaves the projector unchanged.",
     "settings.maxHymns": "Maximum hymns per slide",
     "settings.maxHymnsHelp": "The full hymn plan is kept.",
+    "settings.showHymnTitles": "Show the selected hymn’s title below the hymn numbers",
+    "settings.showHymnTitlesHelp": "Shows the English and Chinese titles on Service hymns, Hymnal and Holy Communion. No title shows when no single hymn is selected or the number is not in the hymn list.",
     "settings.showReminder": "Show a reminder to silence devices in the slide footer",
     "settings.editing": "Editing preferences",
     "settings.autofillBooks": "Auto-fill Bible book names in the other language",

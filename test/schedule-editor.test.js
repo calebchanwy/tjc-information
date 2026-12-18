@@ -50,7 +50,7 @@ function createEditor(initial = [], initialEnabled = true, save) {
   const document = { getElementById: id => elements[id], createElement: () => new Element() }
   const window = {}
   const context = vm.createContext({ window, document, console })
-  for (const file of ['i18n/en.js', 'i18n/zh-Hant.js', 'i18n/i18n.js', 'tabs/schedule.js']) {
+  for (const file of ['i18n/en.js', 'i18n/zh-Hant.js', 'i18n/zh-Hans.js', 'i18n/i18n.js', 'tabs/schedule.js']) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, '../src', file), 'utf8'), context)
   }
   let saved = initial

@@ -1,4 +1,4 @@
-// Control Center localisation. Language files provide phrases; this file looks them up and applies them.
+// Language files provide phrases for the Control Center and bilingual slides.
 //
 // Static markup is tagged with data-i18n="key" (text) or data-i18n-<attribute>="key" for title,
 // aria-label, placeholder and alt. Optional parameters go in data-i18n-params or
@@ -6,7 +6,7 @@
 // same way, so I18n.apply() can re-translate everything when the language changes.
 ;(function (root) {
   const catalogue = typeof module !== 'undefined' && module.exports
-    ? { en: require('./en'), 'zh-Hant': require('./zh-Hant') }
+    ? { en: require('./en'), 'zh-Hant': require('./zh-Hant'), 'zh-Hans': require('./zh-Hans') }
     : root.I18nLanguages
   const defaultLanguage = 'en'
   const languages = Object.entries(catalogue).map(([id, { name }]) => ({ id, name }))
@@ -14,6 +14,11 @@
 
   function resolveLanguage (id) {
     return typeof id === 'string' && Object.hasOwn(catalogue, id) ? id : defaultLanguage
+  }
+
+  function resolveSlideLanguage (language, previous) {
+    if (language === 'zh-Hant' || language === 'zh-Hans') return language
+    return previous === 'zh-Hans' ? 'zh-Hans' : 'zh-Hant'
   }
 
   function translate (language, key, params) {
@@ -30,13 +35,14 @@
     return text.replace(/\{(\w+)\}/g, (match, name) => Object.hasOwn(params, name) ? String(params[name]) : match)
   }
 
-  const core = { defaultLanguage, languages, resolveLanguage, translate }
+  const core = { defaultLanguage, languages, resolveLanguage, resolveSlideLanguage, translate }
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = core
     return
   }
 
   const storageKey = 'tjc-control-center-language'
+  const slideStorageKey = 'tjc-slide-language'
   const attributes = {
     title: 'i18nTitle',
     'aria-label': 'i18nAriaLabel',
@@ -45,8 +51,10 @@
   }
   const selector = ['[data-i18n]', ...Object.keys(attributes).map(attribute => `[data-i18n-${attribute}]`)].join(',')
   let language = defaultLanguage
+  let slideLanguage = resolveSlideLanguage(language)
   try {
     language = resolveLanguage(root.controlSettings ? root.controlSettings.controls?.language : root.localStorage?.getItem(storageKey))
+    slideLanguage = resolveSlideLanguage(language, root.controlSettings ? root.controlSettings.controls?.slideLanguage : root.localStorage?.getItem(slideStorageKey))
   } catch {
     // Storage can be unavailable; English is used.
   }
@@ -121,8 +129,12 @@
     const next = resolveLanguage(id)
     if (next === language) return
     language = next
+    slideLanguage = resolveSlideLanguage(language, slideLanguage)
     try {
-      if (!root.controlSettings) root.localStorage?.setItem(storageKey, language)
+      if (!root.controlSettings) {
+        root.localStorage?.setItem(storageKey, language)
+        root.localStorage?.setItem(slideStorageKey, slideLanguage)
+      }
     } catch {
       // The choice still applies until the window closes.
     }
@@ -133,6 +145,7 @@
   root.I18n = {
     ...core,
     get language () { return language },
+    get slideLanguage () { return slideLanguage },
     t,
     setLanguage,
     apply,

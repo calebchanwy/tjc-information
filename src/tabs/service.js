@@ -6,14 +6,18 @@ window.initHymnPanel = function () {
   const search = document.getElementById('hymn-search')
   const suggestions = document.getElementById('hymn-suggestions')
   const list = document.getElementById('selected-hymns')
-  const searchableEntries = Object.entries(window.hymnLibrary || {}).map(([number, title]) => {
-    const entry = [number, title]
-    const label = `${number} - ${title}`
+  const hymnLabel = (titles, language) => [titles.en, window.Presentation.chineseText(titles, language)].filter(Boolean).join(' · ')
+  const searchableEntries = Object.entries(window.hymnLibrary || {}).map(([number, titles]) => {
+    const entry = [number, titles]
+    const label = {
+      zh: `${number} - ${hymnLabel(titles, 'zh-Hant')}`,
+      zhHans: `${number} - ${hymnLabel(titles, 'zh-Hans')}`
+    }
     return {
       entry,
       label,
-      searchText: label.toLowerCase(),
-      exactLabels: [number, title, label].map(value => value.toLowerCase()),
+      searchText: `${label.zh}\n${label.zhHans}`.toLowerCase(),
+      exactLabels: [number, titles.en, titles.zh, titles.zhHans, label.zh, label.zhHans].filter(Boolean).map(value => value.toLowerCase()),
       sortNumber: parseInt(number.replace(/[^0-9]/g, ''), 10) || 0
     }
   }).sort((a, b) => a.sortNumber - b.sortNumber || a.entry[0].localeCompare(b.entry[0]))
@@ -39,8 +43,8 @@ window.initHymnPanel = function () {
   }
   function renderPlan() {
     list.replaceChildren()
-    selected.forEach(([number, libraryTitle], index) => {
-      const title = libraryTitle ?? i18n.t('hymns.customNumber')
+    selected.forEach(([number, libraryTitles], index) => {
+      const title = libraryTitles ? hymnLabel(libraryTitles) : i18n.t('hymns.customNumber')
       const item = document.createElement('div')
       item.className = 'hymn-plan-item rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm'
       item.draggable = true
@@ -181,7 +185,7 @@ window.initHymnPanel = function () {
       button.setAttribute('role', 'option')
       button.setAttribute('aria-selected', 'false')
       button.className = 'block w-full border-b border-slate-100 px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-100'
-      button.textContent = entry.label
+      button.textContent = window.Presentation.chineseText(entry.label)
       button.addEventListener('mousedown', event => event.preventDefault())
       button.addEventListener('click', () => add(entry.entry))
       suggestions.appendChild(button)
@@ -238,6 +242,9 @@ window.initHymnPanel = function () {
       renderPlan()
     }
   }
-  document.addEventListener('language-change', () => renderPlan())
+  document.addEventListener('language-change', () => {
+    renderPlan()
+    if (!suggestions.classList.contains('hidden')) renderSuggestions()
+  })
   renderPlan()
 }

@@ -68,7 +68,7 @@ window.initServiceControls = function () {
   let currentType = 'hymns'
   let storageError = ''
   const settings = {
-    autofill: true, enter: false, maxHymns: 2, maxHymnal: 3, maxCommunion: 3, serviceSchedule: [], scheduleEnabled: true
+    autofill: true, enter: false, maxHymns: 2, maxHymnal: 3, maxCommunion: 3, showHymnTitles: true, serviceSchedule: [], scheduleEnabled: true
   }
   let savedSettings = { ...settings }
   const hymnLimits = { hymns: 'maxHymns', hymnal: 'maxHymnal', communion: 'maxCommunion' }
@@ -113,13 +113,16 @@ window.initServiceControls = function () {
       for (const key of bibleReferenceKeys) current[key] = get(key).value
     }
     const baseline = { ...(stored || presentation.defaults(currentType)), ...latestShared() }
-    if (hymnLimits[currentType]) baseline.maxHymns = savedSettings[hymnLimits[currentType]]
+    if (hymnLimits[currentType]) {
+      baseline.maxHymns = savedSettings[hymnLimits[currentType]]
+      baseline.showHymnTitles = savedSettings.showHymnTitles
+    }
     if (currentType === 'welcome') {
       baseline.serviceSchedule = savedSettings.serviceSchedule
       baseline.scheduleEnabled = savedSettings.scheduleEnabled
     }
     const unchanged = (stored || !presentation.isCustomSlide(currentType)) &&
-      Object.entries(presentation.normalize(baseline)).every(([key, value]) =>
+      Object.entries(presentation.normalize(baseline, i18n.slideLanguage)).every(([key, value]) =>
         key === 'serviceSchedule' || key === 'richText' ? JSON.stringify(current[key]) === JSON.stringify(value) : current[key] === value)
     const state = unchanged ? 'saved' : 'unsaved'
     i18n.setAttribute(indicator, 'title', unchanged ? 'editor.savedOnDevice'
@@ -133,7 +136,7 @@ window.initServiceControls = function () {
   }
   function markLive(data, selectedType = data?.selectedType ?? data?.type) {
     const previousDeck = googleSlidesDeck(liveSlide)
-    liveSlide = data ? presentation.normalize(data) : null
+    liveSlide = data ? presentation.normalize(data, i18n.slideLanguage) : null
     // An empty Bible or hymns slide projects the Service title but stays selected as sent.
     liveType = selectedType ?? liveSlide?.type ?? null
     updateSaveButton()
@@ -274,7 +277,7 @@ window.initServiceControls = function () {
       for (const slide of slides) {
         if (saved.drafts[slide.id]) {
           const draft = { ...saved.drafts[slide.id], type: slide.id }
-          drafts[slide.id] = presentation.normalize(presentation.migrateLabelColors(draft, saved.labelColorVersion))
+          drafts[slide.id] = presentation.normalize(presentation.migrateLabelColors(draft, saved.labelColorVersion), i18n.slideLanguage)
         }
       }
       if (Array.isArray(saved.hiddenSlides)) {
@@ -293,6 +296,7 @@ window.initServiceControls = function () {
       }
       if (typeof saved.settings?.autofill === 'boolean') settings.autofill = saved.settings.autofill
       if (typeof saved.settings?.enter === 'boolean') settings.enter = saved.settings.enter
+      if (typeof saved.settings?.showHymnTitles === 'boolean') settings.showHymnTitles = saved.settings.showHymnTitles
       for (const key of Object.values(hymnLimits)) {
         if (Number.isSafeInteger(saved.settings?.[key]) && saved.settings[key] >= 1) settings[key] = saved.settings[key]
       }
@@ -615,7 +619,7 @@ window.initServiceControls = function () {
     options.replaceChildren()
     activeOption = -1
     serviceInput.removeAttribute('aria-activedescendant')
-    const matches = window.ServiceTypes.labels.filter(label => label.toLowerCase().includes(query))
+    const matches = window.ServiceTypes.labelsFor(i18n.slideLanguage).filter(label => label.toLowerCase().includes(query))
     matches.forEach((value, index) => {
       const option = document.createElement('div')
       option.id = `service-type-option-${index}`
@@ -641,7 +645,7 @@ window.initServiceControls = function () {
   get('showReminder').checked = shared.showReminder
 
   function gather() {
-    const data = { ...presentation.defaults(currentType), ...(drafts[currentType] || {}) }
+    const data = { ...presentation.defaults(currentType), ...(drafts[currentType] || {}), slideLanguage: i18n.slideLanguage }
     // Editors write into richText, which must not be shared with a saved draft.
     data.richText = { ...data.richText }
     const savedDraft = drafts[currentType] || data
@@ -675,7 +679,10 @@ window.initServiceControls = function () {
     for (const [key, value] of Object.entries(presentation.communionStyles)) {
       data[key] = savedDraft[key] ?? value
     }
-    if (hymnLimits[currentType]) data.maxHymns = settings[hymnLimits[currentType]]
+    if (hymnLimits[currentType]) {
+      data.maxHymns = settings[hymnLimits[currentType]]
+      data.showHymnTitles = settings.showHymnTitles
+    }
     if (currentType === 'welcome') {
       data.serviceSchedule = settings.serviceSchedule
       data.scheduleEnabled = settings.scheduleEnabled
@@ -684,12 +691,22 @@ window.initServiceControls = function () {
     return data
   }
   function slideDraft(type) {
-    const data = { ...(drafts[type] || presentation.defaults(type)), ...shared }
-    if (hymnLimits[type]) data.maxHymns = settings[hymnLimits[type]]
+    const data = { ...(drafts[type] || presentation.defaults(type)), ...shared, slideLanguage: i18n.slideLanguage }
+    if (hymnLimits[type]) {
+      data.maxHymns = settings[hymnLimits[type]]
+      data.showHymnTitles = settings.showHymnTitles
+    }
     if (type === 'welcome') {
       data.serviceSchedule = settings.serviceSchedule
       data.scheduleEnabled = settings.scheduleEnabled
     }
+    return data
+  }
+  function loadEditorDraft() {
+    const data = presentation.normalize(slideDraft(currentType))
+    drafts[currentType] = data
+    shared = { ...shared, service: data.service }
+    serviceInput.value = data.service
     return data
   }
   // A scheduled save is the newest state, so anything saved or compared next must build on it.
@@ -724,7 +741,7 @@ window.initServiceControls = function () {
   function settingsSnapshot(nextDrafts, nextShared) {
     return {
       drafts: nextDrafts, shared: nextShared, currentType, settings, hiddenSlides: [...hiddenSlides], labelColorVersion: 2,
-      language: i18n.language,
+      language: i18n.language, slideLanguage: i18n.slideLanguage,
       panels: {
         editorExpanded: slideToggle.getAttribute('aria-expanded') === 'true',
         sidebarCollapsed: get('sidebar').hasAttribute('data-collapsed'),
@@ -1020,7 +1037,7 @@ window.initServiceControls = function () {
     const choice = get('slideType').querySelector(`input[value="${currentType}"]`)
     if (choice) choice.checked = true
     i18n.setText(get('editor-title'), 'editor.titleFor', { label: labelFor(currentType) })
-    const data = { ...(drafts[currentType] || presentation.defaults(currentType)), ...shared }
+    const data = loadEditorDraft()
     const custom = presentation.isCustomSlide(currentType)
     i18n.setAttribute(get('bodyZh'), 'placeholder', custom ? 'placeholders.bodyEn' : 'placeholders.bodyZh')
     for (const [key, [kind]] of Object.entries(definitions)) {
@@ -1042,13 +1059,11 @@ window.initServiceControls = function () {
       }
     }
     syncContentFields()
-    get('serviceType').value = data.service
     get('embedWebsite').checked = data.embedWebsite
     get('websiteUrl').value = data.websiteUrl
     get('hymnNumbers').closest('[data-field]').hidden = true
     window.hymnPlanController.setPlan(data.hymnNumbers, data.selectedHymn)
     configureWebsite()
-    drafts[currentType] = gather()
     slideError(storageError)
     if (persist) save()
     else refreshDraftSaveStatus()
@@ -1082,7 +1097,7 @@ window.initServiceControls = function () {
       queuedOutput = payload.type === pendingOutput.type ? null : payload
       return
     }
-    const data = presentation.slideForOutput(payload, drafts.service)
+    const data = presentation.slideForOutput({ ...payload, slideLanguage: i18n.slideLanguage }, drafts.service)
     const selectedType = payload.type
     // Enter also moves between Bible fields when there is nothing new to project.
     if (fromEditor && selectedType === 'bible' && liveType === selectedType &&
@@ -1259,7 +1274,7 @@ window.initServiceControls = function () {
   serviceInput.addEventListener('focus', showServiceSuggestions)
   serviceInput.addEventListener('blur', closeServiceSuggestions)
   function completeServiceType() {
-    const completed = window.ServiceTypes.complete(serviceInput.value)
+    const completed = window.ServiceTypes.complete(serviceInput.value, i18n.slideLanguage)
     if (completed !== serviceInput.value) {
       serviceInput.value = completed
       update()
@@ -1313,6 +1328,23 @@ window.initServiceControls = function () {
       save()
     })
   }
+  const hymnTitlesInput = get('show-hymn-titles')
+  hymnTitlesInput.checked = settings.showHymnTitles
+  hymnTitlesInput.addEventListener('change', () => {
+    const showHymnTitles = hymnTitlesInput.checked
+    settings.showHymnTitles = showHymnTitles
+    update()
+    if (!savesAutomatically(currentType)) save()
+    if (hymnLimits[get('style-slide').value]) previewAppearance()
+    if (queuedOutput && hymnLimits[queuedOutput.type]) queuedOutput = { ...queuedOutput, showHymnTitles }
+    const type = pendingOutput?.type ?? liveType
+    // update() already projects the open Service hymns or Hymnal editor when it is live.
+    if (!hymnLimits[type] || (savesAutomatically(type) && type === currentType && type === liveType)) return
+    // Only the title setting changes; unsent Holy Communion edits stay in the editor.
+    const target = savesAutomatically(type) ? slideDraft(type)
+      : queuedLiveUpdate?.type === type ? queuedLiveUpdate : pendingOutput ?? liveSlide
+    if (!target.embedWebsite) updateLiveDraft({ ...target, showHymnTitles })
+  })
   const verseInput = get('verse')
   let bibleBookInput = get('englishBook')
   get('slide-fields').addEventListener('input', event => {
@@ -1477,6 +1509,16 @@ window.initServiceControls = function () {
   }, 1000)
   // Static and tracked text is re-translated by I18n.apply; rebuild what is composed from slide labels.
   document.addEventListener('language-change', () => {
+    const previous = drafts[currentType]
+    if (previous.slideLanguage !== i18n.slideLanguage) {
+      const data = loadEditorDraft()
+      if (currentType === 'welcome' && data.welcomeZh !== previous.welcomeZh) editors.welcomeZh.load(data)
+      if (currentType === 'prayer' && data.bodyZh !== previous.bodyZh) editors.bodyZh.load(data)
+      // Bible input can be ahead of the draft until Enter is pressed.
+      if (currentType === 'bible' && get('chineseBook').value === previous.chineseBook) get('chineseBook').value = data.chineseBook
+      if (liveSlide && !liveSlide.embedWebsite) liveSlide = presentation.normalize(liveSlide, i18n.slideLanguage)
+      preview()
+    }
     save()
     renderSlidePickers()
     updateGoogleSlidesPanel()

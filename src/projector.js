@@ -1,5 +1,5 @@
 const projectorSlide = document.getElementById('projector-slide')
-let liveSlide = window.Presentation.defaults('welcome')
+let liveSlide = null
 let aspectRatio = 'auto'
 
 function resizeProjector() {
@@ -24,15 +24,23 @@ function showSlide(data) {
   window.Presentation.fit(projectorSlide)
 }
 
-window.electronAPI?.onVerse?.(data => { if (data) showSlide(data) })
+// Wait for the saved script and live slide rather than flashing a default greeting first.
+if (window.electronAPI?.onVerse) window.electronAPI.onVerse(data => { if (data) showSlide(data) })
+else showSlide({ type: 'welcome' })
 window.electronAPI?.onProjectorSize?.(updateProjectorAspectRatio)
 window.electronAPI?.getProjectorSize?.().then(updateProjectorAspectRatio)
   .catch(error => console.error('Unable to read the projector aspect ratio', error))
 window.addEventListener('resize', resizeProjector)
+fetch('data/hymns.json').then(response => {
+  if (!response.ok) throw new Error(`Failed to load hymn titles: ${response.status}`)
+  return response.json()
+}).then(titles => {
+  window.Presentation.setHymnTitles(titles)
+  if (['hymns', 'hymnal', 'communion'].includes(liveSlide?.type) && liveSlide.showHymnTitles) showSlide(liveSlide)
+}).catch(error => console.error('Unable to load hymn titles', error))
 setInterval(() => {
-  if (liveSlide.type !== 'welcome') return
+  if (liveSlide?.type !== 'welcome') return
   if (window.Presentation.updateWelcomeClock(projectorSlide, liveSlide)) showSlide(liveSlide)
 }, 1000)
 document.fonts.ready.then(() => window.Presentation.fit(projectorSlide))
 document.fonts.addEventListener('loadingdone', () => window.Presentation.fit(projectorSlide))
-showSlide(liveSlide)
