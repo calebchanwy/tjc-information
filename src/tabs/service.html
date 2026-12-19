@@ -5,6 +5,21 @@
       <p id="live-summary" class="live-summary" role="status" aria-live="polite" data-i18n="live.unknown">Projector state not yet available.</p>
       <div id="output-slides" class="slide-picker-grid" role="group" aria-label="Slides to show on projector" data-i18n-aria-label="output.slidesGroup"></div>
       <p id="output-status" class="control-status" role="status" aria-live="polite"></p>
+      <div class="output-order">
+        <button id="output-reorder" type="button" aria-pressed="false" aria-controls="output-slides">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 5h12M8 12h12M8 19h12M4 5h.01M4 12h.01M4 19h.01"/></svg>
+          <span data-i18n="output.reorder">Reorder output slides</span>
+        </button>
+        <div id="output-reorder-actions" hidden>
+          <p id="output-reorder-help" data-i18n="output.reorderHelp">Drag slides to reorder, or focus a slide and use the arrow keys. Blank screen stays at the bottom.</p>
+          <div class="output-reorder-buttons">
+            <button id="output-reorder-apply" type="button" data-i18n="output.applyOrder">Apply</button>
+            <button id="output-reorder-cancel" type="button" data-i18n="output.cancelOrder">Cancel</button>
+          </div>
+          <p id="output-reorder-status" role="status" aria-live="polite"></p>
+          <span id="output-reorder-position" class="output-position-announcement" role="status" aria-live="polite"></span>
+        </div>
+      </div>
     </section>
 
     <div class="editor-workspace">

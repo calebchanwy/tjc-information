@@ -19,6 +19,8 @@ let movingProjector = false
 let projectorResizeTimer = null
 let lastProjectorPreview = null
 let projectorPreviewDirty = true
+let projectorPreviewRevision = 0
+let pendingProjectorCapture = null
 let settingsRevision = 0
 let availableUpdate = null
 let checkingForUpdate = false
@@ -86,6 +88,31 @@ async function moveProjector(display) {
 }
 
 function createWindows() {
+  if (!deviceSettingsError) {
+    try {
+      store.clearSession()
+    } catch (error) {
+      console.error('Unable to clear sermon data on startup', error)
+      deviceSettingsError = 'main.clearSessionFailed'
+      dialog.showErrorBox(t('main.clearSessionTitle'), t('main.clearSessionFailed'))
+    }
+  }
+  const controls = store.controls
+  const pair = i18n.resolveProjectorLanguages(controls?.primaryLanguage, controls?.secondaryLanguage, language, controls?.slideLanguage)
+  const slideLanguage = pair.primary === 'en' ? pair.secondary : pair.primary
+  liveSlide = presentation.normalize({
+    ...presentation.defaults('welcome', slideLanguage),
+    ...controls?.drafts?.welcome,
+    ...controls?.shared,
+    type: 'welcome',
+    primaryLanguage: pair.primary,
+    serviceSchedule: controls?.settings?.serviceSchedule ?? [],
+    scheduleEnabled: controls?.settings?.scheduleEnabled ?? true
+  }, slideLanguage)
+  liveType = liveSlide.type
+  lastProjectorPreview = null
+  projectorPreviewDirty = true
+  projectorPreviewRevision++
   const displays = screen.getAllDisplays()
   console.log('displays found:', displays.length)
   displays.forEach((d, i) => console.log(`display[${i}] bounds:`, d.bounds))
@@ -124,7 +151,6 @@ function createWindows() {
     frame: false,
     fullscreenable: true,
     show: false,
-    alwaysOnTop: true,
     skipTaskbar: true,
     icon: iconPath,
     // ensure no deprecated macOS window types are used
@@ -135,8 +161,19 @@ function createWindows() {
       nodeIntegration: false
     }
   })
+  projectorWindow.webContents.session.webRequest.onBeforeSendHeaders({
+    urls: ['https://www.youtube.com/embed/*', 'https://www.youtube-nocookie.com/embed/*']
+  }, (details, callback) => {
+    if (details.resourceType === 'subFrame' && details.webContentsId != null &&
+        (details.webContentsId === adminWindow?.webContents.id || details.webContentsId === projectorWindow?.webContents.id)) {
+      details.requestHeaders.Referer = 'https://github.com/calebchanwy/tjc-information'
+    }
+    callback({ requestHeaders: details.requestHeaders })
+  })
   projectorWindow.loadFile(path.join(__dirname, 'projector.html'))
   projectorWindow.on('resize', () => {
+    projectorPreviewDirty = true
+    projectorPreviewRevision++
     clearTimeout(projectorResizeTimer)
     projectorResizeTimer = setTimeout(() => {
       projectorResizeTimer = null
@@ -161,7 +198,10 @@ function createWindows() {
     console.log('projector did-finish-load')
   })
 
-  adminWindow.on('closed', () => { adminWindow = null })
+  adminWindow.on('closed', () => {
+    adminWindow = null
+    if (projectorWindow && !projectorWindow.isDestroyed()) projectorWindow.close()
+  })
   projectorWindow.on('closed', () => {
     projectorWindow = null
     if (adminWindow && !adminWindow.isDestroyed()) adminWindow.webContents.send('verse:update', null)
@@ -175,7 +215,6 @@ app.whenReady().then(() => {
     projectorDisplayId = saved.device.projectorDisplayId
     projectorAspectRatio = saved.device.projectorAspectRatio
     language = i18n.resolveLanguage(saved.controls?.language)
-    liveSlide = presentation.defaults('welcome', i18n.resolveSlideLanguage(language, saved.controls?.slideLanguage))
   } catch (error) {
     console.error('Unable to load saved settings', error)
     deviceSettingsError = 'main.deviceSettingsUnreadable'
@@ -273,19 +312,25 @@ ipcMain.handle('settings:restore', async event => {
   app.exit(0)
 })
 
-ipcMain.handle('app:set-language', (event, id) => {
+ipcMain.handle('app:set-language', (event, id, primary, secondary) => {
   if (!isAdminFrame(event)) throw new Error('Only the admin window can change the language.')
   const next = i18n.resolveLanguage(id)
-  if (next === language) return
+  const pair = primary === undefined && secondary === undefined
+    ? { primary: liveSlide.primaryLanguage, secondary: liveSlide.slideLanguage }
+    : i18n.resolveProjectorLanguages(primary, secondary)
+  const slideLanguage = primary === undefined && secondary === undefined
+    ? i18n.resolveSlideLanguage(next, liveSlide.slideLanguage)
+    : pair.primary === 'en' ? pair.secondary : pair.primary
+  if (next === language && slideLanguage === liveSlide.slideLanguage && pair.primary === liveSlide.primaryLanguage) return
   language = next
-  const slideLanguage = i18n.resolveSlideLanguage(language, liveSlide.slideLanguage)
-  if (slideLanguage !== liveSlide.slideLanguage) {
+  if (slideLanguage !== liveSlide.slideLanguage || pair.primary !== liveSlide.primaryLanguage) {
     if (liveSlide.embedWebsite || liveSlide.type === 'blank') {
       // Keep the same deck for in-flight preview captures and navigation.
       liveSlide.slideLanguage = slideLanguage
+      liveSlide.primaryLanguage = pair.primary
     } else {
       // Reuse the actual output, not a draft that may contain unsent edits.
-      liveSlide = presentation.normalize(liveSlide, slideLanguage)
+      liveSlide = presentation.normalize({ ...liveSlide, primaryLanguage: pair.primary }, slideLanguage)
       if (projectorWindow && !projectorWindow.isDestroyed()) projectorWindow.webContents.send('verse:update', liveSlide)
     }
   }
@@ -380,6 +425,7 @@ ipcMain.handle('verse:update', (event, data, options) => {
   liveSlide = nextSlide
   liveType = selectedType
   projectorPreviewDirty = true
+  projectorPreviewRevision++
   if (!nextSlide.embedWebsite) lastProjectorPreview = null
   projectorWindow.webContents.send('verse:update', liveSlide)
   return { ok: true }
@@ -401,12 +447,26 @@ ipcMain.handle('projector:google-slides-preview', async (event, hasImage, force)
       ? { ok: true, unchanged: true }
       : { ok: true, image: lastProjectorPreview.dataURL }
   }
-  const image = await projector.webContents.capturePage()
-  if (slide !== liveSlide || projector !== projectorWindow || image.isEmpty()) {
+  const revision = projectorPreviewRevision
+  if (!pendingProjectorCapture || pendingProjectorCapture.slide !== slide ||
+      pendingProjectorCapture.projector !== projector || pendingProjectorCapture.revision !== revision) {
+    const pending = { slide, projector, revision }
+    pending.promise = (async () => {
+      const image = await projector.webContents.capturePage()
+      if (image.isEmpty()) return null
+      const thumbnail = image.getSize().width > 720 ? image.resize({ width: 720 }) : image
+      const jpeg = thumbnail.toJPEG(82)
+      return { jpeg }
+    })().finally(() => {
+      if (pendingProjectorCapture === pending) pendingProjectorCapture = null
+    })
+    pendingProjectorCapture = pending
+  }
+  const captured = await pendingProjectorCapture.promise
+  if (slide !== liveSlide || projector !== projectorWindow || revision !== projectorPreviewRevision || !captured) {
     return { ok: false, error: t('main.previewNotReady') }
   }
-  const thumbnail = image.getSize().width > 720 ? image.resize({ width: 720 }) : image
-  const jpeg = thumbnail.toJPEG(82)
+  const { jpeg } = captured
   if (lastProjectorPreview?.slide === slide && lastProjectorPreview.jpeg.equals(jpeg)) {
     projectorPreviewDirty = false
     return hasImage === true
@@ -451,7 +511,10 @@ ipcMain.handle('projector:step-google-slides', async (event, direction) => {
       }
       return true
     })()`)
-    if (sent) projectorPreviewDirty = true
+    if (sent) {
+      projectorPreviewDirty = true
+      projectorPreviewRevision++
+    }
     return sent ? { ok: true } : notReady
   } catch (error) {
     console.error('Unable to control the Google Slides player', error)

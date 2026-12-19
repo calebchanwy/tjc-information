@@ -15,6 +15,15 @@ const src = path.join(__dirname, '../src')
 const english = languages.en.phrases
 const placeholders = text => [...text.matchAll(/\{(\w+)\}/g)].map(match => match[1]).sort()
 
+test('projector language pairs preserve legacy script and require English plus Chinese', () => {
+  for (const script of ['zh-Hant', 'zh-Hans']) {
+    assert.deepEqual(i18n.resolveProjectorLanguages(undefined, undefined, script), { primary: 'en', secondary: script })
+    assert.deepEqual(i18n.resolveProjectorLanguages(script, 'en', 'en'), { primary: script, secondary: 'en' })
+    assert.deepEqual(i18n.resolveProjectorLanguages('en', script, 'zh-Hant'), { primary: 'en', secondary: script })
+  }
+  assert.deepEqual(i18n.resolveProjectorLanguages('zh-Hant', 'zh-Hans'), { primary: 'en', secondary: 'zh-Hant' })
+})
+
 function sourceFiles(directory = src) {
   return fs.readdirSync(directory, { withFileTypes: true }).flatMap(entry => {
     const file = path.join(directory, entry.name)
@@ -124,12 +133,16 @@ test('changing language re-translates tagged text and attributes and is remember
   assert.equal(document.documentElement.lang, 'zh-Hans')
   assert.equal(button.getAttribute('aria-label'), '移除诗歌 184')
   assert.equal(load(storage).I18n.language, 'zh-Hans')
+  assert.equal(I18n.slideLanguage, 'zh-Hant')
+  I18n.setProjectorLanguages('zh-Hans', 'en')
+  assert.equal(I18n.primaryLanguage, 'zh-Hans')
+  assert.equal(I18n.secondaryLanguage, 'en')
   I18n.setLanguage('en')
   assert.equal(button.getAttribute('aria-label'), 'Remove hymn 184')
   assert.equal(I18n.slideLanguage, 'zh-Hans')
   assert.equal(load(storage).I18n.slideLanguage, 'zh-Hans')
   I18n.setLanguage('zh-Hant')
-  assert.equal(I18n.slideLanguage, 'zh-Hant')
+  assert.equal(I18n.slideLanguage, 'zh-Hans')
   assert.equal(load({ 'tjc-control-center-language': 'xx' }).I18n.language, 'en')
 })
 

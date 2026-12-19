@@ -21,7 +21,16 @@ window.initServiceControls = function () {
     welcomeEn: ['textarea'],
     welcomeZh: ['textarea'],
     clock24: ['checkbox'],
+    welcomeLayout: ['choice'],
+    welcomeDisplay: ['choice'],
     textSize: ['number']
+  }
+  const choiceOptions = {
+    welcomeLayout: [['side', 'welcomeLayout.side'], ['centered', 'welcomeLayout.centered']],
+    welcomeDisplay: [
+      ['time-date', 'welcomeDisplay.time-date'], ['date-time', 'welcomeDisplay.date-time'],
+      ['date-only', 'welcomeDisplay.date-only'], ['time-only', 'welcomeDisplay.time-only']
+    ]
   }
   const titleKeys = ['englishTitle', 'chineseTitle']
   const bibleBookKeys = ['englishBook', 'chineseBook']
@@ -49,6 +58,15 @@ window.initServiceControls = function () {
   let savedDrafts = {}
   const slides = [...presentation.slides]
   const hiddenSlides = new Set()
+  let outputOrder = slides.map(slide => slide.id)
+  let pendingOutputOrder = null
+  let draggedOutputSlide = null
+  let orderBeforeDrag = null
+  let outputDropAccepted = false
+  let applyingOutputOrder = false
+  let outputDragBounds = new Map()
+  let outputDragScroll = 0
+  const outputAnimations = new Map()
   function customSlide(id) {
     return { id, fields: ['customTitle', 'layout', 'bodyEn', 'bodyZh'] }
   }
@@ -89,6 +107,7 @@ window.initServiceControls = function () {
   let pendingSave = null
   let saveRevision = 0
   let draftPreviewTimer = null
+  let appearancePreviewFrame = null
   let statusFrame = null
   let projectorShape = '16/9'
   const validatedSlides = new Map()
@@ -106,13 +125,14 @@ window.initServiceControls = function () {
   function refreshDraftSaveStatus() {
     if (get('slide-update-actions').hidden) return
     const indicator = get('slide-status')
-    const stored = latestDrafts()[currentType]
+    const stored = savedDrafts[currentType]
     const current = presentation.normalize(slideDraft(currentType))
     // Bible fields are applied individually on Enter, but pending input is still unsaved.
     if (currentType === 'bible') {
       for (const key of bibleReferenceKeys) current[key] = get(key).value
     }
-    const baseline = { ...(stored || presentation.defaults(currentType)), ...latestShared() }
+    const baseline = { ...(stored || presentation.defaults(currentType)), ...savedShared }
+    if (i18n.primaryLanguage) baseline.primaryLanguage = i18n.primaryLanguage
     if (hymnLimits[currentType]) {
       baseline.maxHymns = savedSettings[hymnLimits[currentType]]
       baseline.showHymnTitles = savedSettings.showHymnTitles
@@ -125,10 +145,12 @@ window.initServiceControls = function () {
       Object.entries(presentation.normalize(baseline, i18n.slideLanguage)).every(([key, value]) =>
         key === 'serviceSchedule' || key === 'richText' ? JSON.stringify(current[key]) === JSON.stringify(value) : current[key] === value)
     const state = unchanged ? 'saved' : 'unsaved'
+    const differsFromLive = unchanged && currentType === 'welcome' && liveType === 'welcome' &&
+      JSON.stringify(presentation.normalize(current)) !== JSON.stringify(presentation.normalize(liveSlide))
     i18n.setAttribute(indicator, 'title', unchanged ? 'editor.savedOnDevice'
       : draftSaveFailed ? storageError : 'editor.unsavedOnDevice')
     indicator.dataset.state = state
-    i18n.setText(indicator, unchanged ? (stored ? 'editor.saved' : '') : 'editor.notSaved')
+    i18n.setText(indicator, unchanged ? (differsFromLive ? 'editor.savedNotLive' : stored ? 'editor.saved' : '') : 'editor.notSaved')
   }
   function outputStatus(key, params, isError = false) {
     i18n.setText(get('output-status'), key, params)
@@ -153,6 +175,7 @@ window.initServiceControls = function () {
     }
     updateGoogleSlidesPanel()
     paintLive()
+    refreshDraftSaveStatus()
     scheduleGoogleSlidesPreview()
     if (liveType === 'welcome' && (liveSlide.scheduleEnabled !== settings.scheduleEnabled ||
         JSON.stringify(liveSlide.serviceSchedule) !== JSON.stringify(settings.serviceSchedule))) {
@@ -274,6 +297,7 @@ window.initServiceControls = function () {
     const saved = profile.controls
     if (saved) {
       slides.push(...Object.keys(saved.drafts).filter(presentation.isCustomSlide).map(customSlide))
+      outputOrder = presentation.normalizeOutputOrder(saved.outputOrder, slides.map(slide => slide.id))
       for (const slide of slides) {
         if (saved.drafts[slide.id]) {
           const draft = { ...saved.drafts[slide.id], type: slide.id }
@@ -407,9 +431,49 @@ window.initServiceControls = function () {
       show.addEventListener('focus', prepare)
     }
     show.addEventListener('click', () => {
+      if (pendingOutputOrder) return
       if (blank) return broadcast({ type: 'blank' })
       broadcast(slideDraft(slide.id))
     })
+    if (!blank) {
+      show.addEventListener('dragstart', event => {
+        if (!pendingOutputOrder || applyingOutputOrder) return event.preventDefault()
+        for (const animation of outputAnimations.values()) animation.cancel()
+        outputAnimations.clear()
+        draggedOutputSlide = slide.id
+        orderBeforeDrag = [...pendingOutputOrder]
+        outputDropAccepted = false
+        show.classList.add('output-dragging')
+        measureOutputDragBounds()
+        if (event.dataTransfer) {
+          event.dataTransfer.effectAllowed = 'move'
+          event.dataTransfer.setData('text/plain', slide.id)
+        }
+      })
+      show.addEventListener('dragend', () => {
+        if (pendingOutputOrder && !outputDropAccepted && orderBeforeDrag) pendingOutputOrder = orderBeforeDrag
+        const moved = draggedOutputSlide
+        draggedOutputSlide = null
+        orderBeforeDrag = null
+        show.classList.remove('output-dragging')
+        outputDragBounds.clear()
+        arrangeOutputSlides()
+        if (pendingOutputOrder && outputDropAccepted && moved) announceOutputPosition(moved)
+        outputDropAccepted = false
+      })
+      show.addEventListener('keydown', event => {
+        if (!pendingOutputOrder || applyingOutputOrder) return
+        const direction = ['ArrowUp', 'ArrowLeft'].includes(event.key) ? -1
+          : ['ArrowDown', 'ArrowRight'].includes(event.key) ? 1 : 0
+        if (!direction) return
+        event.preventDefault()
+        const visible = pendingOutputOrder.filter(id => !hiddenSlides.has(id))
+        pendingOutputOrder = presentation.moveOutputSlide(pendingOutputOrder, visible, slide.id, direction)
+        arrangeOutputSlides()
+        show.focus()
+        announceOutputPosition(slide.id)
+      })
+    }
     output.appendChild(show)
   }
   function renderSlidePickers() {
@@ -417,18 +481,109 @@ window.initServiceControls = function () {
     const styleElement = get('style-element').value
     for (const id of ['style-slide', 'slide-type-first', 'slide-type-rest']) get(id).replaceChildren()
     const visible = slides.filter(slide => !hiddenSlides.has(slide.id))
+    outputOrder = presentation.normalizeOutputOrder(outputOrder, slides.map(slide => slide.id))
+    if (pendingOutputOrder) pendingOutputOrder = presentation.normalizeOutputOrder(pendingOutputOrder, slides.map(slide => slide.id))
     const output = get('output-slides')
     const list = document.createElement('div')
     list.className = 'output-slide-list'
     output.replaceChildren(list)
     for (const slide of visible) appendSlidePicker(slide, list)
     appendSlidePicker({ id: 'blank' }, output)
+    arrangeOutputSlides()
+    updateOutputReorderMode()
     const welcome = get('slide-type-first').querySelector('input[value="welcome"]')
     if (welcome) get('slide-type-first').appendChild(welcome.closest('.slide-picker-card'))
     splitEditorSlideRows()
     const nextStyleType = styleType && !hiddenSlides.has(styleType) ? styleType : currentType
     selectStyleSlide(nextStyleType, nextStyleType === styleType ? styleElement : '')
     if (liveSlide) paintLive()
+  }
+  function arrangeOutputSlides() {
+    const list = get('output-slides').querySelector('.output-slide-list')
+    for (const id of pendingOutputOrder ?? outputOrder) {
+      const card = list.querySelector(`button[data-slide="${id}"]`)
+      if (card) {
+        card.style.removeProperty('order')
+        list.appendChild(card)
+      }
+    }
+    get('output-slides').querySelector('.output-slide-blank').style.removeProperty('order')
+  }
+  function previewOutputOrder() {
+    const output = get('output-slides')
+    const cards = [...output.querySelectorAll('.output-slide-list .output-slide-card')]
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const previous = reducedMotion ? null : new Map(cards.map(card => [card, card.getBoundingClientRect()]))
+    for (const animation of outputAnimations.values()) animation.cancel()
+    outputAnimations.clear()
+    // Keep the dragged node in the DOM until dragend; moving it cancels native dragging.
+    const cardsById = new Map(cards.map(card => [card.dataset.slide, card]))
+    for (const [index, id] of pendingOutputOrder.entries()) {
+      const card = cardsById.get(id)
+      if (card) card.style.order = index
+    }
+    output.querySelector('.output-slide-blank').style.order = pendingOutputOrder.length
+    const finalBounds = measureOutputDragBounds()
+    if (previous) for (const card of cards) {
+      if (card.dataset.slide === draggedOutputSlide) continue
+      const before = previous.get(card)
+      const after = finalBounds.get(card.dataset.slide)
+      const x = before.left - after.left
+      const y = before.top - after.top
+      if (!x && !y) continue
+      const animation = card.animate(
+        [{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }],
+        { duration: 180, easing: 'ease-out' }
+      )
+      outputAnimations.set(card, animation)
+      animation.onfinish = () => {
+        if (outputAnimations.get(card) === animation) outputAnimations.delete(card)
+      }
+    }
+  }
+  function measureOutputDragBounds() {
+    const output = get('output-slides')
+    const list = output.querySelector('.output-slide-list')
+    outputDragScroll = list.scrollTop
+    // Hit-test final layout positions so moving cards cannot disrupt native drop events.
+    outputDragBounds = new Map([...list.querySelectorAll('.output-slide-card')]
+      .map(card => [card.dataset.slide, card.getBoundingClientRect()]))
+    return outputDragBounds
+  }
+  function outputDragTarget(event) {
+    const list = get('output-slides').querySelector('.output-slide-list')
+    const offset = outputDragScroll - list.scrollTop
+    for (const [id, rect] of outputDragBounds) {
+      if (event.clientX >= rect.left && event.clientX <= rect.right &&
+          event.clientY >= rect.top + offset && event.clientY <= rect.bottom + offset) {
+        return { id, rect, offset }
+      }
+    }
+    return null
+  }
+  function announceOutputPosition(id) {
+    const visible = pendingOutputOrder.filter(slideId => !hiddenSlides.has(slideId))
+    i18n.setText(get('output-reorder-position'), 'output.position', {
+      label: labelFor(id), position: visible.indexOf(id) + 1, total: visible.length
+    })
+  }
+  function updateOutputReorderMode() {
+    const active = pendingOutputOrder !== null
+    const output = get('output-slides')
+    output.classList.toggle('output-reordering', active)
+    get('output-reorder').setAttribute('aria-pressed', String(active))
+    get('output-reorder').hidden = active
+    get('output-reorder-actions').hidden = !active
+    get('output-reorder-apply').disabled = applyingOutputOrder
+    get('output-reorder-cancel').disabled = applyingOutputOrder
+    output.querySelectorAll('.output-slide-card').forEach(card => {
+      const blank = card.dataset.slide === 'blank'
+      card.setAttribute('aria-label', t(active && !blank ? 'output.reorderSlide' : 'output.showSlide', { label: labelFor(card.dataset.slide) }))
+      card.draggable = active && !blank && !applyingOutputOrder
+      card.disabled = applyingOutputOrder || (active && blank)
+      if (active && !blank) card.setAttribute('aria-describedby', 'output-reorder-help')
+      else card.removeAttribute('aria-describedby')
+    })
   }
   function updateCustomSlideLabel(id, label) {
     const radio = get('slideType').querySelector(`input[value="${id}"]`)
@@ -439,7 +594,7 @@ window.initServiceControls = function () {
     remove.title = t('editor.deleteSlide', { label })
     remove.setAttribute('aria-label', remove.title)
     const output = get('output-slides').querySelector(`button[data-slide="${id}"]`)
-    output.setAttribute('aria-label', t('output.showSlide', { label }))
+    output.setAttribute('aria-label', t(pendingOutputOrder ? 'output.reorderSlide' : 'output.showSlide', { label }))
     output.querySelector('span').textContent = label
     get('style-slide').querySelector(`option[value="${id}"]`).textContent = label
     i18n.setText(get('editor-title'), 'editor.titleFor', { label })
@@ -489,6 +644,43 @@ window.initServiceControls = function () {
     }
     return svg
   }
+  function welcomeChoiceThumbnail(key, value) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+    svg.setAttribute('viewBox', '0 0 60 36')
+    svg.setAttribute('aria-hidden', 'true')
+    svg.setAttribute('focusable', 'false')
+    function shape(tag, attributes) {
+      const node = document.createElementNS('http://www.w3.org/2000/svg', tag)
+      for (const [name, attribute] of Object.entries(attributes)) node.setAttribute(name, attribute)
+      svg.appendChild(node)
+    }
+    shape('rect', { x: 0.5, y: 0.5, width: 59, height: 35, rx: 2, class: 'layout-frame' })
+    if (key === 'welcomeLayout') {
+      const centered = value === 'centered'
+      shape('rect', centered
+        ? { x: 1, y: 1, width: 58, height: 10, class: 'welcome-choice-header' }
+        : { x: 1, y: 1, width: 20, height: 34, class: 'welcome-choice-header' })
+      const x = centered ? 30 : 40
+      shape('rect', { x: 4, y: 4, width: 8, height: 3, rx: 1, class: 'layout-title' })
+      shape('rect', { x: centered ? 22 : 4, y: centered ? 5 : 15, width: centered ? 16 : 14, height: 2, rx: 1, class: 'layout-text' })
+      shape('rect', { x: x - 11, y: centered ? 17 : 12, width: 22, height: 4, rx: 1, class: 'welcome-choice-time' })
+      shape('rect', { x: x - 9, y: centered ? 25 : 21, width: 18, height: 2, rx: 1, class: 'layout-text' })
+    } else {
+      const showTime = value !== 'date-only'
+      const showDate = value !== 'time-only'
+      const timeY = showDate ? (value === 'date-time' ? 23 : 12) : 18
+      const dateY = showTime ? (value === 'date-time' ? 12 : 23) : 18
+      if (showTime) {
+        shape('circle', { cx: 30, cy: timeY, r: 6, class: 'welcome-choice-symbol' })
+        shape('path', { d: `M30 ${timeY - 4}v4l3 2`, class: 'welcome-choice-symbol' })
+      }
+      if (showDate) {
+        shape('rect', { x: 24, y: dateY - 5, width: 12, height: 10, rx: 1, class: 'welcome-choice-symbol' })
+        shape('path', { d: `M24 ${dateY - 2}h12 M27 ${dateY - 7}v4 M33 ${dateY - 7}v4`, class: 'welcome-choice-symbol' })
+      }
+    }
+    return svg
+  }
   const editors = {}
   for (const [key, [kind, hasPlaceholder]] of Object.entries(definitions)) {
     if (kind === 'textarea') {
@@ -533,6 +725,41 @@ window.initServiceControls = function () {
         i18n.setText(name, `layoutCaptions.${layout.id}`)
         name.setAttribute('aria-hidden', 'true')
         choice.append(radio, layoutThumbnail(layout.id), name)
+        choices.appendChild(choice)
+      }
+      group.append(text, input, choices)
+      get('slide-fields').appendChild(group)
+      continue
+    }
+    if (kind === 'choice') {
+      const group = document.createElement('div')
+      group.className = 'control-field'
+      group.dataset.field = key
+      group.setAttribute('role', 'radiogroup')
+      group.setAttribute('aria-labelledby', `${key}-caption`)
+      const text = document.createElement('span')
+      text.id = `${key}-caption`
+      i18n.setText(text, `fields.${key}`)
+      const input = document.createElement('input')
+      input.type = 'hidden'
+      input.id = key
+      const choices = document.createElement('div')
+      choices.className = 'layout-choices welcome-choices'
+      for (const [value, phrase] of choiceOptions[key]) {
+        const choice = document.createElement('label')
+        choice.className = 'layout-choice'
+        const radio = document.createElement('input')
+        radio.type = 'radio'
+        radio.name = `${key}-choice`
+        radio.value = value
+        radio.addEventListener('change', () => {
+          input.value = radio.value
+          update()
+          saveWelcomePreference(key, radio.value)
+        })
+        const name = document.createElement('span')
+        i18n.setText(name, phrase)
+        choice.append(radio, welcomeChoiceThumbnail(key, value), name)
         choices.appendChild(choice)
       }
       group.append(text, input, choices)
@@ -645,7 +872,7 @@ window.initServiceControls = function () {
   get('showReminder').checked = shared.showReminder
 
   function gather() {
-    const data = { ...presentation.defaults(currentType), ...(drafts[currentType] || {}), slideLanguage: i18n.slideLanguage }
+    const data = { ...presentation.defaults(currentType), ...(drafts[currentType] || {}), slideLanguage: i18n.slideLanguage, primaryLanguage: i18n.primaryLanguage }
     // Editors write into richText, which must not be shared with a saved draft.
     data.richText = { ...data.richText }
     const savedDraft = drafts[currentType] || data
@@ -691,7 +918,7 @@ window.initServiceControls = function () {
     return data
   }
   function slideDraft(type) {
-    const data = { ...(drafts[type] || presentation.defaults(type)), ...shared, slideLanguage: i18n.slideLanguage }
+    const data = { ...(drafts[type] || presentation.defaults(type)), ...shared, slideLanguage: i18n.slideLanguage, primaryLanguage: i18n.primaryLanguage }
     if (hymnLimits[type]) {
       data.maxHymns = settings[hymnLimits[type]]
       data.showHymnTitles = settings.showHymnTitles
@@ -731,6 +958,25 @@ window.initServiceControls = function () {
       preview()
     }, 50)
   }
+  function scheduleAppearancePreview() {
+    if (appearancePreviewFrame !== null) return
+    appearancePreviewFrame = requestAnimationFrame(() => {
+      appearancePreviewFrame = null
+      previewAppearance()
+    })
+  }
+  function createPreviewRefitter(frame, canvas, warning) {
+    let pendingFrame = null
+    return () => {
+      if (pendingFrame !== null) return
+      pendingFrame = requestAnimationFrame(() => {
+        pendingFrame = null
+        if (!frame.getClientRects().length || !canvas.children.length) return
+        const fits = presentation.fit(canvas)
+        i18n.setText(get(warning), fits ? '' : warning === 'layout-warning' ? 'preview.overflow' : 'appearance.fitWarning')
+      })
+    }
+  }
   function scheduleDraftStatus() {
     if (statusFrame !== null) return
     statusFrame = requestAnimationFrame(() => {
@@ -740,8 +986,12 @@ window.initServiceControls = function () {
   }
   function settingsSnapshot(nextDrafts, nextShared) {
     return {
-      drafts: nextDrafts, shared: nextShared, currentType, settings, hiddenSlides: [...hiddenSlides], labelColorVersion: 2,
+      drafts: nextDrafts, shared: nextShared, currentType, settings, hiddenSlides: [...hiddenSlides],
+      outputOrder: presentation.normalizeOutputOrder(outputOrder, slides
+        .filter(slide => !presentation.isCustomSlide(slide.id) || Object.hasOwn(nextDrafts, slide.id))
+        .map(slide => slide.id)), labelColorVersion: 2,
       language: i18n.language, slideLanguage: i18n.slideLanguage,
+      primaryLanguage: i18n.primaryLanguage, secondaryLanguage: i18n.secondaryLanguage,
       panels: {
         editorExpanded: slideToggle.getAttribute('aria-expanded') === 'true',
         sidebarCollapsed: get('sidebar').hasAttribute('data-collapsed'),
@@ -757,22 +1007,22 @@ window.initServiceControls = function () {
       slideError(storageError)
       return Promise.resolve(false)
     }
-    const snapshot = settingsSnapshot(nextDrafts, nextShared)
-    const pending = { drafts: nextDrafts, shared: nextShared }
+    const snapshot = structuredClone(settingsSnapshot(nextDrafts, nextShared))
+    const pending = { drafts: snapshot.drafts, shared: snapshot.shared }
     const currentRevision = ++saveRevision
     pendingSave = pending
     refreshDraftSaveStatus()
     let writing
     try {
-      writing = profile.save(snapshot)
+      writing = profile.saveSnapshot ? profile.saveSnapshot(snapshot) : profile.save(snapshot)
     } catch (error) {
       writing = Promise.reject(error)
     }
     return writing.then(() => {
       if (currentRevision !== saveRevision) return true
-      savedDrafts = nextDrafts
-      savedShared = nextShared
-      savedSettings = { ...settings }
+      savedDrafts = snapshot.drafts
+      savedShared = snapshot.shared
+      savedSettings = snapshot.settings
       pendingSave = null
       if (draftSaveFailed) {
         if (get('slide-status-error').dataset.i18n === storageError) slideError()
@@ -794,6 +1044,16 @@ window.initServiceControls = function () {
   }
   function saveSlide(type, nextShared = shared) {
     return save({ ...latestDrafts(), [type]: { ...drafts[type], ...nextShared } }, nextShared)
+  }
+  async function saveWelcomePreference(key, value) {
+    const stored = latestDrafts()
+    if (!await save({
+      ...stored,
+      welcome: { ...(stored.welcome || presentation.defaults('welcome')), [key]: value }
+    }, latestShared())) return
+    if (latestDrafts().welcome?.[key] !== value || liveType !== 'welcome') return
+    const target = queuedLiveUpdate?.type === 'welcome' ? queuedLiveUpdate : pendingOutput ?? liveSlide
+    if (target?.type === 'welcome') updateLiveDraft({ ...target, [key]: value })
   }
   function updateAppearance(type, key, input) {
     if (!input.validity.valid || (input.type === 'number' && input.value === '')) {
@@ -1048,7 +1308,7 @@ window.initServiceControls = function () {
       }
       else if (kind === 'checkbox') input.checked = data[key]
       else input.value = data[key] ?? ''
-      if (kind === 'select') {
+      if (kind === 'select' || kind === 'choice') {
         document.querySelectorAll(`input[name="${key}-choice"]`).forEach(radio => { radio.checked = radio.value === input.value })
       }
       input.closest('[data-field]').hidden = !sharedKeys.includes(key) && !slide.fields.includes(key) && key !== 'textSize'
@@ -1097,7 +1357,7 @@ window.initServiceControls = function () {
       queuedOutput = payload.type === pendingOutput.type ? null : payload
       return
     }
-    const data = presentation.slideForOutput({ ...payload, slideLanguage: i18n.slideLanguage }, drafts.service)
+    const data = presentation.slideForOutput({ ...payload, slideLanguage: i18n.slideLanguage, primaryLanguage: i18n.primaryLanguage }, drafts.service)
     const selectedType = payload.type
     // Enter also moves between Bible fields when there is nothing new to project.
     if (fromEditor && selectedType === 'bible' && liveType === selectedType &&
@@ -1155,7 +1415,7 @@ window.initServiceControls = function () {
       else if (latestUpdate && latestUpdate.type === liveType) broadcast(latestUpdate, true)
     }
   }
-  function updateCurrentSlide(applyBibleInputs = true) {
+  async function updateCurrentSlide(applyBibleInputs = true) {
     if (currentType === 'bible' && applyBibleInputs) {
       drafts.bible = {
         ...(drafts.bible || presentation.defaults('bible')),
@@ -1165,7 +1425,10 @@ window.initServiceControls = function () {
     let draft
     if (!savesAutomatically(currentType)) {
       draft = readEditorDraft()
-      if (!saveSlide(currentType)) return
+      const type = currentType
+      const savedRevision = revision
+      if (!await saveSlide(type)) return
+      if (currentType !== type || revision !== savedRevision) return
       if (currentType !== liveType) return
     }
     if (!window.electronAPI?.sendVerse) {
@@ -1196,6 +1459,63 @@ window.initServiceControls = function () {
     updateLiveDraft(draft?.data ?? slideDraft(currentType))
   }
   get('update-slide').addEventListener('click', updateCurrentSlide)
+  get('output-slides').addEventListener('dragover', event => {
+    if (!pendingOutputOrder || !draggedOutputSlide || applyingOutputOrder) return
+    const target = outputDragTarget(event)
+    if (!target && !event.target.closest('.output-slide-list')) return
+    event.preventDefault()
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
+    if (!target || target.id === draggedOutputSlide) return
+    const source = outputDragBounds.get(draggedOutputSlide)
+    const { rect, offset } = target
+    const sameRow = Math.abs(source.top - rect.top) < Math.min(source.height, rect.height) / 2
+    const coordinate = sameRow ? event.clientX : event.clientY
+    const midpoint = sameRow ? rect.left + rect.width / 2 : rect.top + offset + rect.height / 2
+    const movingForward = pendingOutputOrder.indexOf(draggedOutputSlide) < pendingOutputOrder.indexOf(target.id)
+    if (movingForward ? coordinate < midpoint : coordinate > midpoint) return
+    pendingOutputOrder = presentation.reorderOutputSlide(pendingOutputOrder, draggedOutputSlide, target.id, movingForward)
+    previewOutputOrder()
+  })
+  get('output-slides').addEventListener('drop', event => {
+    if (!pendingOutputOrder || !draggedOutputSlide || applyingOutputOrder ||
+        (!outputDragTarget(event) && !event.target.closest('.output-slide-list'))) return
+    event.preventDefault()
+    outputDropAccepted = true
+  })
+  get('output-reorder').addEventListener('click', () => {
+    pendingOutputOrder = [...outputOrder]
+    i18n.setText(get('output-reorder-status'), '')
+    i18n.setText(get('output-reorder-position'), '')
+    updateOutputReorderMode()
+    get('output-reorder-apply').focus()
+  })
+  get('output-reorder-cancel').addEventListener('click', () => {
+    pendingOutputOrder = null
+    draggedOutputSlide = null
+    arrangeOutputSlides()
+    updateOutputReorderMode()
+    get('output-reorder').focus()
+  })
+  get('output-reorder-apply').addEventListener('click', async () => {
+    if (!pendingOutputOrder || applyingOutputOrder) return
+    const previous = outputOrder
+    outputOrder = [...pendingOutputOrder]
+    applyingOutputOrder = true
+    updateOutputReorderMode()
+    const saved = await save()
+    applyingOutputOrder = false
+    if (saved) {
+      pendingOutputOrder = null
+      draggedOutputSlide = null
+      updateOutputReorderMode()
+      get('output-reorder').focus()
+    } else {
+      outputOrder = previous
+      updateOutputReorderMode()
+      i18n.setText(get('output-reorder-status'), 'storage.saveFailed')
+      get('output-reorder-apply').focus()
+    }
+  })
   for (const id of presentation.optionalSlides) {
     const label = document.createElement('label')
     label.className = 'control-field checkbox-field'
@@ -1496,8 +1816,10 @@ window.initServiceControls = function () {
   } else {
     reportAspectRatio('aspect.desktopOnly')
   }
-  new ResizeObserver(preview).observe(get('preview-slide').parentElement)
-  new ResizeObserver(previewAppearance).observe(get('appearance-frame'))
+  const refitDraftPreview = createPreviewRefitter(get('preview-slide').parentElement, get('preview-slide'), 'layout-warning')
+  const refitAppearancePreview = createPreviewRefitter(get('appearance-frame'), get('appearance-slide'), 'appearance-fit-warning')
+  new ResizeObserver(refitDraftPreview).observe(get('preview-slide').parentElement)
+  new ResizeObserver(refitAppearancePreview).observe(get('appearance-frame'))
   function tickWelcomePreview(id, redraw) {
     const canvas = get(id)
     if (canvas.getClientRects().length && presentation.updateWelcomeClock(canvas, slideDraft('welcome'))) redraw()
@@ -1516,9 +1838,13 @@ window.initServiceControls = function () {
       if (currentType === 'prayer' && data.bodyZh !== previous.bodyZh) editors.bodyZh.load(data)
       // Bible input can be ahead of the draft until Enter is pressed.
       if (currentType === 'bible' && get('chineseBook').value === previous.chineseBook) get('chineseBook').value = data.chineseBook
-      if (liveSlide && !liveSlide.embedWebsite) liveSlide = presentation.normalize(liveSlide, i18n.slideLanguage)
-      preview()
     }
+    if (liveSlide && !liveSlide.embedWebsite) {
+      liveSlide = presentation.normalize({ ...liveSlide, primaryLanguage: i18n.primaryLanguage }, i18n.slideLanguage)
+    }
+    scheduleDraftPreview()
+    scheduleAppearancePreview()
+    refreshDraftSaveStatus()
     save()
     renderSlidePickers()
     updateGoogleSlidesPanel()
@@ -1526,9 +1852,12 @@ window.initServiceControls = function () {
   })
   document.addEventListener('visibilitychange', () => scheduleGoogleSlidesPreview())
   document.addEventListener('admin-tab-change', () => scheduleGoogleSlidesPreview())
-  document.fonts.ready.then(preview)
+  document.fonts.ready.then(() => {
+    refitDraftPreview()
+    refitAppearancePreview()
+  })
   document.fonts.addEventListener('loadingdone', () => validatedSlides.clear())
   document.fonts.addEventListener('loadingerror', () => validatedSlides.clear())
-  document.fonts.addEventListener('loadingdone', preview)
-  document.fonts.addEventListener('loadingdone', previewAppearance)
+  document.fonts.addEventListener('loadingdone', refitDraftPreview)
+  document.fonts.addEventListener('loadingdone', refitAppearancePreview)
 }

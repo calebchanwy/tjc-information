@@ -20,6 +20,41 @@ test('all eleven reference slides have distinct editable fields and defaults', (
   assert.equal(presentation.defaults('prayer').bodyZh.split('\n').length, 6)
 })
 
+test('projector output order handles hidden, added and deleted slides independently of editor order', () => {
+  const defaults = ['welcome', 'service', 'hymns', 'bible', 'hymnal']
+  assert.deepEqual(presentation.normalizeOutputOrder(undefined, defaults), defaults)
+  let order = presentation.normalizeOutputOrder(['bible', 'stale', 'bible', 'welcome'], [...defaults, 'custom-1'])
+  assert.deepEqual(order, ['bible', 'welcome', 'service', 'hymns', 'hymnal', 'custom-1'])
+  order = presentation.moveOutputSlide(order, ['bible', 'service', 'hymns', 'hymnal', 'custom-1'], 'service', -1)
+  assert.deepEqual(order, ['service', 'bible', 'welcome', 'hymns', 'hymnal', 'custom-1'])
+  order = presentation.moveOutputSlide(order, ['service', 'bible', 'hymns', 'hymnal', 'custom-1'], 'bible', 1)
+  assert.deepEqual(order, ['service', 'welcome', 'hymns', 'bible', 'hymnal', 'custom-1'])
+  assert.deepEqual(presentation.moveOutputSlide(order, ['service', 'bible'], 'service', -1), order)
+  assert.deepEqual(presentation.reorderOutputSlide(order, 'hymnal', 'service', false),
+    ['hymnal', 'service', 'welcome', 'hymns', 'bible', 'custom-1'])
+  assert.deepEqual(presentation.reorderOutputSlide(order, 'service', 'bible', true),
+    ['welcome', 'hymns', 'bible', 'service', 'hymnal', 'custom-1'])
+  assert.deepEqual(presentation.reorderOutputSlide(order, 'service', 'missing', false), order)
+  assert.deepEqual(presentation.reorderOutputSlide(['welcome', 'hidden', 'service', 'bible'], 'bible', 'welcome', false),
+    ['bible', 'welcome', 'hidden', 'service'])
+  assert.deepEqual(presentation.reorderOutputSlide(['welcome', 'hidden', 'service', 'bible'], 'welcome', 'bible', true),
+    ['hidden', 'service', 'bible', 'welcome'])
+  assert.deepEqual(presentation.reorderOutputSlide(order, 'service', 'service', true), order)
+  assert.deepEqual(presentation.normalizeOutputOrder(order, [...defaults, 'custom-2']),
+    ['service', 'welcome', 'hymns', 'bible', 'hymnal', 'custom-2'])
+})
+
+test('reorder position is screen-reader-only while save errors remain visible', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../src/tabs/service.html'), 'utf8')
+  const css = fs.readFileSync(path.join(__dirname, '../src/styles/presentation.css'), 'utf8')
+  const controls = fs.readFileSync(path.join(__dirname, '../src/tabs/service-controls.js'), 'utf8')
+  assert.match(html, /id="output-reorder-position" class="output-position-announcement" role="status"/)
+  assert.ok(html.indexOf('id="output-slides"') < html.indexOf('id="output-reorder"'))
+  assert.match(css, /\.output-position-announcement\s*\{[^}]*clip:\s*rect\(0, 0, 0, 0\)/)
+  assert.match(controls, /get\('output-reorder-position'\), 'output\.position'/)
+  assert.match(controls, /get\('output-reorder-status'\), 'storage\.saveFailed'/)
+})
+
 test('identity fonts are bundled and loaded by both admin and projector pages', () => {
   const root = path.join(__dirname, '../src')
   const identityStyles = fs.readFileSync(path.join(root, 'styles/identity.css'), 'utf8')
@@ -696,6 +731,78 @@ test('embedded websites render sandboxed full-slide iframes and preserve them on
   assert.match(nodes[0].textContent, /Unable to embed website/)
 })
 
+test('YouTube links use an embedded player and autoplay only on the projector', () => {
+  const links = [
+    'https://www.youtube.com/watch?v=abcdefghijk&t=1m30s',
+    'https://youtu.be/abcdefghijk?t=90',
+    'https://m.youtube.com/shorts/abcdefghijk?t=90s',
+    'https://www.youtube.com/live/abcdefghijk?start=90',
+    'https://www.youtube.com/embed/abcdefghijk?start=90'
+  ]
+  for (const websiteUrl of links) {
+    for (const autoplayVideo of [false, true]) {
+      const { host } = makeHost()
+      presentation.render(host, { type: 'announcements', embedWebsite: true, websiteUrl }, new Date(), { autoplayVideo })
+      const frame = host.children[0]
+      const url = new URL(frame.src)
+      assert.equal(frame.tag, 'iframe')
+      assert.equal(url.origin + url.pathname, 'https://www.youtube.com/embed/abcdefghijk')
+      assert.equal(url.searchParams.get('start'), '90')
+      assert.equal(url.searchParams.get('autoplay'), autoplayVideo ? '1' : '0')
+      assert.equal(frame.allow, autoplayVideo ? 'autoplay; fullscreen' : 'fullscreen')
+      assert.equal(frame.sandbox, 'allow-scripts allow-same-origin allow-forms allow-presentation')
+    }
+  }
+  const { host } = makeHost()
+  presentation.render(host, { type: 'announcements', embedWebsite: true, websiteUrl: 'https://youtube.com.example.org/watch?v=abcdefghijk' })
+  assert.equal(host.children[0].src, 'https://youtube.com.example.org/watch?v=abcdefghijk')
+})
+
+test('direct videos keep controls and autoplay only on the projector without restarting on rerender', () => {
+  let plays = 0
+  const { host } = makeHost()
+  function mockPlayback(document) {
+    const createElement = document.createElement
+    document.createElement = function (tag) {
+      const node = createElement.call(this, tag)
+      if (tag === 'video') node.play = () => { plays++; return Promise.resolve() }
+      return node
+    }
+  }
+  mockPlayback(host.ownerDocument)
+  const data = { type: 'announcements', embedWebsite: true, websiteUrl: 'https://example.org/video.MP4?token=abc' }
+  presentation.render(host, data)
+  assert.equal(host.children[0].tag, 'video')
+  assert.equal(host.children[0].controls, true)
+  assert.equal(plays, 0)
+  const live = makeHost()
+  mockPlayback(live.host.ownerDocument)
+  presentation.render(live.host, data, new Date(), { autoplayVideo: true })
+  assert.equal(live.host.children[0].src, data.websiteUrl)
+  assert.equal(plays, 1)
+  const video = live.host.children[0]
+  presentation.render(live.host, data, new Date(), { autoplayVideo: true })
+  assert.equal(live.host.children[0], video)
+  assert.equal(plays, 1)
+})
+
+test('direct video load failures display an alert over the player', () => {
+  const { host } = makeHost()
+  const createElement = host.ownerDocument.createElement
+  let onError
+  host.ownerDocument.createElement = function (tag) {
+    const node = createElement.call(this, tag)
+    if (tag === 'video') node.addEventListener = (event, listener) => { if (event === 'error') onError = listener }
+    return node
+  }
+  presentation.render(host, { type: 'announcements', embedWebsite: true, websiteUrl: 'https://example.com/video.mp4' })
+  onError()
+  assert.equal(host.children[1].role, 'alert')
+  assert.match(host.children[1].textContent, /Video failed to load/)
+  const css = fs.readFileSync(path.join(__dirname, '../src/styles/presentation.css'), 'utf8')
+  assert.match(css, /\.slide-video \+ \.website-error\s*\{[^}]*position:\s*absolute/)
+})
+
 test('hymn windows follow selection and hold the final full group', () => {
   for (const [type, limit] of [['hymns', 2], ['hymnal', 3], ['communion', 3]]) {
     assert.equal(presentation.defaults(type).maxHymns, limit)
@@ -874,6 +981,92 @@ test('welcome uses the local current date and clock format, including for legacy
   assert.equal(presentation.clock(defaults, new Date(2026, 11, 14, 0, 0)).date, 'Monday 14 December 2026')
 })
 
+test('welcome layouts and date/time choices retain defaults and render each combination', () => {
+  const now = new Date(2026, 11, 19, 9, 30)
+  assert.equal(presentation.normalize({ type: 'welcome' }).welcomeLayout, 'side')
+  assert.equal(presentation.normalize({ type: 'welcome' }).welcomeDisplay, 'time-date')
+  const invalid = presentation.normalize({ type: 'welcome', welcomeLayout: 'invalid', welcomeDisplay: 'invalid' })
+  assert.equal(invalid.welcomeLayout, 'side')
+  assert.equal(invalid.welcomeDisplay, 'time-date')
+  for (const welcomeLayout of ['side', 'centered']) {
+    for (const welcomeDisplay of ['time-date', 'date-time', 'date-only', 'time-only']) {
+      const data = presentation.normalize({
+        type: 'welcome', welcomeLayout, welcomeDisplay,
+        serviceSchedule: [{ name: 'Sabbath', day: 6, start: '10:00' }]
+      })
+      assert.equal(presentation.normalize(data).welcomeDisplay, welcomeDisplay)
+      const { host, nodes } = makeHost()
+      presentation.render(host, data, now)
+      assert.match(host.className, new RegExp(`welcome-layout-${welcomeLayout}`))
+      assert.match(host.className, new RegExp(`welcome-display-${welcomeDisplay}`))
+      assert.equal(Boolean(nodes.find(node => node.className.includes('clock-time')).hidden), welcomeDisplay === 'date-only')
+      assert.equal(Boolean(nodes.find(node => node.className.includes('clock-date')).hidden), welcomeDisplay === 'time-only')
+      assert.ok(nodes.some(node => node.className === 'welcome-next-service'))
+      assert.equal(presentation.updateWelcomeClock(host, data, new Date(2026, 11, 19, 9, 30, 1)), false)
+      assert.equal(presentation.updateWelcomeClock(host, data, new Date(2026, 11, 19, 10)), true)
+    }
+  }
+})
+
+test('Welcome reminder uses a separate rounded pill instead of crowding the greeting', () => {
+  const styles = fs.readFileSync(path.join(__dirname, '../src/styles/presentation.css'), 'utf8')
+  assert.match(styles, /\.welcome-reminder\s*\{[^}]*width:\s*max-content;[^}]*border-radius:\s*999px;/)
+  assert.match(styles, /\.welcome-reminder\s*\{[^}]*position:\s*absolute;[^}]*z-index:\s*1;/)
+  assert.match(styles, /\.slide-welcome:has\(\.welcome-reminder\) \.welcome-clock\s*\{[^}]*padding-bottom:/)
+  assert.doesNotMatch(styles, /:has\(\.welcome-reminder\)[^{]*\{[^}]*bottom:\s*68px;/)
+  for (const welcomeLayout of ['side', 'centered']) {
+    const { host } = makeHost()
+    presentation.render(host, { type: 'welcome', welcomeLayout, showReminder: true })
+    const reminder = host.querySelector('.welcome-reminder')
+    assert.equal(host.children.includes(reminder), welcomeLayout === 'centered')
+    assert.equal(host.querySelector('.welcome-sidebar').children.includes(reminder), welcomeLayout === 'side')
+    const withoutReminder = makeHost()
+    presentation.render(withoutReminder.host, { type: 'welcome', welcomeLayout, showReminder: false })
+    assert.equal(withoutReminder.host.querySelector('.welcome-reminder'), null)
+  }
+})
+
+test('centred Welcome uses a compact header and uncluttered clock and schedule groups', () => {
+  const styles = fs.readFileSync(path.join(__dirname, '../src/styles/presentation.css'), 'utf8')
+  assert.match(styles, /\.welcome-layout-centered \.welcome-sidebar\s*\{[^}]*height:\s*clamp\(76px, 17%, 96px\);/)
+  assert.match(styles, /\.welcome-layout-centered \.welcome-clock\s*\{[^}]*top:\s*clamp\(76px, 17%, 96px\);/)
+  assert.match(styles, /\.welcome-layout-centered \.welcome-message\s*\{[^}]*font-size:\s*18px;/)
+  assert.match(styles, /\.welcome-layout-centered \.welcome-message \.english-line\s*\{[^}]*white-space:\s*normal;/)
+  assert.match(styles, /\.welcome-layout-centered \.welcome-message \.english-line p \+ p::before\s*\{[^}]*content:\s*' ';/)
+  assert.match(styles, /\.welcome-layout-centered \.welcome-message\s*\{[^}]*text-align:\s*right;/)
+  assert.match(styles, /\.welcome-layout-centered \.clock-time\s*\{[^}]*font-size:\s*calc\(80px/)
+  assert.match(styles, /\.welcome-layout-centered\.welcome-display-time-only \.clock-time\s*\{[^}]*font-size:\s*calc\(100px/)
+  assert.match(styles, /@container welcome \(max-height: 350px\)[\s\S]*\.welcome-layout-centered\.welcome-display-time-only \.clock-time\s*\{[^}]*font-size:\s*calc\(84px/)
+  assert.match(styles, /\.welcome-layout-centered \.clock-date\s*\{[^}]*font-size:\s*calc\(36px/)
+  assert.match(styles, /\.welcome-layout-centered \.clock-date\s*\{[^}]*max-width:\s*min\(100%, 640px\);[^}]*margin-top:\s*12px;/)
+  assert.match(styles, /\.welcome-layout-centered \.welcome-next-service\s*\{[^}]*margin-top:\s*22px;/)
+  assert.match(styles, /\.welcome-layout-centered \.clock-date\s*\{[^}]*border:\s*0;/)
+  assert.match(styles, /\.welcome-layout-centered \.welcome-next-service\s*\{[^}]*max-width:\s*560px;[^}]*border:\s*0;/)
+  assert.match(styles, /\.welcome-layout-centered\.welcome-display-date-time \.clock-date\s*\{[^}]*border:\s*0;/)
+  const { host } = makeHost()
+  presentation.render(host, { type: 'welcome', welcomeLayout: 'centered' })
+  assert.equal(host.querySelector('.welcome-message').children[0].style.color, presentation.defaults('welcome').styleWelcomeEnColor)
+  const custom = makeHost()
+  presentation.render(custom.host, { type: 'welcome', welcomeLayout: 'centered', styleWelcomeEnColor: '#ffcc00' })
+  assert.equal(custom.host.querySelector('.welcome-message').children[0].style.color, '#ffcc00')
+})
+
+test('primary Chinese appears first without changing English or custom Chinese text', () => {
+  for (const script of ['zh-Hant', 'zh-Hans']) {
+    const { host } = makeHost()
+    presentation.render(host, { type: 'welcome', primaryLanguage: script, slideLanguage: script,
+      welcomeEn: 'Custom English', welcomeZh: 'Custom Chinese', showReminder: true })
+    const message = host.querySelector('.welcome-message')
+    assert.equal(message.children[0].className.includes('chinese-line'), true)
+    assert.equal(message.children[0].textContent, 'Custom Chinese')
+    assert.equal(message.children[1].textContent, 'Custom English')
+    const service = makeHost()
+    presentation.render(service.host, { type: 'service', primaryLanguage: script, slideLanguage: script,
+      englishTitle: 'English title', chineseTitle: 'Chinese title' })
+    assert.equal(service.host.querySelector('.service-title').children[0].textContent, 'Chinese title')
+  }
+})
+
 test('welcome dates show day numbers without ordinal suffixes', () => {
   for (const day of [1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 31]) {
     const now = new Date(2026, 11, day)
@@ -891,6 +1084,27 @@ test('welcome dates show day numbers without ordinal suffixes', () => {
     assert.match(nextTime.textContent, new RegExp(` ${day} December · `))
   }
   assert.equal(presentation.clock({}, new Date(2026, 11, 19)).date, 'Saturday 19 December 2026')
+})
+
+test('single-field Welcome displays update across midnight in either clock format', () => {
+  const originalGetComputedStyle = global.getComputedStyle
+  global.getComputedStyle = () => ({ fontSize: '80px', getPropertyValue: () => '1' })
+  try {
+    for (const welcomeDisplay of ['date-only', 'time-only']) {
+      for (const clock24 of [false, true]) {
+        const data = presentation.normalize({ type: 'welcome', welcomeDisplay, clock24, scheduleEnabled: false })
+        const { host } = makeHost()
+        presentation.render(host, data, new Date(2026, 11, 19, 23, 59, 59))
+        const next = new Date(2026, 11, 20, 0, 0, 0)
+        assert.equal(presentation.updateWelcomeClock(host, data, next), false)
+        assert.equal(host.querySelector('.clock-time').textContent, presentation.clock(data, next).time)
+        assert.equal(host.querySelector('.clock-date').textContent, presentation.clock(data, next).date)
+      }
+    }
+  } finally {
+    if (originalGetComputedStyle === undefined) delete global.getComputedStyle
+    else global.getComputedStyle = originalGetComputedStyle
+  }
 })
 
 test('welcome clock refresh updates existing text and requests a redraw only when the next service changes', () => {
@@ -1111,7 +1325,7 @@ test('fit finds the largest readable font with logarithmic overflow checks', () 
   const host = {
     parentElement: { clientWidth: 720, clientHeight: 405 }, style: {},
     querySelector: selector => selector === '.slide-content' ? content : null,
-    querySelectorAll: selector => selector === '.slide-content, .bilingual, .bible-numbers, .device-banner, .slide-reminder, .clock-date, .slide-service-label, .clock-time, .welcome-next-service'
+    querySelectorAll: selector => selector === '.slide-content, .bilingual, .bible-numbers, .device-banner, .slide-reminder, .clock-date, .slide-service-label, .clock-time, .welcome-sidebar, .welcome-reminder, .welcome-clock, .welcome-next-service'
       ? [content] : []
   }
   global.getComputedStyle = node => ({ fontSize: node.style.fontSize || '80px' })
@@ -1130,7 +1344,7 @@ test('clock fit shrinks from the exact starting size like a 1px step-down', () =
   const makeClock = (largestFit, dateWidth = 280) => {
     const time = {
       style: { fontSize: '' }, clientHeight: 100, clientWidth: 100, scrollWidth: 100,
-      get scrollHeight() { return parseFloat(this.style.fontSize) > largestFit ? 150 : 100 }
+      get scrollHeight() { return parseFloat(this.style.fontSize || '80.7') > largestFit ? 150 : 100 }
     }
     return {
       time,
@@ -1141,23 +1355,22 @@ test('clock fit shrinks from the exact starting size like a 1px step-down', () =
       }
     }
   }
-  global.getComputedStyle = () => ({ fontSize: '80px', getPropertyValue: () => '1' })
+  global.getComputedStyle = () => ({ fontSize: '80.7px' })
   try {
-    // The start size is 80 * 280 / 100 * 0.95, about 212.8, so every step down keeps its fraction.
-    const fractional = makeClock(60.8)
+    const fractional = makeClock(60.7)
     presentation.fit(fractional.host)
-    assert.ok(Math.abs(parseFloat(fractional.time.style.fontSize) - 60.8) < 1e-9, fractional.time.style.fontSize)
+    assert.ok(Math.abs(parseFloat(fractional.time.style.fontSize) - 60.7) < 1e-9, fractional.time.style.fontSize)
     // Like the 1px loop, the last step may land just under 24px.
     const floor = makeClock(0)
     presentation.fit(floor.host)
-    assert.ok(Math.abs(parseFloat(floor.time.style.fontSize) - 23.8) < 1e-9, floor.time.style.fontSize)
+    assert.ok(Math.abs(parseFloat(floor.time.style.fontSize) - 23.7) < 1e-9, floor.time.style.fontSize)
   } finally {
     if (originalGetComputedStyle === undefined) delete global.getComputedStyle
     else global.getComputedStyle = originalGetComputedStyle
   }
 })
 
-test('default clock text is slightly narrower than the date without enlarging a custom clock size', () => {
+test('clock fitting preserves its readable size independently of date width and custom scaling', () => {
   const originalGetComputedStyle = global.getComputedStyle
   let fieldScale = '1'
   const time = {
@@ -1174,13 +1387,29 @@ test('default clock text is slightly narrower than the date without enlarging a 
   global.getComputedStyle = () => ({ fontSize: `${80 * Number(fieldScale)}px`, getPropertyValue: () => fieldScale })
   try {
     assert.equal(presentation.fit(host), true)
-    assert.equal(time.clientWidth, 266)
+    assert.equal(time.clientWidth, 320)
+    assert.equal(time.style.fontSize, '')
     fieldScale = '0.5'
     assert.equal(presentation.fit(host), true)
-    assert.equal(time.style.fontSize, '40px')
+    assert.equal(time.clientWidth, 160)
+    assert.equal(time.style.fontSize, '')
   } finally {
     if (originalGetComputedStyle === undefined) delete global.getComputedStyle
     else global.getComputedStyle = originalGetComputedStyle
+  }
+})
+
+test('Welcome fit reports combined panel overflow rather than accepting individually fitting text', () => {
+  for (const selector of ['.welcome-sidebar', '.welcome-reminder', '.welcome-clock']) {
+    const panel = { hidden: false, clientWidth: 400, scrollWidth: 400, clientHeight: 100, scrollHeight: 120 }
+    const host = {
+      parentElement: { clientWidth: 720, clientHeight: 405 }, style: {},
+      querySelector: () => null,
+      querySelectorAll: selectors => selectors.includes(selector) ? [panel] : []
+    }
+    assert.equal(presentation.fit(host), false)
+    panel.scrollHeight = 100
+    assert.equal(presentation.fit(host), true)
   }
 })
 
@@ -1292,9 +1521,24 @@ test('preload receives latest live slide without overwriting a newer update', as
 test('main process restores monitor, saves changes, acknowledges sends and reports a closed projector', async () => {
   const handlers = {}
   const windows = []
+  const appEvents = {}
+  let beforeHeaders
   let storedDisplayId = 2
   let storedAspectRatio = '16/10'
+  let storedControls = {
+    language: 'en', slideLanguage: 'zh-Hans',
+    drafts: { welcome: {
+      type: 'welcome', welcomeLayout: 'centered', welcomeDisplay: 'date-time',
+      welcomeEn: 'Welcome back', clock24: true, styleClockSize: 120
+    } },
+    shared: { showReminder: false, englishTitle: '', chineseTitle: '', service: '' },
+    settings: { serviceSchedule: [{ day: 6, start: '10:30', name: 'Morning' }], scheduleEnabled: false }
+  }
   let savedSettings
+  let sessionsCleared = 0
+  let restoredBackup
+  let relaunched = false
+  let exitCode
   const openedUpdates = []
   const updatePrompts = []
   const downloadUrl = 'https://github.com/calebchanwy/tjc-information/releases/download/v1.2.3/TJC-Information-1.2.3-mac-arm64.dmg'
@@ -1312,6 +1556,8 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
       this.loadHandlers = []
       this.webContents = {
         send: (...args) => this.sent.push(args), on: () => {}, mainFrame: { frames: [] },
+        id: windows.length + 1,
+        session: { webRequest: { onBeforeSendHeaders: (filter, callback) => { beforeHeaders = callback } } },
         once: (name, callback) => { if (name === 'did-finish-load') this.loadHandlers.push(callback) }
       }
       windows.push(this)
@@ -1319,23 +1565,29 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
     loadFile() {}
     once() {}
     on(name, callback) { this.events[name] = callback }
+    close() { this.closed = true; this.events.closed?.() }
     isDestroyed() { return this.closed }
     getContentSize() { return [1024, 768] }
     getBounds() { return this.bounds }
     setBounds(bounds) { this.bounds = bounds }
     isFullScreen() { return false }
     setFullScreen() {}
+    static getAllWindows() { return windows.filter(window => !window.closed) }
   }
   const electron = {
     BrowserWindow,
     app: {
-      whenReady: () => ({ then: callback => callback() }), on: () => {},
+      whenReady: () => ({ then: callback => callback() }), on: (name, callback) => { appEvents[name] = callback },
       getVersion: () => '1.2.3-rc.1', isPackaged: true, runningUnderARM64Translation: true,
       commandLine: { hasSwitch: () => false },
-      getPath: () => '/test/device-settings', dock: { setIcon: () => {} }
+      getPath: () => '/test/device-settings', dock: { setIcon: () => {} },
+      relaunch: () => { relaunched = true }, exit: code => { exitCode = code }
     },
     shell: { openExternal: async url => { openedUpdates.push(url) } },
-    dialog: { showMessageBox: async (window, options) => { updatePrompts.push([window, options]); return { response: 0 } } },
+    dialog: {
+      showMessageBox: async (window, options) => { updatePrompts.push([window, options]); return { response: 0 } },
+      showOpenDialog: async () => ({ canceled: false, filePaths: ['/backup.json'] })
+    },
     screen: {
       getAllDisplays: () => displays, getPrimaryDisplay: () => displays[0],
       getDisplayMatching: bounds => displays.find(display => display.bounds.x === bounds.x) || displays[0],
@@ -1352,17 +1604,21 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
       : name === './device-settings' ? require('../src/device-settings')
       : name === './settings-store' ? {
         createSettingsStore: () => ({
+          get controls() { return storedControls },
           load: () => ({
             device: { projectorDisplayId: storedDisplayId, projectorAspectRatio: storedAspectRatio },
-            controls: { language: 'en', slideLanguage: 'zh-Hans' }
+            controls: storedControls
           }),
           saveAsync: async controls => { savedSettings = controls },
+          clearSession: () => { sessionsCleared++ },
+          restore: backup => { restoredBackup = backup },
           saveDeviceAsync(data) {
             storedDisplayId = data.projectorDisplayId
             storedAspectRatio = data.projectorAspectRatio
           },
           save(controls) { savedSettings = controls }
-        })
+        }),
+        readBackup: file => ({ file })
       } : name === './app-updates' ? {
         checkForUpdate: async (version, device) => {
           assert.equal(version, '1.2.3-rc.1')
@@ -1376,9 +1632,34 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
   assert.equal(handlers['app:version'](), '1.2.3-rc.1')
   assert.equal(handlers['verse:current']().type, 'welcome')
   assert.equal(handlers['verse:current']().welcomeZh, '欢迎光临真耶稣教会')
+  const initialWelcome = handlers['verse:current']()
+  assert.equal(initialWelcome.welcomeLayout, 'centered')
+  assert.equal(initialWelcome.welcomeDisplay, 'date-time')
+  assert.equal(initialWelcome.welcomeEn, 'Welcome back')
+  assert.equal(initialWelcome.clock24, true)
+  assert.equal(initialWelcome.styleClockSize, 120)
+  assert.equal(initialWelcome.showReminder, false)
+  assert.equal(initialWelcome.scheduleEnabled, false)
+  assert.deepEqual(initialWelcome.serviceSchedule, storedControls.settings.serviceSchedule)
   assert.equal(handlers['verse:update']({ sender: {} }, { type: 'hymnal' }).ok, false)
   const [admin, projector] = windows
+  assert.equal(sessionsCleared, 1)
+  assert.notEqual(projector.options.alwaysOnTop, true)
+  assert.equal(projector.options.fullscreenable, true)
+  const headers = { resourceType: 'subFrame', webContentsId: projector.webContents.id, requestHeaders: {} }
+  beforeHeaders(headers, result => assert.equal(result.requestHeaders.Referer, 'https://github.com/calebchanwy/tjc-information'))
+  for (const details of [
+    { resourceType: 'mainFrame', webContentsId: projector.webContents.id, requestHeaders: {} },
+    { resourceType: 'subFrame', webContentsId: 99, requestHeaders: {} },
+    { resourceType: 'subFrame', requestHeaders: {} }
+  ]) beforeHeaders(details, result => assert.equal(result.requestHeaders.Referer, undefined))
   const updateEvent = { sender: admin.webContents, senderFrame: admin.webContents.mainFrame }
+  handlers['app:set-language'](updateEvent, 'en', 'zh-Hans', 'en')
+  assert.equal(handlers['verse:current']().primaryLanguage, 'zh-Hans')
+  assert.equal(projector.sent.at(-1)[1].primaryLanguage, 'zh-Hans')
+  handlers['app:set-language'](updateEvent, 'zh-Hant', 'zh-Hans', 'en')
+  assert.equal(handlers['verse:current']().slideLanguage, 'zh-Hans')
+  handlers['app:set-language'](updateEvent, 'en', 'en', 'zh-Hans')
   const subframe = { ...updateEvent, senderFrame: {} }
   handlers['settings:load'](subframe)
   assert.equal(subframe.returnValue.ok, false)
@@ -1566,6 +1847,40 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
   assert.equal((await capture(adminEvent, true)).unchanged, true)
   assert.equal(captures, 3)
 
+  let releaseCapture
+  let encodes = 0
+  let base64Encodes = 0
+  projector.webContents.capturePage = () => {
+    captures++
+    return new Promise(resolve => { releaseCapture = () => resolve({
+      isEmpty: () => false, getSize: () => ({ width: 720 }),
+      toJPEG: () => {
+        encodes++
+        const jpeg = Buffer.from('shared')
+        jpeg.toString = (...args) => {
+          base64Encodes++
+          return Buffer.prototype.toString.apply(jpeg, args)
+        }
+        return jpeg
+      }
+    }) })
+  }
+  const simultaneous = [capture(adminEvent, false, true), capture(adminEvent, false, true)]
+  assert.equal(captures, 4)
+  releaseCapture()
+  const shared = await Promise.all(simultaneous)
+  assert.equal(encodes, 1)
+  assert.equal(base64Encodes, 1)
+  assert.equal(shared[0].image, shared[1].image)
+  const unchangedCapture = capture(adminEvent, true, true)
+  releaseCapture()
+  assert.equal((await unchangedCapture).unchanged, true)
+  assert.equal(base64Encodes, 1)
+  const stale = capture(adminEvent, true, true)
+  await step(adminEvent, 'next')
+  releaseCapture()
+  assert.equal((await stale).ok, false)
+
   // The empty Bible card renders the service title, but only that card can update it.
   assert.equal(send(sendEvent, { type: 'service' }, { selectedType: 'bible' }).ok, true)
   assert.equal(handlers['verse:current']().type, 'service')
@@ -1577,7 +1892,41 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
 
   projector.closed = true
   projector.events.closed()
+  assert.equal(sessionsCleared, 1)
   assert.deepEqual(admin.sent.at(-1), ['verse:update', null])
   assert.equal(handlers['verse:update']({ sender: admin.webContents }, { type: 'blank' }).ok, false)
   assert.equal(handlers['verse:current'](), null)
+  admin.close()
+  assert.equal(sessionsCleared, 1)
+  assert.equal(BrowserWindow.getAllWindows().length, 0)
+
+  storedControls.drafts.welcome.welcomeDisplay = 'time-only'
+  appEvents.activate()
+  assert.equal(sessionsCleared, 2)
+  const [reopenedAdmin, reopenedProjector] = windows.slice(-2)
+  assert.equal(reopenedProjector.isDestroyed(), false)
+  assert.equal(handlers['verse:current']().type, 'welcome')
+  assert.equal(handlers['verse:current']().welcomeLayout, 'centered')
+  assert.equal(handlers['verse:current']().welcomeDisplay, 'time-only')
+  reopenedAdmin.close()
+  assert.equal(sessionsCleared, 2)
+  assert.equal(reopenedProjector.isDestroyed(), true)
+  assert.equal(BrowserWindow.getAllWindows().length, 0)
+  assert.equal(reopenedAdmin.sent.length, 0)
+
+  storedControls = null
+  appEvents.activate()
+  assert.equal(sessionsCleared, 3)
+  assert.equal(BrowserWindow.getAllWindows().length, 2)
+  assert.equal(handlers['verse:current']().welcomeLayout, 'side')
+  assert.equal(handlers['verse:current']().welcomeDisplay, 'time-date')
+  const [restoringAdmin, restoringProjector] = windows.slice(-2)
+  electron.dialog.showMessageBox = async () => ({ response: 1 })
+  await handlers['settings:restore']({ sender: restoringAdmin.webContents, senderFrame: restoringAdmin.webContents.mainFrame })
+  assert.equal(restoredBackup.file, '/backup.json')
+  assert.equal(relaunched, true)
+  assert.equal(exitCode, 0)
+  restoringAdmin.close()
+  assert.equal(restoringProjector.isDestroyed(), true)
+  assert.equal(sessionsCleared, 3)
 })

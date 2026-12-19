@@ -1,5 +1,14 @@
 <section data-tab-panel="Settings" class="tab-panel hidden">
   <div class="settings-workspace">
+    <section class="control-card" aria-labelledby="language-settings-title">
+      <h2 id="language-settings-title" data-i18n="settings.languages">Languages</h2>
+      <div class="control-fields">
+        <label class="control-field" for="language-select"><span data-i18n="settings.controlLanguage">Control Center language</span><select id="language-select" data-i18n-title="language.label"></select></label>
+        <label class="control-field" for="primary-language"><span data-i18n="settings.primaryLanguage">Primary projector language</span><select id="primary-language"></select></label>
+        <label class="control-field" for="secondary-language"><span data-i18n="settings.secondaryLanguage">Secondary projector language</span><select id="secondary-language"></select></label>
+      </div>
+      <p class="control-help" data-i18n="settings.languageHelp">Choose English and one Chinese script, in either order. Changes save automatically and update the live slide. Custom text is not translated.</p>
+    </section>
     <section class="control-card" aria-labelledby="display-settings-title">
       <h2 id="display-settings-title" data-i18n="settings.projectorAndPreview">Projector and preview</h2>
       <div class="monitor-row control-actions">

@@ -7,6 +7,7 @@ const vm = require('node:vm')
 const settings = require('../src/device-settings')
 const { createSettingsStore, readBackup } = require('../src/settings-store')
 const { createSettingsSaveQueue } = require('../src/settings-save-queue')
+const { clearSessionData } = require('../src/session-data')
 
 test('legacy monitor preferences support missing ratios and reject damaged files', () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tjc-monitor-test-'))
@@ -55,7 +56,7 @@ test('the renderer imports old storage once and never falls back to stale drafts
   let reads = 0
   function launch() {
     const window = {
-      createSettingsSaveQueue,
+      createSettingsSaveQueue, clearSessionData,
       electronAPI: { loadSettings: () => profile, saveSettings: async () => ({ ok: false, error: 'Disk full' }) }
     }
     const localStorage = { getItem(key) { reads++; return legacy[key] } }
@@ -63,7 +64,7 @@ test('the renderer imports old storage once and never falls back to stale drafts
     return window.controlSettings
   }
   const imported = launch()
-  assert.deepEqual(structuredClone(imported.controls), savedSlides())
+  assert.deepEqual(structuredClone(imported.controls), clearSessionData(savedSlides()))
   await assert.rejects(imported.save(imported.controls), /Disk full/)
   assert.equal(legacy['tjc-presentation-drafts-v1'], JSON.stringify(drafts))
   const initialReads = reads
@@ -74,6 +75,36 @@ test('the renderer imports old storage once and never falls back to stale drafts
   assert.equal(reads, initialReads)
 })
 
+test('legacy drafts start a fresh service without changing other slide content', () => {
+  const controls = savedSlides()
+  controls.shared = { englishTitle: 'Sermon', chineseTitle: '講道', service: 'Sabbath', showReminder: true }
+  controls.drafts.bible = { englishBook: 'John', chapter: '3', verse: '16' }
+  controls.drafts.hymns = { hymnNumbers: '1', selectedHymn: '1' }
+  controls.drafts.hymnal = { hymnNumbers: '2', selectedHymn: '2' }
+  controls.drafts.communion = { hymnNumbers: '3', selectedHymn: '3', bread: 'Names' }
+  const { language, panels, ...drafts } = controls
+  const legacy = {
+    'tjc-presentation-drafts-v1': JSON.stringify(drafts),
+    'tjc-slide-panels-v1': JSON.stringify(panels),
+    'tjc-control-center-language': language
+  }
+  const window = {
+    createSettingsSaveQueue, clearSessionData,
+    electronAPI: { loadSettings: () => ({ ok: true, controls: null }) }
+  }
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/control-settings.js'), 'utf8'), {
+    window, localStorage: { getItem: key => legacy[key] }, console, structuredClone
+  })
+  const imported = structuredClone(window.controlSettings.controls)
+  assert.deepEqual(imported.shared, { englishTitle: '', chineseTitle: '', service: '', showReminder: true })
+  assert.deepEqual(imported.drafts.bible, { englishBook: '', chapter: '', verse: '' })
+  assert.deepEqual(imported.drafts.hymns, { hymnNumbers: '', selectedHymn: '' })
+  assert.deepEqual(imported.drafts.hymnal, { hymnNumbers: '', selectedHymn: '' })
+  assert.deepEqual(imported.drafts.communion, controls.drafts.communion)
+  assert.deepEqual(imported.drafts['custom-1'], controls.drafts['custom-1'])
+  assert.equal(legacy['tjc-presentation-drafts-v1'], JSON.stringify(drafts))
+})
+
 test('saved slides, preferences and projector survive restart and a backup round trip', t => {
   const directory = temporaryProfile(t)
   const file = path.join(directory, 'backup.json')
@@ -81,7 +112,8 @@ test('saved slides, preferences and projector survive restart and a backup round
   fs.writeFileSync(path.join(directory, 'device-settings.json'), JSON.stringify(device))
   const store = createSettingsStore(directory)
   assert.equal(store.load().controls, null)
-  const controls = { ...savedSlides(), language: 'en', slideLanguage: 'zh-Hans' }
+  const controls = { ...savedSlides(), language: 'en', slideLanguage: 'zh-Hans',
+    primaryLanguage: 'zh-Hans', secondaryLanguage: 'en' }
   store.save(controls)
   const saved = createSettingsStore(directory).load()
   assert.deepEqual(saved.controls, controls)
@@ -95,6 +127,34 @@ test('saved slides, preferences and projector survive restart and a backup round
   store.restore(readBackup(file))
   assert.deepEqual(createSettingsStore(directory).load(), saved)
   assert.deepEqual(readBackup(path.join(directory, 'before-restore.json')), changed)
+})
+
+test('settings rejects invalid projector language pairs without changing the saved profile', t => {
+  const store = createSettingsStore(temporaryProfile(t))
+  store.load()
+  store.save(savedSlides())
+  for (const [primaryLanguage, secondaryLanguage] of [['en', 'en'], ['zh-Hant', 'zh-Hans'], ['fr', 'en'], ['en', undefined]]) {
+    assert.throws(() => store.save({ ...savedSlides(), primaryLanguage, secondaryLanguage }), /Invalid projector languages/)
+  }
+  assert.deepEqual(store.controls, savedSlides())
+})
+
+test('projector order survives restart, backup and session reset while rejecting invalid orders', t => {
+  const directory = temporaryProfile(t)
+  const file = path.join(directory, 'backup.json')
+  const store = createSettingsStore(directory)
+  store.load()
+  const controls = { ...savedSlides(), outputOrder: ['custom-1', 'hymns', 'bible'] }
+  store.save(controls)
+  store.exportTo(file)
+  store.clearSession()
+  assert.deepEqual(createSettingsStore(directory).load().controls.outputOrder, controls.outputOrder)
+  assert.deepEqual(readBackup(file).controls.outputOrder, controls.outputOrder)
+  for (const outputOrder of [['hymns', 'hymns'], ['blank'], ['custom-2'], 'hymns']) {
+    assert.throws(() => store.save({ ...controls, outputOrder }), /Invalid projector output order/)
+  }
+  store.save(savedSlides())
+  assert.equal(createSettingsStore(directory).load().controls.outputOrder, undefined)
 })
 
 test('async settings writes persist a complete snapshot', async t => {
@@ -139,6 +199,62 @@ test('an async settings write cannot overwrite a newer close-time flush', async 
   assert.deepEqual(readBackup(file).controls, flushed)
   assert.deepEqual(fs.readdirSync(directory), ['profile.json'])
   open.mock.restore()
+})
+
+test('opening clears sermon and hymnal data without losing other slides or queued changes', async t => {
+  const directory = temporaryProfile(t)
+  const store = createSettingsStore(directory)
+  store.load()
+  const controls = savedSlides()
+  controls.shared = { englishTitle: 'Sermon', chineseTitle: '講道', service: 'Sabbath', showReminder: true }
+  controls.drafts = {
+    ...controls.drafts,
+    welcome: { type: 'welcome', welcomeLayout: 'centered', welcomeDisplay: 'time-only',
+      welcomeEn: 'Welcome back', clock24: true, styleClockSize: 120 },
+    service: { englishTitle: 'Sermon', chineseTitle: '講道', service: 'Sabbath', styleTitleEnBold: 'true' },
+    bible: { englishBook: 'John', chineseBook: '約翰福音', chapter: '3', verse: '16', englishTitle: 'Sermon', styleTitleEnBold: 'true' },
+    hymns: { hymnNumbers: '1, 2', selectedHymn: '2', englishTitle: 'Sermon', maxHymns: 2 },
+    hymnal: { hymnNumbers: '3, 4', selectedHymn: '3', maxHymns: 3 },
+    communion: { hymnNumbers: '5', selectedHymn: '5', bread: 'Names', service: 'Sabbath' },
+    announcements: { bodyEn: 'Notices', embedWebsite: true, websiteUrl: 'https://example.com' }
+  }
+  const device = { projectorDisplayId: 42, projectorAspectRatio: '16/10' }
+  store.save(controls, device)
+  let releaseWrite
+  let signalWriteStarted
+  const writeStarted = new Promise(resolve => { signalWriteStarted = resolve })
+  const writeGate = new Promise(resolve => { releaseWrite = resolve })
+  const openFile = fs.promises.open
+  const open = t.mock.method(fs.promises, 'open', async (...args) => {
+    if (String(args[0]).endsWith('.tmp')) {
+      signalWriteStarted()
+      await writeGate
+    }
+    return openFile(...args)
+  })
+  const latest = { ...controls, language: 'en' }
+  const pendingWrite = store.saveAsync(latest)
+  await writeStarted
+  try {
+    store.clearSession()
+  } finally {
+    releaseWrite()
+  }
+  await pendingWrite
+  open.mock.restore()
+
+  const saved = createSettingsStore(directory).load()
+  const expected = structuredClone(latest)
+  Object.assign(expected.shared, { englishTitle: '', chineseTitle: '', service: '' })
+  for (const draft of Object.values(expected.drafts)) {
+    for (const field of ['englishTitle', 'chineseTitle', 'service']) if (field in draft) draft[field] = ''
+  }
+  Object.assign(expected.drafts.bible, { englishBook: '', chineseBook: '', chapter: '', verse: '' })
+  Object.assign(expected.drafts.hymns, { hymnNumbers: '', selectedHymn: '' })
+  Object.assign(expected.drafts.hymnal, { hymnNumbers: '', selectedHymn: '' })
+  assert.deepEqual(saved.controls, expected)
+  assert.deepEqual(saved.controls.drafts.welcome, controls.drafts.welcome)
+  assert.deepEqual(saved.device, device)
 })
 
 test('a failed async settings replacement preserves the previous profile and removes its temporary file', async t => {

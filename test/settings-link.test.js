@@ -7,8 +7,11 @@ const vm = require('node:vm')
 test('settings opens the GitHub project in the browser and reports failures', async () => {
   const elements = {}
   for (const id of ['app-version', 'check-app-update', 'download-app-update', 'app-update-status',
+    'language-select', 'primary-language', 'secondary-language',
     'app-github-link', 'app-github-status', 'projector-monitor', 'apply-projector-monitor', 'projector-monitor-status']) {
     elements[id] = { textContent: '', dataset: {}, classList: { toggle() {} }, addEventListener(name, callback) { this[name] = callback } }
+    elements[id].options = []
+    elements[id].add = option => elements[id].options.push(option)
   }
   let shouldFail = false
   let opened = 0
@@ -16,12 +19,39 @@ test('settings opens the GitHub project in the browser and reports failures', as
     opened++
     if (shouldFail) throw new Error('Browser unavailable')
   } } }
-  const document = { getElementById: id => elements[id] }
-  const context = vm.createContext({ window, document, console: { error() {} } })
+  const listeners = {}
+  const document = { getElementById: id => elements[id],
+    addEventListener(name, listener) { (listeners[name] ??= []).push(listener) },
+    dispatchEvent(event) { for (const listener of listeners[event.type] ?? []) listener(event) },
+    documentElement: {}, querySelectorAll: () => [] }
+  window.document = document
+  const context = vm.createContext({ window, document,
+    Event: class { constructor(type) { this.type = type } },
+    Option: class { constructor(text, value) { this.text = text; this.value = value } }, console: { error() {} } })
   for (const file of ['i18n/en.js', 'i18n/zh-Hant.js', 'i18n/zh-Hans.js', 'i18n/i18n.js', 'tabs/settings.js']) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, '../src', file), 'utf8'), context)
   }
   window.initSettings()
+  assert.equal(elements['primary-language'].value, 'en')
+  assert.equal(elements['secondary-language'].value, 'zh-Hant')
+  elements['language-select'].value = 'zh-Hans'
+  elements['language-select'].change()
+  assert.equal(window.I18n.language, 'zh-Hans')
+  assert.equal(window.I18n.slideLanguage, 'zh-Hant')
+  elements['primary-language'].value = 'zh-Hans'
+  elements['primary-language'].change()
+  assert.equal(window.I18n.primaryLanguage, 'zh-Hans')
+  assert.equal(elements['secondary-language'].value, 'en')
+  assert.equal(elements['secondary-language'].options.filter(option => !option.disabled).length, 1)
+  elements['primary-language'].value = 'en'
+  elements['primary-language'].change()
+  assert.equal(window.I18n.secondaryLanguage, 'zh-Hans')
+  elements['secondary-language'].value = 'zh-Hant'
+  elements['secondary-language'].change()
+  assert.equal(window.I18n.slideLanguage, 'zh-Hant')
+  assert.equal(window.I18n.language, 'zh-Hans')
+  elements['language-select'].value = 'en'
+  elements['language-select'].change()
   let prevented = false
   const event = { preventDefault() { prevented = true } }
   await elements['app-github-link'].click(event)

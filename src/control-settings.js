@@ -27,7 +27,7 @@ window.controlSettings = (() => {
       if (!controls.drafts || typeof controls.drafts !== 'object' || Array.isArray(controls.drafts)) {
         throw new Error('Invalid saved slide drafts')
       }
-      profile = { ...profile, controls, needsMigration: true }
+      profile = { ...profile, controls: api?.loadSettings ? window.clearSessionData(controls) : controls, needsMigration: true }
     }
   } catch (error) {
     console.error('Unable to load Control Center settings', error)
@@ -37,6 +37,10 @@ window.controlSettings = (() => {
     ...profile,
     save(controls) {
       return queue.enqueue(structuredClone(controls))
+    },
+    // The caller owns an isolated snapshot and must not mutate it after enqueueing.
+    saveSnapshot(snapshot) {
+      return queue.enqueue(snapshot)
     },
     flush(controls) {
       if (api?.saveSettings) {

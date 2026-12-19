@@ -4,6 +4,7 @@ const { randomUUID } = require('node:crypto')
 const { readDeviceSettings, validateDeviceSettings } = require('./device-settings')
 const { slides, isCustomSlide, validServiceSchedule, optionalSlides } = require('./presentation')
 const { resolveLanguage } = require('./i18n/i18n')
+const { clearSessionData } = require('./session-data')
 
 const format = 'tjc-information/1'
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -11,11 +12,18 @@ const slideId = id => slides.some(slide => slide.id === id) || isCustomSlide(id)
 
 function validateControls(controls) {
   if (!record(controls)) throw new Error('Missing Control Center settings')
-  const { drafts, shared, settings, hiddenSlides, language, slideLanguage, panels, currentType } = controls
+  const { drafts, shared, settings, hiddenSlides, language, slideLanguage, panels, currentType, outputOrder } = controls
+  if (controls.primaryLanguage !== undefined || controls.secondaryLanguage !== undefined) {
+    const pair = require('./i18n/i18n').resolveProjectorLanguages(controls.primaryLanguage, controls.secondaryLanguage)
+    if (pair.primary !== controls.primaryLanguage || pair.secondary !== controls.secondaryLanguage) throw new Error('Invalid projector languages')
+  }
   if (!record(drafts) || !Object.entries(drafts).every(([id, draft]) => slideId(id) && record(draft)) ||
       !slideId(currentType) || !Array.isArray(hiddenSlides) || !hiddenSlides.every(id => optionalSlides.includes(id)) ||
       !record(shared) || !['englishTitle', 'chineseTitle', 'service'].every(key => typeof shared[key] === 'string') ||
       typeof shared.showReminder !== 'boolean') throw new Error('Invalid saved slides')
+  if (outputOrder !== undefined && (!Array.isArray(outputOrder) ||
+      outputOrder.some(id => !slideId(id) || (isCustomSlide(id) && !Object.hasOwn(drafts, id))) ||
+      new Set(outputOrder).size !== outputOrder.length)) throw new Error('Invalid projector output order')
   if (!record(settings) || !['autofill', 'enter', 'scheduleEnabled'].every(key => typeof settings[key] === 'boolean') ||
       !['maxHymns', 'maxHymnal', 'maxCommunion'].every(key => Number.isSafeInteger(settings[key]) && settings[key] >= 1) ||
       !['undefined', 'boolean'].includes(typeof settings.showHymnTitles) ||
@@ -128,6 +136,12 @@ function createSettingsStore(directory) {
       const next = { format, controls, device: desired?.device ?? current.device }
       desired = next
       return enqueueWrite(++writeVersion, next)
+    },
+    clearSession() {
+      if (!current) throw new Error('Settings could not be loaded')
+      const controls = desired?.controls ?? current.controls
+      if (!controls) return
+      this.save(clearSessionData(controls))
     },
     saveDevice(device) {
       this.save(desired?.controls ?? current?.controls, device)

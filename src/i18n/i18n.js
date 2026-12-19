@@ -20,6 +20,11 @@
     if (language === 'zh-Hant' || language === 'zh-Hans') return language
     return previous === 'zh-Hans' ? 'zh-Hans' : 'zh-Hant'
   }
+  function resolveProjectorLanguages (primary, secondary, language, previous) {
+    if (primary === 'en' && ['zh-Hant', 'zh-Hans'].includes(secondary)) return { primary, secondary }
+    if (secondary === 'en' && ['zh-Hant', 'zh-Hans'].includes(primary)) return { primary, secondary }
+    return { primary: 'en', secondary: resolveSlideLanguage(language, previous) }
+  }
 
   function translate (language, key, params) {
     const phrases = catalogue[resolveLanguage(language)].phrases
@@ -35,7 +40,7 @@
     return text.replace(/\{(\w+)\}/g, (match, name) => Object.hasOwn(params, name) ? String(params[name]) : match)
   }
 
-  const core = { defaultLanguage, languages, resolveLanguage, resolveSlideLanguage, translate }
+  const core = { defaultLanguage, languages, resolveLanguage, resolveSlideLanguage, resolveProjectorLanguages, translate }
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = core
     return
@@ -58,6 +63,9 @@
   } catch {
     // Storage can be unavailable; English is used.
   }
+  let projectorLanguages = resolveProjectorLanguages(root.controlSettings?.controls?.primaryLanguage,
+    root.controlSettings?.controls?.secondaryLanguage, language, slideLanguage)
+  slideLanguage = projectorLanguages.primary === 'en' ? projectorLanguages.secondary : projectorLanguages.primary
 
   function t (key, params) {
     return translate(language, key, params)
@@ -129,7 +137,6 @@
     const next = resolveLanguage(id)
     if (next === language) return
     language = next
-    slideLanguage = resolveSlideLanguage(language, slideLanguage)
     try {
       if (!root.controlSettings) {
         root.localStorage?.setItem(storageKey, language)
@@ -142,12 +149,24 @@
     root.document.dispatchEvent(new Event('language-change'))
   }
 
+  function setProjectorLanguages (primary, secondary) {
+    const next = resolveProjectorLanguages(primary, secondary)
+    if (next.primary !== primary || next.secondary !== secondary) throw new Error('Choose English and one Chinese script')
+    if (next.primary === projectorLanguages.primary && next.secondary === projectorLanguages.secondary) return
+    projectorLanguages = next
+    slideLanguage = next.primary === 'en' ? next.secondary : next.primary
+    root.document.dispatchEvent(new Event('language-change'))
+  }
+
   root.I18n = {
     ...core,
     get language () { return language },
     get slideLanguage () { return slideLanguage },
+    get primaryLanguage () { return projectorLanguages.primary },
+    get secondaryLanguage () { return projectorLanguages.secondary },
     t,
     setLanguage,
+    setProjectorLanguages,
     apply,
     setText,
     setPlainText,

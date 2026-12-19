@@ -4,6 +4,34 @@ window.adminTabModules.Settings = {
   file: 'tabs/settings.html'
 }
 
+function initLanguages() {
+  const i18n = window.I18n
+  const controls = document.getElementById('language-select')
+  const primary = document.getElementById('primary-language')
+  const secondary = document.getElementById('secondary-language')
+  for (const input of [controls, primary, secondary]) {
+    for (const { id, name } of i18n.languages) {
+      const option = new Option(name, id)
+      option.lang = id
+      input.add(option)
+    }
+  }
+  function sync() {
+    controls.value = i18n.language
+    primary.value = i18n.primaryLanguage
+    secondary.value = i18n.secondaryLanguage
+    for (const option of secondary.options) option.disabled = primary.value === 'en' ? option.value === 'en' : option.value !== 'en'
+  }
+  controls.addEventListener('change', () => i18n.setLanguage(controls.value))
+  primary.addEventListener('change', () => {
+    const chinese = i18n.slideLanguage
+    i18n.setProjectorLanguages(primary.value, primary.value === 'en' ? chinese : 'en')
+  })
+  secondary.addEventListener('change', () => i18n.setProjectorLanguages(primary.value, secondary.value))
+  document.addEventListener('language-change', sync)
+  sync()
+}
+
 function initAppUpdates() {
   const i18n = window.I18n
   const api = window.electronAPI
@@ -99,6 +127,7 @@ function initBackups() {
 }
 
 window.initSettings = function () {
+  initLanguages()
   const i18n = window.I18n
   initAppUpdates()
   initBackups()

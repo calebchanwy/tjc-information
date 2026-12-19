@@ -64,17 +64,8 @@ sidebarToggle?.addEventListener('click', () => {
   window.serviceController?.savePreferences()
 })
 
-const languageSelect = $('language-select')
-for (const { id, name } of i18n.languages) {
-  const option = new Option(name, id)
-  option.lang = id
-  languageSelect.add(option)
-}
-languageSelect.addEventListener('change', () => i18n.setLanguage(languageSelect.value))
-
 function syncLanguage() {
-  languageSelect.value = i18n.language
-  window.electronAPI?.setLanguage?.(i18n.language)?.catch(error => console.error('Unable to share the language with the app', error))
+  window.electronAPI?.setLanguage?.(i18n.language, i18n.primaryLanguage, i18n.secondaryLanguage)?.catch(error => console.error('Unable to share the language with the app', error))
 }
 
 syncLanguage()

@@ -2,6 +2,7 @@
   const commonJS = typeof module !== 'undefined' && module.exports
   const i18n = commonJS ? require('./i18n/i18n') : root.I18n
   const logoCache = new WeakMap()
+  const scheduleIndexes = new WeakMap()
   const dateFormatters = {
     weekday: new Intl.DateTimeFormat('en-GB', { weekday: 'long' }),
     month: new Intl.DateTimeFormat('en-GB', { month: 'long' }),
@@ -24,6 +25,30 @@
     { id: 'wide-right', label: 'Two columns, wider right', columns: 2, className: 'text-columns-wide-right' }
   ]
   const isCustomSlide = type => typeof type === 'string' && /^custom-[1-9]\d{0,14}$/.test(type)
+  function normalizeOutputOrder(order, slideIds) {
+    const remaining = new Set(slideIds)
+    const result = []
+    for (const id of Array.isArray(order) ? order : []) {
+      if (remaining.delete(id)) result.push(id)
+    }
+    return [...result, ...remaining]
+  }
+  function moveOutputSlide(order, visibleIds, id, direction) {
+    const index = visibleIds.indexOf(id)
+    const target = visibleIds[index + direction]
+    if (index < 0 || !target || ![-1, 1].includes(direction)) return order
+    const result = order.filter(item => item !== id)
+    const targetIndex = result.indexOf(target)
+    if (targetIndex < 0) return order
+    result.splice(targetIndex + (direction > 0 ? 1 : 0), 0, id)
+    return result
+  }
+  function reorderOutputSlide(order, id, target, after) {
+    if (id === target || !order.includes(id) || !order.includes(target)) return order
+    const result = order.filter(item => item !== id)
+    result.splice(result.indexOf(target) + (after ? 1 : 0), 0, id)
+    return result
+  }
   function isGoogleSlidesURL(url) {
     return url.origin === 'https://docs.google.com' && !url.username && !url.password &&
       /^\/presentation\/d\/e\/[^/]+\/(?:pub|embed)\/?$/.test(url.pathname)
@@ -40,8 +65,35 @@
     }
     return url.href
   }
+  function youtubeEmbedURL(url, autoplay) {
+    const youtubeHosts = ['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com',
+      'youtube-nocookie.com', 'www.youtube-nocookie.com']
+    let id
+    if (url.hostname === 'youtu.be') id = url.pathname.slice(1)
+    else if (youtubeHosts.includes(url.hostname)) {
+      if (url.pathname === '/watch') id = url.searchParams.get('v')
+      else id = /^\/(?:embed|shorts|live)\/([^/]+)\/?$/.exec(url.pathname)?.[1]
+    }
+    if (!/^[\w-]{11}$/.test(id || '')) return null
+    const embedded = new URL(`https://${url.hostname.endsWith('youtube-nocookie.com') ? 'www.youtube-nocookie.com' : 'www.youtube.com'}/embed/${id}`)
+    embedded.search = url.search
+    embedded.searchParams.delete('v')
+    const time = embedded.searchParams.get('t')
+    if (time && !embedded.searchParams.has('start')) {
+      const match = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/.exec(time)
+      if (match && (match[1] || match[2] || match[3])) {
+        embedded.searchParams.set('start', String(Number(match[1] || 0) * 3600 + Number(match[2] || 0) * 60 + Number(match[3] || 0)))
+      }
+    }
+    embedded.searchParams.delete('t')
+    embedded.searchParams.set('autoplay', autoplay ? '1' : '0')
+    return embedded.href
+  }
+  function directVideoURL(url) {
+    return /\.(?:mp4|webm|ogv|ogg|mov|m4v)$/i.test(url.pathname)
+  }
   const slides = [
-    { id: 'welcome', label: 'Welcome / clock', fields: ['welcomeEn', 'welcomeZh', 'clock24'] },
+    { id: 'welcome', label: 'Welcome / clock', fields: ['welcomeEn', 'welcomeZh', 'clock24', 'welcomeLayout', 'welcomeDisplay'] },
     { id: 'service', label: 'Service title', fields: ['englishTitle', 'chineseTitle'] },
     { id: 'hymns', label: 'Service hymns', fields: ['englishTitle', 'chineseTitle', 'hymnNumbers'] },
     { id: 'bible', label: 'Bible reference', fields: ['englishTitle', 'chineseTitle', 'englishBook', 'chineseBook', 'chapter', 'verse'] },
@@ -181,11 +233,12 @@
   function defaults(type = 'bible', language = i18n.slideLanguage) {
     const slideLanguage = i18n.resolveSlideLanguage(language)
     return {
-      ...communionStyles, type, slideLanguage, richText: {}, embedWebsite: false, websiteUrl: '', englishTitle: '', chineseTitle: '', englishBook: '', chineseBook: '',
+      ...communionStyles, type, slideLanguage, primaryLanguage: 'en', richText: {}, embedWebsite: false, websiteUrl: '', englishTitle: '', chineseTitle: '', englishBook: '', chineseBook: '',
       chapter: '', verse: '', service: '', hymnNumbers: '', selectedHymn: '', maxHymns: type === 'hymns' ? 2 : 3,
       showHymnTitles: true, bread: '', cup: '',
       welcomeEn: i18n.translate('en', 'projection.welcome'), welcomeZh: i18n.translate(slideLanguage, 'projection.welcome'),
-      clock24: false, ...(type === 'welcome' ? { serviceSchedule: [], scheduleEnabled: true } : {}),
+      clock24: false, welcomeLayout: 'side', welcomeDisplay: 'time-date',
+      ...(type === 'welcome' ? { serviceSchedule: [], scheduleEnabled: true } : {}),
       reminderEn: i18n.translate('en', 'projection.reminder'), reminderZh: i18n.translate(slideLanguage, 'projection.reminder'),
       showReminder: !['communion', 'prayer'].includes(type), textSize: 100,
       ...(isCustomSlide(type) ? { customTitle: '', layout: 'one' } : optionalSlides.includes(type) ? { layout: 'two' } : {}),
@@ -292,9 +345,12 @@
       if (typeof data[key] === typeof result[key]) result[key] = data[key]
     }
     result.richText = normalizeRichText(result)
+    if (!['en', result.slideLanguage].includes(result.primaryLanguage)) result.primaryLanguage = 'en'
     localizeDefault(result, 'welcomeZh', 'projection.welcome')
     if (type === 'prayer') localizeDefault(result, 'bodyZh', 'projection.prayerBody')
     if (type === 'welcome') {
+      if (!['side', 'centered'].includes(result.welcomeLayout)) result.welcomeLayout = 'side'
+      if (!['time-date', 'date-time', 'date-only', 'time-only'].includes(result.welcomeDisplay)) result.welcomeDisplay = 'time-date'
       if (data.serviceSchedule !== undefined && !validServiceSchedule(data.serviceSchedule)) {
         console.error('Invalid service schedule in slide data')
         result.serviceSchedule = []
@@ -450,11 +506,26 @@
   function nextService(schedule, now = new Date()) {
     if (Array.isArray(schedule) && schedule.length === 0) return null
     if (!validServiceSchedule(schedule)) throw new Error('Invalid service schedule')
-    const specialDates = new Set(schedule.filter(entry => entry.date).map(entry => entry.date))
+    const signature = JSON.stringify(schedule)
+    let index = scheduleIndexes.get(schedule)
+    if (index?.signature !== signature) {
+      const dates = [...new Set(schedule.filter(entry => entry.date).map(entry => entry.date))].sort().reverse()
+      const skips = new Map()
+      for (const date of dates) {
+        const [year, month, day] = date.split('-').map(Number)
+        const following = new Date(year, month - 1, day + 7, 12)
+        const key = `${following.getFullYear()}-${String(following.getMonth() + 1).padStart(2, '0')}-${String(following.getDate()).padStart(2, '0')}`
+        skips.set(date, 1 + (skips.get(key) || 0))
+      }
+      index = { signature, skips, entries: schedule.map(entry => ({
+        ...entry, time: entry.start.split(':').map(Number)
+      })) }
+      scheduleIndexes.set(schedule, index)
+    }
     const localDate = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
     let next = null
-    for (const entry of schedule) {
-      const [hour, minute] = entry.start.split(':').map(Number)
+    for (const entry of index.entries) {
+      const [hour, minute] = entry.time
       const start = new Date(now)
       start.setHours(0, 0, 0, 0)
       if (entry.date) {
@@ -465,8 +536,12 @@
       }
       start.setHours(hour, minute, 0, 0)
       if (entry.date && start <= now) continue
-      while (!entry.date && (start <= now || specialDates.has(localDate(start)))) {
+      if (!entry.date && start <= now) {
         start.setDate(start.getDate() + 7)
+        start.setHours(hour, minute, 0, 0)
+      }
+      if (!entry.date && index.skips.has(localDate(start))) {
+        start.setDate(start.getDate() + 7 * index.skips.get(localDate(start)))
         start.setHours(hour, minute, 0, 0)
       }
       if (!next || start < next.start) next = { name: entry.name.trim(), start }
@@ -474,7 +549,7 @@
     return next
   }
 
-  function render(host, payload, now = new Date()) {
+  function render(host, payload, now = new Date(), { autoplayVideo = false } = {}) {
     const data = normalize(payload)
     if (data.embedWebsite) {
       const existing = host.querySelector?.('.slide-website')
@@ -558,14 +633,20 @@
     }
     function bilingual(parent, en, zh, className = '', keys = ['TitleEn', 'TitleZh']) {
       const block = element('div', `bilingual ${className}`, undefined, parent)
-      if (className !== 'slide-title' || en.trim()) textStyle(element('div', 'english-line', en, block), keys[0])
-      if (className !== 'slide-title' || zh.trim()) textStyle(element('div', 'chinese-line', zh, block), keys[1])
+      for (const [text, name, key] of languageOrder([[en, 'english-line', keys[0]], [zh, 'chinese-line', keys[1]]])) {
+        if (className !== 'slide-title' || text.trim()) textStyle(element('div', name, text, block), key)
+      }
       return block
+    }
+    function languageOrder(items) {
+      return data.primaryLanguage === 'en' ? items : [...items].reverse()
     }
     function fixedLabel(parent, className, phrase, keys) {
       const label = element('div', className, undefined, parent)
-      textStyle(element('span', 'fixed-label-en', `${i18n.translate('en', phrase)} `, label), keys[0])
-      textStyle(element('span', 'fixed-label-zh', i18n.translate(data.slideLanguage, phrase), label), keys[1])
+      const labels = languageOrder([['en', 'fixed-label-en', keys[0]], [data.slideLanguage, 'fixed-label-zh', keys[1]]])
+      for (const [index, [language, name, key]] of labels.entries()) {
+        textStyle(element('span', name, `${i18n.translate(language, phrase)}${index === 0 ? ' ' : ''}`, label), key)
+      }
       return label
     }
     if (data.embedWebsite) {
@@ -578,16 +659,32 @@
         message.setAttribute('role', 'alert')
         return
       }
+      const parsed = new URL(url)
+      const youtube = youtubeEmbedURL(parsed, autoplayVideo)
+      if (!youtube && directVideoURL(parsed)) {
+        const video = element('video', 'slide-website slide-video')
+        video.dataset.url = data.websiteUrl
+        video.controls = true
+        video.preload = 'metadata'
+        video.src = url
+        video.addEventListener('error', () => {
+          if (host.querySelector('.slide-website') !== video) return
+          const message = element('div', 'website-error', 'Video failed to load. Check the URL, format and internet connection.')
+          message.setAttribute('role', 'alert')
+        })
+        if (autoplayVideo) video.play().catch(error => console.error('Unable to autoplay video', error))
+        return
+      }
       const frame = element('iframe', 'slide-website')
       frame.title = `${slides.find(slide => slide.id === data.type).label} website`
       frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-presentation')
       frame.setAttribute('referrerpolicy', 'no-referrer')
-      frame.setAttribute('allow', 'fullscreen')
+      frame.setAttribute('allow', youtube && autoplayVideo ? 'autoplay; fullscreen' : 'fullscreen')
       frame.dataset.url = data.websiteUrl
       frame.addEventListener('error', () => {
         element('div', 'website-error', 'Website failed to load. Check the embed URL and internet connection.')
       })
-      frame.src = url
+      frame.src = youtube || url
       return
     }
     function hymn(parent) {
@@ -609,8 +706,9 @@
       const title = data.showHymnTitles && data.selectedHymn ? hymnTitle(data.selectedHymn, data.slideLanguage) : null
       if (title) {
         const caption = element('div', 'hymn-caption', undefined, lines)
-        if (title.en) element('div', 'hymn-caption-en', title.en, caption)
-        if (title.zh) element('div', 'hymn-caption-zh', title.zh, caption)
+        for (const [text, name] of languageOrder([[title.en, 'hymn-caption-en'], [title.zh, 'hymn-caption-zh']])) {
+          if (text) element('div', name, text, caption)
+        }
       }
     }
     function stylePart(node, part) {
@@ -639,30 +737,33 @@
       logo.alt = `True Jesus Church ${i18n.translate(data.slideLanguage, 'app.logoAlt')}`
     }
     if (data.type === 'welcome') {
+      host.className += ` welcome-layout-${data.welcomeLayout} welcome-display-${data.welcomeDisplay}`
       const sidebar = element('div', 'welcome-sidebar')
       sidebar.appendChild(logo)
       const message = element('div', 'bilingual welcome-message', undefined, sidebar)
-      for (const [key, className, style] of [['welcomeEn', 'english-line', 'WelcomeEn'], ['welcomeZh', 'chinese-line', 'WelcomeZh']]) {
+      for (const [key, className, style] of languageOrder([['welcomeEn', 'english-line', 'WelcomeEn'], ['welcomeZh', 'chinese-line', 'WelcomeZh']])) {
         const node = textStyle(element('div', className, undefined, message), style)
         if (!formattedText(node, key)) node.textContent = data[key]
       }
       if (data.showReminder) {
-        const reminder = element('div', 'welcome-reminder', undefined, sidebar)
+        const reminder = element('div', 'welcome-reminder', undefined, data.welcomeLayout === 'side' ? sidebar : host)
         deviceIcons(reminder, element)
         bilingual(reminder, data.reminderEn, data.reminderZh, '', ['ReminderEn', 'ReminderZh'])
       }
       const panel = element('div', 'welcome-clock')
       const values = clock(data, now)
       const time = textStyle(element('div', 'clock-time', values.time, panel), 'Clock')
+      time.hidden = data.welcomeDisplay === 'date-only'
       time.dataset.scheduleMinute = localMinuteKey(now)
       const date = textStyle(element('div', 'clock-date', values.date, panel), 'Date')
+      date.hidden = data.welcomeDisplay === 'time-only'
       date.dataset.date = localDateKey(now)
       const next = data.scheduleEnabled ? nextService(data.serviceSchedule, now) : null
       if (next) {
         const section = element('div', 'welcome-next-service', undefined, panel)
         section.dataset.name = next.name
         section.dataset.start = String(next.start.getTime())
-        element('div', 'welcome-next-label', `${i18n.translate('en', 'projection.nextSession')} · ${i18n.translate(data.slideLanguage, 'projection.nextSession')}`, section)
+        element('div', 'welcome-next-label', languageOrder(['en', data.slideLanguage]).map(language => i18n.translate(language, 'projection.nextSession')).join(' · '), section)
         element('div', 'welcome-next-name', next.name, section)
         const time = next.start.toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', hour12: !data.clock24 })
         element('div', 'welcome-next-time', `${formatDate(next.start, false)} · ${time}`, section)
@@ -686,8 +787,9 @@
       const reminder = element('div', 'slide-reminder', undefined, footer)
       deviceIcons(reminder, element, true)
       const text = element('span', 'reminder-text', undefined, reminder)
-      textStyle(element('span', 'reminder-en', `${data.reminderEn} `, text), 'ReminderEn')
-      textStyle(element('span', 'reminder-zh', data.reminderZh, text), 'ReminderZh')
+      for (const [value, name, key] of languageOrder([[data.reminderEn, 'reminder-en', 'ReminderEn'], [data.reminderZh, 'reminder-zh', 'ReminderZh']])) {
+        textStyle(element('span', name, `${value} `, text), key)
+      }
     }
     if (data.type === 'service') {
       bilingual(host, data.englishTitle, data.chineseTitle, 'service-title')
@@ -710,8 +812,9 @@
       const chineseBook = data.chineseBook.trim()
       if (englishBook || chineseBook) {
         const books = element('div', 'bible-books', undefined, reference)
-        if (englishBook) textStyle(element('div', 'english-line', englishBook, books), 'EnglishBook')
-        if (chineseBook) textStyle(element('div', 'chinese-line', chineseBook, books), 'ChineseBook')
+        for (const [text, name, key] of languageOrder([[englishBook, 'english-line', 'EnglishBook'], [chineseBook, 'chinese-line', 'ChineseBook']])) {
+          if (text) textStyle(element('div', name, text, books), key)
+        }
       }
       const numbers = [data.chapter.trim(), data.verse.trim()]
       const bibleNumbers = element('div', 'bible-numbers', undefined, reference)
@@ -740,7 +843,7 @@
       for (const name of layout?.className.split(' ').filter(Boolean) || []) content.classList.add(name)
       // Custom slides in a one-column layout keep their additional content in the draft without showing it.
       const blocks = custom && layout?.columns === 1 ? [['en', data.bodyEn]] : [['en', data.bodyEn], ['zh', data.bodyZh]]
-      for (const [language, text] of blocks) {
+      for (const [language, text] of languageOrder(blocks)) {
         if (!text.trim()) continue
         const column = element('div', `text-column text-${language}`, undefined, content)
         textStyle(column, language === 'en' ? 'BodyEn' : 'BodyZh')
@@ -807,12 +910,12 @@
 
   function fitClockTime(host) {
     const time = host.querySelector('.clock-time')
-    if (!time) return
-    const date = host.querySelector('.clock-date')
+    if (!time || time.hidden) return
     time.style.fontSize = ''
     const style = getComputedStyle(time)
     let size = parseFloat(style.fontSize)
-    const dateWidth = date?.clientWidth
+    const date = host.classList?.contains('welcome-layout-side') ? host.querySelector('.clock-date') : null
+    const dateWidth = date && !date.hidden ? date.clientWidth : 0
     if (dateWidth) {
       time.style.width = 'max-content'
       const matchedSize = size * dateWidth / time.clientWidth
@@ -855,7 +958,7 @@
     if (date && date.dataset.date !== dateKey) {
       date.textContent = formatDate(now)
       date.dataset.date = dateKey
-      fitContentFont(date)
+      if (!date.hidden) fitContentFont(date)
       fitClockTime(host)
     }
     return false
@@ -920,7 +1023,7 @@
     if (communionBodies.length) communionBodies.forEach(fitContentFont)
     else if (content) fitContentFont(content)
     for (const node of host.querySelectorAll('.renderer-text-field')) {
-      if (node === time || node.classList.contains('slide-service-label')) continue
+      if (node === time || node.hidden || node.classList.contains('slide-service-label')) continue
       fitFontSize(node, 12)
     }
     if (time) fitClockTime(host)
@@ -933,10 +1036,10 @@
           && titleBounds.top >= canvasBounds.top && titleBounds.bottom <= canvasBounds.bottom
       })())
     return titleFits && !communionBodies.some(overflows) &&
-      !Array.from(host.querySelectorAll('.slide-content, .bilingual, .bible-numbers, .device-banner, .slide-reminder, .clock-date, .slide-service-label, .clock-time, .welcome-next-service')).some(overflows)
+      !Array.from(host.querySelectorAll('.slide-content, .bilingual, .bible-numbers, .device-banner, .slide-reminder, .clock-date, .slide-service-label, .clock-time, .welcome-sidebar, .welcome-reminder, .welcome-clock, .welcome-next-service')).some(node => !node.hidden && overflows(node))
   }
 
-  const api = { slides, optionalSlides, projectorRatios, projectorFrameSize, layouts, isCustomSlide, textStyleFields, styleFieldsFor, defaults, defaultBodyZhColor, migrateLabelColors, normalize, slideForOutput, chineseText, setSlidePresets, hymnNumbers, setHymnTitles, hymnTitle, visibleHymns, communionParts, communionStyles, fontFamilies, websiteSlides, websiteURL, googleSlidesEmbedURL, clock, validServiceSchedule, nextService, render, updateWelcomeClock, fit, textSizes, textLimit, textAttributes, prayerRuns }
+  const api = { slides, optionalSlides, projectorRatios, projectorFrameSize, layouts, isCustomSlide, normalizeOutputOrder, moveOutputSlide, reorderOutputSlide, textStyleFields, styleFieldsFor, defaults, defaultBodyZhColor, migrateLabelColors, normalize, slideForOutput, chineseText, setSlidePresets, hymnNumbers, setHymnTitles, hymnTitle, visibleHymns, communionParts, communionStyles, fontFamilies, websiteSlides, websiteURL, googleSlidesEmbedURL, clock, validServiceSchedule, nextService, render, updateWelcomeClock, fit, textSizes, textLimit, textAttributes, prayerRuns }
   if (commonJS) module.exports = api
   else root.Presentation = api
 })(typeof window !== 'undefined' ? window : globalThis)

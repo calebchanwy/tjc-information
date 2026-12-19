@@ -1,6 +1,20 @@
 const projectorSlide = document.getElementById('projector-slide')
 let liveSlide = null
 let aspectRatio = 'auto'
+let fitFrame = null
+let resizePending = false
+
+function scheduleProjectorFit(resize = false) {
+  resizePending ||= resize
+  if (fitFrame !== null) return
+  fitFrame = requestAnimationFrame(() => {
+    fitFrame = null
+    const shouldResize = resizePending
+    resizePending = false
+    if (shouldResize) resizeProjector()
+    else window.Presentation.fit(projectorSlide)
+  })
+}
 
 function resizeProjector() {
   const size = window.Presentation.projectorFrameSize(window.innerWidth, window.innerHeight, aspectRatio)
@@ -20,7 +34,7 @@ function updateProjectorAspectRatio(size) {
 
 function showSlide(data) {
   liveSlide = window.Presentation.normalize(data)
-  window.Presentation.render(projectorSlide, liveSlide)
+  window.Presentation.render(projectorSlide, liveSlide, new Date(), { autoplayVideo: true })
   window.Presentation.fit(projectorSlide)
 }
 
@@ -30,7 +44,7 @@ else showSlide({ type: 'welcome' })
 window.electronAPI?.onProjectorSize?.(updateProjectorAspectRatio)
 window.electronAPI?.getProjectorSize?.().then(updateProjectorAspectRatio)
   .catch(error => console.error('Unable to read the projector aspect ratio', error))
-window.addEventListener('resize', resizeProjector)
+window.addEventListener('resize', () => scheduleProjectorFit(true))
 fetch('data/hymns.json').then(response => {
   if (!response.ok) throw new Error(`Failed to load hymn titles: ${response.status}`)
   return response.json()
@@ -42,5 +56,5 @@ setInterval(() => {
   if (liveSlide?.type !== 'welcome') return
   if (window.Presentation.updateWelcomeClock(projectorSlide, liveSlide)) showSlide(liveSlide)
 }, 1000)
-document.fonts.ready.then(() => window.Presentation.fit(projectorSlide))
-document.fonts.addEventListener('loadingdone', () => window.Presentation.fit(projectorSlide))
+document.fonts.ready.then(() => scheduleProjectorFit())
+document.fonts.addEventListener('loadingdone', () => scheduleProjectorFit())

@@ -12,7 +12,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   flushSettings: controls => ipcRenderer.sendSync('settings:flush', { revision: ++settingsRevision, controls }),
   backupSettings: () => ipcRenderer.invoke('settings:backup'),
   restoreSettings: () => ipcRenderer.invoke('settings:restore'),
-  setLanguage: language => ipcRenderer.invoke('app:set-language', language),
+  setLanguage: (language, primary, secondary) => ipcRenderer.invoke('app:set-language', language, primary, secondary),
   checkForAppUpdate: () => ipcRenderer.invoke('app:check-for-update'),
   downloadAppUpdate: () => ipcRenderer.invoke('app:download-update'),
   openGitHubProject: () => ipcRenderer.invoke('app:open-github-project'),

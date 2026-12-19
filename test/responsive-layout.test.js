@@ -1,0 +1,15 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+
+test('Control Center uses available content width and viewport height without preview caps', () => {
+  const styles = fs.readFileSync(path.join(__dirname, '../src/styles/presentation.css'), 'utf8')
+  assert.match(styles, /container:\s*admin-workspace \/ inline-size/)
+  assert.match(styles, /@container admin-workspace \(min-width: 900px\)/)
+  assert.match(styles, /\.admin-page > \.min-h-screen\s*\{[^}]*height: 100dvh;[^}]*overflow: hidden;/)
+  assert.match(styles, /\.admin-page main\s*\{[^}]*min-height: 0;[^}]*overflow-y: auto;/)
+  assert.match(styles, /\.admin-page \.editor-controls\s*\{[^}]*min-height: 0;[^}]*overflow-y: auto;/)
+  assert.doesNotMatch(styles, /min-width: 1200px\) and \(min-height: 800px/)
+  assert.doesNotMatch(styles, /\.draft-preview \.slide-frame\s*\{[^}]*max-width:/)
+})
