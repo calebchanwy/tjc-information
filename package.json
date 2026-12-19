@@ -1,6 +1,6 @@
 {
   "name": "tjc-information",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "A desktop application providing information for worship attendees of the True Jesus Church",
   "main": "src/main.js",
   "engines": {
