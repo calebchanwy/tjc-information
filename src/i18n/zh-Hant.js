@@ -45,7 +45,6 @@
     "live.blank": "投影機正顯示空白畫面",
     "live.showing": "投影中：{label}",
     "live.badge": "投影中",
-    "live.show": "投影",
     "output.title": "投影輸出",
     "output.reorder": "調整投影投影片順序",
     "output.reorderSlide": "調整{label}的順序",

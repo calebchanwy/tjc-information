@@ -45,7 +45,6 @@
     "live.blank": "投影仪正在显示空白画面",
     "live.showing": "投影中：{label}",
     "live.badge": "投影中",
-    "live.show": "投影",
     "output.title": "投影输出",
     "output.reorder": "调整投影幻灯片顺序",
     "output.reorderSlide": "调整{label}的顺序",

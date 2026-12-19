@@ -45,7 +45,6 @@
     "live.blank": "Projector is blank",
     "live.showing": "Live: {label}",
     "live.badge": "LIVE",
-    "live.show": "Show slide",
     "output.title": "Projector output",
     "output.reorder": "Reorder output slides",
     "output.reorderSlide": "Reorder {label}",

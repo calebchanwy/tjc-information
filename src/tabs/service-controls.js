@@ -192,7 +192,7 @@ window.initServiceControls = function () {
       const active = button.dataset.slide === liveType
       if (button.getAttribute('aria-pressed') === String(active)) return
       button.setAttribute('aria-pressed', String(active))
-      i18n.setText(button.querySelector('.output-slide-state'), active ? 'live.badge' : 'live.show')
+      i18n.setText(button.querySelector('.output-slide-state'), active ? 'live.badge' : '')
     })
   }
   function googleSlidesDeck(slide) {
@@ -420,7 +420,7 @@ window.initServiceControls = function () {
     show.setAttribute('aria-pressed', 'false')
     const state = document.createElement('span')
     state.className = 'output-slide-state'
-    i18n.setText(state, 'live.show')
+    i18n.setText(state, '')
     show.append(icon.cloneNode(true), caption.cloneNode(true), state)
     if (!blank && slide.id !== 'welcome') {
       const prepare = () => requestIdleCallback(() => {
