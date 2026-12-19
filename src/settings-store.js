@@ -47,6 +47,27 @@ function writeJSON(file, data) {
   }
 }
 
+async function writeJSONAsync(file, data, shouldCommit) {
+  const temporary = `${file}.${randomUUID()}.tmp`
+  let handle
+  let temporaryExists = true
+  try {
+    await fs.promises.mkdir(path.dirname(file), { recursive: true })
+    handle = await fs.promises.open(temporary, 'wx', 0o600)
+    await handle.writeFile(JSON.stringify(data))
+    await handle.sync()
+    await handle.close()
+    handle = null
+    if (shouldCommit()) {
+      fs.renameSync(temporary, file)
+      temporaryExists = false
+    }
+  } finally {
+    if (handle) await handle.close()
+    if (temporaryExists) await fs.promises.rm(temporary, { force: true })
+  }
+}
+
 function createSettingsStore(directory) {
   const file = path.join(directory, 'profile.json')
   let current
@@ -71,7 +92,13 @@ function createSettingsStore(directory) {
   function enqueueWrite(version, next) {
     const operation = writes.then(async () => {
       if (!current) throw new Error('Settings could not be loaded')
-      if (version === writeVersion) persist(next)
+      if (version === writeVersion) {
+        await writeJSONAsync(file, next, () => version === writeVersion)
+        if (version === writeVersion) {
+          current = next
+          desired = next
+        }
+      }
       return true
     })
     writes = operation.catch(() => {})

@@ -97,18 +97,65 @@ test('saved slides, preferences and projector survive restart and a backup round
   assert.deepEqual(readBackup(path.join(directory, 'before-restore.json')), changed)
 })
 
+test('async settings writes persist a complete snapshot', async t => {
+  const directory = temporaryProfile(t)
+  const store = createSettingsStore(directory)
+  store.load()
+
+  const controls = { ...savedSlides(), language: 'en' }
+  await store.saveAsync(controls)
+
+  assert.deepEqual(store.controls, controls)
+  assert.deepEqual(createSettingsStore(directory).load().controls, controls)
+})
+
 test('an async settings write cannot overwrite a newer close-time flush', async t => {
   const directory = temporaryProfile(t)
   const file = path.join(directory, 'profile.json')
   const store = createSettingsStore(directory)
   store.load()
+
+  let releaseWrite
+  let signalWriteStarted
+  const writeStarted = new Promise(resolve => { signalWriteStarted = resolve })
+  const writeGate = new Promise(resolve => { releaseWrite = resolve })
+  const openFile = fs.promises.open
+  const open = t.mock.method(fs.promises, 'open', async (...args) => {
+    if (String(args[0]).endsWith('.tmp')) {
+      signalWriteStarted()
+      await writeGate
+    }
+    return openFile(...args)
+  })
+
   const pendingWrite = store.saveAsync(savedSlides())
+  await writeStarted
   const flushed = { ...savedSlides(), language: 'en' }
   store.save(flushed)
+  releaseWrite()
   await pendingWrite
 
   assert.deepEqual(store.controls, flushed)
   assert.deepEqual(readBackup(file).controls, flushed)
+  assert.deepEqual(fs.readdirSync(directory), ['profile.json'])
+  open.mock.restore()
+})
+
+test('a failed async settings replacement preserves the previous profile and removes its temporary file', async t => {
+  const directory = temporaryProfile(t)
+  const file = path.join(directory, 'profile.json')
+  const store = createSettingsStore(directory)
+  store.load()
+  store.save(savedSlides())
+  const previous = readBackup(file)
+  const rename = t.mock.method(fs, 'renameSync', () => { throw new Error('Disk full') })
+
+  await assert.rejects(store.saveAsync({ ...savedSlides(), language: 'en' }), /Disk full/)
+
+  assert.deepEqual(store.controls, previous.controls)
+  assert.deepEqual(readBackup(file), previous)
+  assert.deepEqual(fs.readdirSync(directory), ['profile.json'])
+  rename.mock.restore()
 })
 
 test('invalid restores, failed saves and startup after corruption preserve the original file', t => {

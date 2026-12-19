@@ -82,13 +82,13 @@ window.initServiceControls = function () {
   let previewRefreshPending = false
   let previewTimer
   let previewRetryAt = 0
-  const previewFallbackDelay = 15000
+  const previewFallbackDelay = 30000
   let revision = 0
   let scheduledSave = null
   let scheduledSaveTimer = null
   let pendingSave = null
   let saveRevision = 0
-  let previewFrame = null
+  let draftPreviewTimer = null
   let statusFrame = null
   let projectorShape = '16/9'
   const validatedSlides = new Map()
@@ -725,11 +725,11 @@ window.initServiceControls = function () {
     scheduleDraftStatus()
   }
   function scheduleDraftPreview() {
-    if (previewFrame !== null) return
-    previewFrame = requestAnimationFrame(() => {
-      previewFrame = null
+    if (draftPreviewTimer !== null) return
+    draftPreviewTimer = setTimeout(() => {
+      draftPreviewTimer = null
       preview()
-    })
+    }, 50)
   }
   function scheduleDraftStatus() {
     if (statusFrame !== null) return

@@ -272,7 +272,10 @@ test('formatted drafts round-trip through output with inline styles, paragraphs 
 
 test('discard mismatched, embedded or unsupported formatting without losing plain text', () => {
   const data = { type: 'requests', bodyEn: '<img>', bodyZh: '代禱' }
-  for (const ops of [null, [{ insert: 'old\n', attributes: { bold: true } }], [{ insert: { image: 'x' } }]]) {
+  for (const ops of [
+    null, [{ insert: 'old\n', attributes: { bold: true } }],
+    [{ insert: { image: 'x' } }], [{ insert: { formula: 'x' } }], [{ insert: { video: 'https://example.test' } }]
+  ]) {
     const normalized = presentation.normalize({ ...data, richText: { bodyEn: ops } })
     assert.deepEqual(normalized.richText, {})
     assert.equal(normalized.bodyEn, data.bodyEn)
