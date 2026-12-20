@@ -42,6 +42,8 @@
 .chinese-line { color: var(--accent); }
 .bilingual { white-space: pre-wrap; overflow-wrap: anywhere; }
 .renderer-text-field { font-size: calc(1em * var(--field-scale, 1)); }
+/* Match Latin capital height to the Chinese glyph height, not the font's em box. */
+.optical-english-heading { font-size: calc(1em * var(--optical-scale, 1) * var(--field-scale, 1)); }
 .slide-service-label.renderer-text-field { font-size: calc(14px * var(--field-scale, 1)); }
 .slide-title { position: absolute; top: 13px; left: 22px; width: 676px; text-align: center; font-size: 28px; font-weight: 600; line-height: 1.45; }
 .slide-hymns .slide-title { top: 16px; font-size: 36px; line-height: 1.35; }
@@ -128,7 +130,7 @@
 .slide-service .slide-logo { top: 28px; left: 32px; bottom: auto; }
 .slide-service .slide-service-label { top: 40px; right: 34px; bottom: auto; }
 .slide-service .slide-reminder { left: 50%; right: auto; width: max-content; transform: translateX(-50%); bottom: 21px; }
-.service-title { position: absolute; left: 40px; right: 40px; top: 48%; transform: translateY(-50%); text-align: center; font-size: 38px; font-weight: 600; line-height: 1.35; }
+.service-title { position: absolute; left: 40px; right: 40px; top: 48%; transform: translateY(-50%); text-align: center; font-size: 38px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
 .slide-communion .slide-content { display: grid; grid-template: minmax(0, 1fr) / repeat(2, minmax(0, 1fr)); bottom: 20px; font-size: calc(23px * var(--text-scale)); }
 .communion-hymns, .communion-part { display: grid; grid-template-rows: auto minmax(0, 1fr); }
 .communion-hymns { border-right: 1px solid var(--accent); padding-right: 12px; }

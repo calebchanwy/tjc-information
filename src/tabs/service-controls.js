@@ -1074,6 +1074,13 @@ window.initServiceControls = function () {
     else get(key === 'textSize' ? 'draft-formatting' : 'slide-fields').appendChild(label)
     if (key === 'textSize') input.addEventListener('input', () => updateAppearance(get('style-slide').value, key, input))
     else if (!bibleReferenceKeys.includes(key)) input.addEventListener('input', update)
+    if ([...titleKeys, 'customTitle'].includes(key)) input.addEventListener('blur', () => {
+      const trimmed = input.value.trim()
+      if (trimmed !== input.value) {
+        input.value = trimmed
+        update()
+      }
+    })
   }
   const serviceLabel = document.createElement('div')
   serviceLabel.className = 'control-field'

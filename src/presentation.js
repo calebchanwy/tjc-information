@@ -356,6 +356,9 @@
       if (key === 'type' || key === 'slideLanguage' || key === 'reminderEn' || key === 'reminderZh') continue
       if (typeof data[key] === typeof result[key]) result[key] = data[key]
     }
+    for (const key of ['englishTitle', 'chineseTitle', 'customTitle']) {
+      if (typeof result[key] === 'string') result[key] = result[key].trim()
+    }
     result.richText = normalizeRichText(result)
     if (type === 'pdf') {
       result.pdfPages = Number.isSafeInteger(result.pdfPages) && result.pdfPages >= 0 ? result.pdfPages : 0
@@ -595,6 +598,9 @@
     function textStyle(node, key, useHymnColor = false) {
       node.className = `${node.className} renderer-text-field`
       const font = data[`style${key}Font`]
+      if (['TitleEn', 'HeadingEn', 'BibleLabelEn', 'EnglishBook'].includes(key) && (!font || font === 'Source Sans Pro')) {
+        node.className += ' optical-english-heading'
+      }
       if (font) node.style.fontFamily = `"${font}", var(--slide-font)`
       node.style.setProperty('--field-scale', data[`style${key}Size`] / 100)
       if (useHymnColor) node.style.setProperty('--hymn-color', data[`style${key}Color`])
@@ -990,6 +996,32 @@
     return false
   }
 
+  const opticalContexts = new WeakMap()
+  function matchHeadingHeights(host) {
+    const fields = host.querySelectorAll('.optical-english-heading')
+    if (!fields.length) return
+    let context = opticalContexts.get(host.ownerDocument)
+    if (!context) {
+      context = host.ownerDocument.createElement('canvas').getContext('2d')
+      if (!context) return
+      opticalContexts.set(host.ownerDocument, context)
+    }
+    for (const english of fields) {
+      const chinese = english.parentElement.querySelector('.chinese-line, .fixed-label-zh')
+      english.style.removeProperty('--optical-scale')
+      if (!chinese || !english.textContent.trim() || !chinese.textContent.trim()) continue
+      const height = node => {
+        const style = getComputedStyle(node)
+        context.font = `${style.fontStyle} ${style.fontWeight} 100px ${style.fontFamily}`
+        const metrics = context.measureText(node.textContent.trim())
+        return metrics.actualBoundingBoxAscent + metrics.actualBoundingBoxDescent
+      }
+      const englishHeight = height(english)
+      const chineseHeight = height(chinese)
+      if (englishHeight > 0 && chineseHeight > 0) english.style.setProperty('--optical-scale', chineseHeight / englishHeight)
+    }
+  }
+
   function fit(host) {
     const frame = host.parentElement
     if (!frame.clientWidth || !frame.clientHeight) return true
@@ -1001,26 +1033,39 @@
       root.PDFPresenter?.resize(host)
       return true
     }
+    matchHeadingHeights(host)
     const time = host.querySelector('.clock-time')
     const title = host.querySelector('.slide-title, .slide-heading, .service-title')
     const rule = host.querySelector('.slide-rule')
     const content = host.querySelector('.slide-content')
     let titleLimit
+    let titleOverflows
+    const serviceTitle = title && !rule && title.classList.contains('service-title')
     if (title) {
       if (rule) {
         rule.hidden = false
         rule.style.top = ''
         titleLimit = rule.getBoundingClientRect().top
       }
-      const canvas = !rule && title.classList.contains('service-title') ? host.getBoundingClientRect() : null
-      const titleOverflows = () => rule
+      titleOverflows = () => rule
         ? title.getBoundingClientRect().bottom > titleLimit - 8 * scale
-        : canvas && (() => {
+        : serviceTitle && (() => {
+          const canvas = host.getBoundingClientRect()
+          const logo = host.querySelector('.slide-logo')
+          const serviceLabel = host.querySelector('.slide-service-label')
+          const footer = host.querySelector('.slide-footer')
+          const reminder = host.querySelector('.slide-reminder')
+          const safeTop = Math.max(canvas.top + 16 * scale,
+            logo && !logo.hidden ? logo.getBoundingClientRect().bottom + 16 * scale : canvas.top,
+            serviceLabel && !serviceLabel.hidden ? serviceLabel.getBoundingClientRect().bottom + 16 * scale : canvas.top)
+          const safeBottom = Math.min(canvas.bottom - 16 * scale,
+            footer && !footer.hidden ? footer.getBoundingClientRect().top - 16 * scale : canvas.bottom,
+            reminder && !reminder.hidden ? reminder.getBoundingClientRect().top - 16 * scale : canvas.bottom)
           const bounds = title.getBoundingClientRect()
           return bounds.left < canvas.left || bounds.right > canvas.right
-            || bounds.top < canvas.top || bounds.bottom > canvas.bottom
+            || bounds.top < safeTop || bounds.bottom > safeBottom || overflows(title)
         })()
-      fitFontSize(title, 14, titleOverflows)
+      if (!serviceTitle) fitFontSize(title, 14, titleOverflows)
       if (rule && content) {
         const hasTitle = Boolean(title.textContent.trim())
         const titleBottom = (title.getBoundingClientRect().bottom - host.getBoundingClientRect().top) / scale
@@ -1053,18 +1098,16 @@
     if (communionBodies.length) communionBodies.forEach(fitContentFont)
     else if (content) fitContentFont(content)
     for (const node of host.querySelectorAll('.renderer-text-field')) {
-      if (node === time || node.hidden || node.classList.contains('slide-service-label')) continue
+      if (node === time || node.hidden || node.classList.contains('slide-service-label')
+        || (serviceTitle && node.parentElement === title)) continue
       fitFontSize(node, 12)
     }
+    // Fit the paired titles together after the surrounding text has its final dimensions.
+    if (serviceTitle) fitFontSize(title, 1, titleOverflows)
     if (time) fitClockTime(host)
     const titleFits = !title || (rule
       ? title.getBoundingClientRect().bottom <= titleLimit
-      : !title.classList.contains('service-title') || (() => {
-        const titleBounds = title.getBoundingClientRect()
-        const canvasBounds = host.getBoundingClientRect()
-        return titleBounds.left >= canvasBounds.left && titleBounds.right <= canvasBounds.right
-          && titleBounds.top >= canvasBounds.top && titleBounds.bottom <= canvasBounds.bottom
-      })())
+      : !serviceTitle || !titleOverflows())
     return titleFits && !communionBodies.some(overflows) &&
       !Array.from(host.querySelectorAll('.slide-content, .bilingual, .bible-numbers, .device-banner, .slide-reminder, .clock-date, .slide-service-label, .clock-time, .welcome-sidebar, .welcome-reminder, .welcome-clock, .welcome-next-service')).some(node => !node.hidden && overflows(node))
   }

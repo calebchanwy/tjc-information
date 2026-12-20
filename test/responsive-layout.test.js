@@ -67,3 +67,14 @@ test('remote stacks on phones and separates preview and slides on wider devices'
   assert.match(html, /id="youtube-preview"[^>]*tabindex="-1"/)
   assert.match(styles, /\.preview iframe\s*\{[^}]*aspect-ratio: 16 \/ 9;[^}]*pointer-events: none/)
 })
+
+test('service titles wrap long words and fitting reserves logo, label and footer space', () => {
+  const styles = fs.readFileSync(path.join(__dirname, '../src/styles/presentation.css'), 'utf8')
+  const source = fs.readFileSync(path.join(__dirname, '../src/presentation.js'), 'utf8')
+  assert.match(styles, /\.service-title\s*\{[^}]*overflow-wrap: anywhere;/)
+  assert.match(source, /const logo = host.querySelector\('\.slide-logo'\)/)
+  assert.match(source, /logo\.getBoundingClientRect\(\)\.bottom \+ 16 \* scale/)
+  assert.match(source, /serviceLabel\.getBoundingClientRect\(\)\.bottom \+ 16 \* scale/)
+  assert.match(source, /footer\.getBoundingClientRect\(\)\.top - 16 \* scale/)
+  assert.match(source, /bounds\.top < safeTop \|\| bounds\.bottom > safeBottom \|\| overflows\(title\)/)
+})

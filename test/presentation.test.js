@@ -476,6 +476,70 @@ test('individual fonts survive draft storage and leave unconfigured text on its 
   assert.equal(fontFor('John'), '"Playfair Display", var(--slide-font)')
 })
 
+test('title normalization trims surrounding whitespace while preserving internal spaces and body text', () => {
+  for (const type of ['bible', 'hymns', 'service', 'custom-1']) {
+    const data = presentation.normalize({ type, englishTitle: ' \t Sunday  Service \n',
+      chineseTitle: '\u3000 安息日 聚會 \u3000', customTitle: '  Custom  slide  ', bodyEn: '  Body text  ' })
+    assert.equal(data.englishTitle, 'Sunday  Service')
+    assert.equal(data.chineseTitle, '安息日 聚會')
+    if (type === 'custom-1') {
+      assert.equal(data.customTitle, 'Custom  slide')
+      assert.equal(data.bodyEn, '  Body text  ')
+    }
+    assert.equal(presentation.normalize({ type, englishTitle: ' \t\n ' }).englishTitle, '')
+  }
+})
+
+test('default English headings and Bible books receive optical sizing without changing custom fonts or body text', () => {
+  for (const primaryLanguage of ['en', 'zh-Hant']) {
+    const h = makeHost()
+    presentation.render(h.host, { type: 'bible', primaryLanguage,
+      englishTitle: 'Title', chineseTitle: '題目', englishBook: 'Genesis', chineseBook: '創世記' })
+    for (const text of ['Title', 'Genesis', 'BIBLE VERSE']) {
+      assert.match(h.nodes.find(node => node.textContent.trim() === text).className, /optical-english-heading/)
+    }
+    for (const text of ['題目', '創世記']) {
+      assert.doesNotMatch(h.nodes.find(node => node.textContent === text).className, /optical-english-heading/)
+    }
+  }
+  const custom = makeHost()
+  presentation.render(custom.host, { type: 'bible', englishTitle: 'Title', englishBook: 'Genesis',
+    styleTitleEnFont: 'Georgia', styleEnglishBookFont: 'Playfair Display' })
+  for (const text of ['Title', 'Genesis']) {
+    assert.doesNotMatch(custom.nodes.find(node => node.textContent === text).className, /optical-english-heading/)
+  }
+  const styles = fs.readFileSync(path.join(__dirname, '../src/styles/presentation.css'), 'utf8')
+  assert.match(styles, /\.optical-english-heading\s*\{ font-size: calc\(1em \* var\(--optical-scale, 1\) \* var\(--field-scale, 1\)\); \}/)
+})
+
+test('optical heading matching uses actual glyph heights and updates when the words change', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../src/presentation.js'), 'utf8')
+  const properties = {}
+  const chinese = { textContent: '創世記' }
+  const english = { textContent: 'Genesis', parentElement: { querySelector: () => chinese },
+    style: { removeProperty: key => { delete properties[key] }, setProperty: (key, value) => { properties[key] = value } } }
+  let canvases = 0
+  const document = { createElement: () => {
+    canvases++
+    return { getContext: () => ({ measureText: text => ({
+      actualBoundingBoxAscent: text === '創世記' ? 90 : text === 'Genesis' ? 70 : 85,
+      actualBoundingBoxDescent: 0
+    }) }) }
+  } }
+  const context = vm.createContext({ WeakMap, getComputedStyle: () => ({ fontStyle: 'normal', fontWeight: '600', fontFamily: 'Source Sans Pro' }) })
+  vm.runInContext(source.slice(source.indexOf('  const opticalContexts'), source.indexOf('  function fit(host)')), context)
+  const host = { ownerDocument: document, querySelectorAll: () => [english] }
+  context.matchHeadingHeights(host)
+  assert.equal(properties['--optical-scale'], 90 / 70)
+  english.textContent = 'Sunday Service'
+  context.matchHeadingHeights(host)
+  assert.equal(properties['--optical-scale'], 90 / 85)
+  assert.equal(canvases, 1)
+  chinese.textContent = ''
+  context.matchHeadingHeights(host)
+  assert.equal(properties['--optical-scale'], undefined)
+})
+
 test('renderer styles bilingual text, fixed labels, Bible numbers and selected hymn colors', () => {
   const bible = makeHost()
   presentation.render(bible.host, {
@@ -1357,6 +1421,53 @@ test('fit reduces an oversized service title while preserving its style as the b
   try {
     assert.equal(presentation.fit(host), true)
     assert.equal(title.style.fontSize, '35px')
+  } finally {
+    if (originalGetComputedStyle === undefined) delete global.getComputedStyle
+    else global.getComputedStyle = originalGetComputedStyle
+  }
+})
+
+test('service titles fit inside logo and footer bounds and scale both languages together', () => {
+  const originalGetComputedStyle = global.getComputedStyle
+  global.getComputedStyle = node => ({ fontSize: node.style.fontSize || '38px' })
+  try {
+    for (const scale of [0.5, 1, 2]) {
+      for (const [logoBottom, footerTop, expectedSize] of [[110, 340, 22], [62, 270, 20]]) {
+        const title = {
+          classList: { contains: name => name === 'service-title' },
+          style: {},
+          getBoundingClientRect() {
+            const size = parseFloat(this.style.fontSize || '38')
+            return { left: 40 * scale, right: 680 * scale,
+              top: (194 - size * 3) * scale, bottom: (194 + size * 3) * scale }
+          }
+        }
+        const field = { parentElement: title, style: {},
+          classList: { contains: () => false } }
+        const elements = {
+          '.slide-title, .slide-heading, .service-title': title,
+          '.slide-logo': { getBoundingClientRect: () => ({ bottom: logoBottom * scale }) },
+          '.slide-footer': { getBoundingClientRect: () => ({ top: footerTop * scale }) }
+        }
+        const host = {
+          parentElement: { clientWidth: 720 * scale, clientHeight: 405 * scale },
+          style: {},
+          getBoundingClientRect: () => ({ left: 0, right: 720 * scale, top: 0, bottom: 405 * scale }),
+          querySelector: selector => elements[selector] || null,
+          querySelectorAll: selector => selector === '.renderer-text-field' ? [field] : []
+        }
+        assert.equal(presentation.fit(host), true)
+        assert.equal(title.style.fontSize, `${expectedSize}px`)
+        assert.equal(field.style.fontSize, undefined)
+        elements['.slide-logo'].hidden = true
+        elements['.slide-footer'].hidden = true
+        assert.equal(presentation.fit(host), true)
+        assert.equal(title.style.fontSize, '')
+        elements['.slide-logo'].hidden = false
+        elements['.slide-logo'].getBoundingClientRect = () => ({ bottom: 190 * scale })
+        assert.equal(presentation.fit(host), false)
+      }
+    }
   } finally {
     if (originalGetComputedStyle === undefined) delete global.getComputedStyle
     else global.getComputedStyle = originalGetComputedStyle
