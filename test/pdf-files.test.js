@@ -66,6 +66,35 @@ test('selects canonical PDF paths and reads exact Uint8Array data for trusted re
   assert.deepEqual(await f.files.choosePDF(f.admin), { ok: true, canceled: true })
 })
 
+test('PDF read queue admits only 16 waiting requests and recovers after overflow', { timeout: 5000 }, async t => {
+  const gate = deferred()
+  const started = deferred()
+  let opens = 0
+  const fileSystem = { promises: {
+    realpath: fs.promises.realpath, stat: fs.promises.stat,
+    async open(...args) {
+      const handle = await fs.promises.open(...args)
+      if (++opens === 1) { started.resolve(); await gate.promise }
+      return handle
+    }
+  } }
+  const f = fixture(t, { fileSystem })
+  const file = f.write('queued.pdf')
+  await f.files.authorizePersistedReference(file)
+  const first = f.files.readPDF(f.admin, file)
+  await started.promise
+  const queued = Array.from({ length: 16 }, () => f.files.readPDF(f.admin, file))
+  try {
+    assert.deepEqual(await f.files.readPDF(f.admin, file), failed('readFailed'))
+    assert.equal(opens, 1)
+  } finally {
+    gate.resolve()
+    assert.ok((await Promise.all([first, ...queued])).every(result => result.ok))
+  }
+  assert.equal((await f.files.readPDF(f.admin, file)).ok, true)
+  assert.equal(opens, 18)
+})
+
 test('serializes overlapping full reads across instances without sharing their data', { timeout: 5000 }, async t => {
   const gates = Array.from({ length: 3 }, deferred)
   const started = Array.from({ length: 3 }, deferred)

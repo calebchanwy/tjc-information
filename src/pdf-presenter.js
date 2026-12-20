@@ -13,7 +13,7 @@
       if (!response?.ok) throw new Error(response?.error || translate('pdf.readFailed'))
       const library = await loadLibrary()
       return library.getDocument({
-        data: new Uint8Array(response.data), isEvalSupported: false, enableXfa: false,
+        data: response.data instanceof Uint8Array ? response.data : new Uint8Array(response.data), isEvalSupported: false, enableXfa: false,
         ...library.resources
       })
     }
@@ -37,7 +37,10 @@
           return null
         }
         state.loadingTask = task
-        return task.promise
+        return task.promise.then(document => {
+          state.loaded = true
+          return document
+        })
       })
       return state
     }
@@ -62,6 +65,7 @@
           const document = await state.document
           if (document && hosts.get(host) === state) return { pages: document.numPages }
         } catch (error) {
+          if (hosts.get(host) === state) release(host)
           logger.error('Unable to inspect loaded PDF document', error)
           throw new Error(error.name === 'PasswordException' ? translate('pdf.passwordUnsupported') : error.message)
         }
@@ -128,6 +132,7 @@
         } catch (error) {
           if (hosts.get(host) !== state || revision !== state.revision) return { ok: false, stale: true }
           logger.error('Unable to render PDF page', error)
+          if (!state.loaded) release(host)
           state.key = null
           const detail = error.name === 'PasswordException' ? translate('pdf.passwordUnsupported') : error.message
           message(host, 'pdf.renderFailed', { error: detail })

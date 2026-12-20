@@ -6,6 +6,7 @@ const presentation = require('../src/presentation')
 function harness() {
   const renders = []
   const reads = []
+  const bytes = new Uint8Array([0, 1, 2, 3, 0]).subarray(1, 4)
   const errors = []
   let destroyed = 0
   const document = {
@@ -27,12 +28,13 @@ function harness() {
   const presenter = createPDFPresenter({
     loadLibrary: async () => ({
       getDocument: options => {
+        assert.equal(options.data, bytes)
         assert.equal(options.isEvalSupported, false)
         assert.equal(options.enableXfa, false)
         return { promise: Promise.resolve(document), destroy: async () => { destroyed++ } }
       }
     }),
-    readPDF: async path => { reads.push(path); return { ok: true, data: new Uint8Array([1, 2, 3]) } },
+    readPDF: async path => { reads.push(path); return { ok: true, data: bytes } },
     translate: (key, params) => `${key}${params ? JSON.stringify(params) : ''}`,
     logger: { error: (...error) => errors.push(error) }
   })
@@ -170,7 +172,31 @@ test('PDF invalid pages and read failures are explicit and retryable', async () 
     translate: key => key,
     logger: { error() {} }
   })
+
   await assert.rejects(failed.inspect('/missing.pdf'), /Missing linked file/)
   assert.equal((await failed.render(h.host, { pdfPath: '/missing.pdf', pdfPage: 1 })).ok, false)
   assert.match(h.host.children[0].textContent, /pdf.renderFailed/)
+})
+
+test('failed document loads retry unchanged references without evicting documents on page errors', async () => {
+    const h = harness()
+    let reads = 0
+    const document = {
+      numPages: 1,
+      getPage: async () => ({ getViewport: () => ({ width: 600, height: 800 }),
+        render: () => ({ promise: Promise.resolve(), cancel() {} }) })
+    }
+    const presenter = createPDFPresenter({
+      readPDF: async () => ++reads === 1 ? { ok: false, error: 'Transient failure' } : { ok: true, data: new Uint8Array([1]) },
+      loadLibrary: async () => ({ getDocument: () => ({ promise: Promise.resolve(document), destroy: async () => {} }) }),
+      translate: key => key, logger: { error() {} }
+    })
+    const data = { pdfPath: '/retry.pdf', pdfPage: 1, pdfRevision: 0 }
+    assert.equal((await presenter.render(h.host, data)).ok, false)
+    assert.equal((await presenter.render(h.host, data)).ok, true)
+    assert.equal(reads, 2)
+    assert.equal((await presenter.render(h.host, { ...data, pdfPage: 2 })).ok, false)
+    assert.equal((await presenter.render(h.host, data)).ok, true)
+    assert.equal(reads, 2)
+    presenter.release(h.host)
 })
