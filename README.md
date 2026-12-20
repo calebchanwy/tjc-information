@@ -73,6 +73,8 @@ The GitHub Pages workflow publishes the static guides from `docs/` on pushes to
 - Plan services and schedule upcoming sessions.
 - Add custom slides and embed supported websites or published Google Slides.
 - Use a separate projector display while editing and previewing slides.
+- Display local PDFs offline with page previews and Previous/Next controls.
+  PDFs remain linked to their original files and are not included in backups.
 
 ## Updates and backups
 
@@ -87,7 +89,7 @@ backup replaces the current data and restarts the app.
 
 ## Development
 
-Requires [Node.js](https://nodejs.org/) 22.12 or later and npm.
+Requires [Node.js](https://nodejs.org/) 22.13 or later and npm.
 
 ```sh
 git clone https://github.com/calebchanwy/tjc-information.git

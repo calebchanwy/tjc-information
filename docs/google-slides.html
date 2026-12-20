@@ -30,7 +30,7 @@
     <p>Online content needs internet access and can be blocked by its provider. Test the actual projector before the service and keep a text slide ready as a fallback.</p>
     <h2 id="websites">Embed a website</h2>
     <ol>
-      <li>In <strong>Service</strong>, select <strong>Announcements</strong>, <strong>Prayer requests</strong>, <strong>Service times</strong>, <strong>Holy Communion</strong>, <strong>How do I pray?</strong> or <strong>Silence devices</strong>. Save any text edits first.</li>
+      <li>In <strong>Service</strong>, select a <strong>custom slide</strong>, <strong>Announcements</strong>, <strong>Prayer requests</strong>, <strong>Service times</strong>, <strong>Holy Communion</strong>, <strong>How do I pray?</strong> or <strong>Silence devices</strong>. Save any text edits first.</li>
       <li>Enable <strong>Embed a website</strong>. Paste a valid <code>https://</code> URL without a username or password; the setting saves automatically.</li>
       <li>Select the slide under <strong>Projector output</strong>. The website replaces its text and uses the site's own styling.</li>
     </ol>
@@ -38,6 +38,7 @@
     <p>Turn off <strong>Embed a website</strong> and show the slide again to restore its text. Saved text is kept while embedding is enabled.</p>
     <h2 id="videos">Play a video</h2>
     <p>Use the same URL field for a YouTube video link or a direct HTTPS video file such as MP4 or WebM. The video fills the slide and starts when projected; draft previews do not autoplay.</p>
+    <p>YouTube selects quality automatically based on connection and playback conditions; the app cannot force the highest resolution. For predictable quality, use a direct HTTPS video file at your chosen resolution instead.</p>
     <aside>Check sound output, playback and network access beforehand. YouTube embedding restrictions and supported file formats still apply. Choose <strong>Blank screen</strong> or another slide to leave the video.</aside>
     <h2 id="connect">Publish a Google Slides deck</h2>
     <ol>
@@ -46,9 +47,10 @@
       <li>Paste it into <strong>Website URL (HTTPS)</strong> on a supported slide, then display that slide.</li>
     </ol>
     <h2 id="controls">Move through the deck</h2>
-    <p>Wait for <strong>Google Slides controls</strong> in the Service editor. <strong>Next slide</strong> and <strong>Previous slide</strong> control the live deck; check both the captured preview and projector after each step. Test a simple two-slide deck before adding animations.</p>
-    <figure><a href="images/google-next.png"><img loading="lazy" src="images/google-next.png" width="720" height="45" alt="Previous slide and Next slide buttons below a Google Slides preview."></a><figcaption>These controls are for a live published Google Slides deck, not ordinary text slides.</figcaption></figure>
-    <aside><strong>No controls or stale preview?</strong> Confirm the published URL, check that this slide is marked <strong class="live">LIVE</strong>, and wait for the player to load. Check your connection and try displaying the slide again. The preview is a captured image, not an editable deck.</aside>
+    <p>Wait for <strong>Google Slides controls</strong> in the Service editor. Use <strong>Previous</strong> and <strong>Next</strong>, or enter a slide number: it applies automatically after a short typing pause. Choose <strong>Go</strong> or press Enter to apply immediately. These controls change the live deck without saving or reloading it. Check the captured preview and projector after each step.</p>
+    <p>Go uses Google's presentation shortcut: slide number, then Enter. The app cannot read the published deck's slide count; enter an existing slide number and check the preview. Test your published deck before the service, especially if it uses animations.</p>
+    <figure><a href="images/google-next.png"><img loading="lazy" src="images/google-next.png" width="328" height="87" alt="Previous and Next buttons with a central slide number and Go button."></a><figcaption>These controls are for a live published Google Slides deck, not ordinary text slides.</figcaption></figure>
+    <aside><strong>No controls or stale preview?</strong> Confirm the published URL, check that this slide is marked <strong class="live">LIVE</strong>, and wait for the player to load. The preview refreshes as the deck loads, through navigation transitions and every two seconds while visible; network loading and animations can briefly lag. Check your connection and try displaying the slide again. The preview is a captured image, not an editable deck.</aside>
     <p>Finish with <strong>Blank screen</strong>. Disable embedding if the next service should use the saved text instead.</p>
     <footer><a href="customise.html">Editing and appearance</a><a href="index.html#checklist">Service checklist</a></footer>
   </main>
