@@ -4,6 +4,8 @@
   "name": "English",
   "phrases": {
     "remote.title": "Local network remote",
+    "editor.reorder": "Reorder editing slides",
+    "editor.reorderHelp": "Drag slides to reorder, or focus a slide and use the arrow keys. This does not change projector output order.",
     "remote.help": "Control live slides from a phone or tablet on the same Wi-Fi. Enable for this session, open the address below and enter the pairing code.",
     "remote.enable": "Enable remote control",
     "remote.disable": "Disable & disconnect devices",

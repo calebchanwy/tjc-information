@@ -4,6 +4,8 @@
   "name": "简体中文",
   "phrases": {
     "remote.title": "局域网遥控",
+    "editor.reorder": "调整编辑幻灯片顺序",
+    "editor.reorderHelp": "拖动幻灯片调整顺序，或聚焦幻灯片后使用方向键。这不会改变投影输出顺序。",
     "remote.help": "使用同一 Wi-Fi 上的手机或平板控制实时投影。为本次操作启用，打开下方网址并输入配对码。",
     "remote.enable": "启用遥控",
     "remote.disable": "停用并断开设备",

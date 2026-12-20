@@ -4,6 +4,8 @@
   "name": "繁體中文",
   "phrases": {
     "remote.title": "區域網路遙控",
+    "editor.reorder": "調整編輯投影片順序",
+    "editor.reorderHelp": "拖曳投影片以調整順序，或聚焦投影片後使用方向鍵。這不會改變投影輸出順序。",
     "remote.help": "使用同一 Wi-Fi 上的手機或平板控制即時投影。為本次操作啟用，開啟下方網址並輸入配對碼。",
     "remote.enable": "啟用遙控",
     "remote.disable": "停用並中斷裝置",

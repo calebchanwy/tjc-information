@@ -12,7 +12,7 @@ const slideId = id => slides.some(slide => slide.id === id) || isCustomSlide(id)
 
 function validateControls(controls) {
   if (!record(controls)) throw new Error('Missing Control Center settings')
-  const { drafts, shared, settings, hiddenSlides, language, slideLanguage, panels, currentType, outputOrder } = controls
+  const { drafts, shared, settings, hiddenSlides, language, slideLanguage, panels, currentType, outputOrder, editorOrder } = controls
   if (controls.primaryLanguage !== undefined || controls.secondaryLanguage !== undefined) {
     const pair = require('./i18n/i18n').resolveProjectorLanguages(controls.primaryLanguage, controls.secondaryLanguage)
     if (pair.primary !== controls.primaryLanguage || pair.secondary !== controls.secondaryLanguage) throw new Error('Invalid projector languages')
@@ -21,9 +21,11 @@ function validateControls(controls) {
       !slideId(currentType) || !Array.isArray(hiddenSlides) || !hiddenSlides.every(id => optionalSlides.includes(id)) ||
       !record(shared) || !['englishTitle', 'chineseTitle', 'service'].every(key => typeof shared[key] === 'string') ||
       typeof shared.showReminder !== 'boolean') throw new Error('Invalid saved slides')
-  if (outputOrder !== undefined && (!Array.isArray(outputOrder) ||
-      outputOrder.some(id => !slideId(id) || (isCustomSlide(id) && !Object.hasOwn(drafts, id))) ||
-      new Set(outputOrder).size !== outputOrder.length)) throw new Error('Invalid projector output order')
+  for (const [order, name] of [[outputOrder, 'projector output'], [editorOrder, 'editor slide']]) {
+    if (order !== undefined && (!Array.isArray(order) ||
+        order.some(id => !slideId(id) || (isCustomSlide(id) && !Object.hasOwn(drafts, id))) ||
+        new Set(order).size !== order.length)) throw new Error(`Invalid ${name} order`)
+  }
   if (!record(settings) || !['autofill', 'enter', 'scheduleEnabled'].every(key => typeof settings[key] === 'boolean') ||
       !['maxHymns', 'maxHymnal', 'maxCommunion'].every(key => Number.isSafeInteger(settings[key]) && settings[key] >= 1) ||
       !['undefined', 'boolean'].includes(typeof settings.showHymnTitles) ||

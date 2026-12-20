@@ -269,7 +269,12 @@
 .slide-type-overflow { min-height: 0; overflow: hidden; padding-inline: 8px; }
 #slide-type-rest { margin: 8px 0 4px; }
 .slide-picker-actions { display: flex; gap: 8px; margin-top: 8px; }
-.slide-picker-actions button { display: flex; flex: 1; align-items: center; justify-content: center; gap: 8px; min-height: 38px; border: 1px solid #c5d5df; border-radius: 6px; background: #f8fafc; color: #30455b; font-size: 14px; font-weight: 600; }
+.slide-picker-actions button { display: flex; flex: 1; min-width: 0; align-items: center; justify-content: center; gap: 6px; min-height: 38px; padding: 5px; border: 1px solid #c5d5df; border-radius: 6px; background: #f8fafc; color: #30455b; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.slide-picker-actions button[hidden] { display: none; }
+.slide-picker-actions svg { width: 15px; height: 15px; flex: none; }
+.slide-picker-actions #editor-reorder { flex: 0 0 38px; width: 38px; padding: 8px; background: transparent; color: #64748b; }
+.slide-picker-actions #editor-reorder svg { width: 18px; height: 18px; }
+#slide-type-toggle::after { flex: none; }
 #add-slide { border-style: dashed; background: white; }
 #add-slide [aria-hidden] { font-size: 18px; line-height: 1; }
 .slide-picker-actions button:hover, #add-slide:hover { background: var(--admin-accent-surface); border-color: var(--identity-blue); }
@@ -305,6 +310,10 @@
 .output-reordering .output-slide-list .output-slide-card:active { cursor: grabbing; }
 .output-reordering .output-slide-card.output-dragging { opacity: .35; border-color: var(--identity-blue); background: #eef2ff; }
 .output-reordering .output-slide-blank { opacity: .6; cursor: not-allowed; }
+.editor-reordering .slide-picker-card { cursor: grab; border-style: dashed; }
+.editor-reordering .slide-picker-card:active { cursor: grabbing; }
+.editor-reordering .slide-picker-card:focus-visible { outline: 3px solid var(--identity-blue); outline-offset: 3px; }
+.editor-reordering .editor-dragging { opacity: .35; }
 .output-slide-card[aria-pressed=true] { border-color: #166534; color: #166534; background: #f0fdf4; }
 .output-slide-card:focus-visible { outline: 3px solid #2b3b76; outline-offset: 3px; }
 .output-slide-card .output-slide-state { grid-column: 1 / -1; grid-row: 2; font-size: 10px; font-weight: 600; letter-spacing: .04em; }

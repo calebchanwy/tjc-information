@@ -59,14 +59,19 @@ window.initServiceControls = function () {
   const slides = [...presentation.slides]
   const hiddenSlides = new Set()
   let outputOrder = slides.map(slide => slide.id)
+  let editorOrder = [...slides.filter(slide => slide.id !== 'welcome').map(slide => slide.id), 'welcome']
   let pendingOutputOrder = null
   let draggedOutputSlide = null
   let orderBeforeDrag = null
   let outputDropAccepted = false
   let applyingOutputOrder = false
-  let outputDragBounds = new Map()
-  let outputDragScroll = 0
-  const outputAnimations = new Map()
+  const outputDragPreview = window.createSlideDragPreview({
+    cards: () => [...get('output-slides').querySelectorAll('.output-slide-list .output-slide-card')],
+    idFor: card => card.dataset.slide,
+    scrollHost: () => get('output-slides').querySelector('.output-slide-list'),
+    reducedMotion: () => window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    trailingCard: () => get('output-slides').querySelector('.output-slide-blank')
+  })
   function customSlide(id) {
     return { id, fields: ['customTitle', 'layout', 'bodyEn', 'bodyZh'] }
   }
@@ -363,6 +368,9 @@ window.initServiceControls = function () {
     if (saved) {
       slides.push(...Object.keys(saved.drafts).filter(presentation.isCustomSlide).map(customSlide))
       outputOrder = presentation.normalizeOutputOrder(saved.outputOrder, slides.map(slide => slide.id))
+      editorOrder = presentation.normalizeOutputOrder(saved.editorOrder, [
+        ...slides.filter(slide => slide.id !== 'welcome').map(slide => slide.id), 'welcome'
+      ])
       for (const slide of slides) {
         if (saved.drafts[slide.id]) {
           const draft = { ...saved.drafts[slide.id], type: slide.id }
@@ -504,8 +512,7 @@ window.initServiceControls = function () {
     if (!blank) {
       show.addEventListener('dragstart', event => {
         if (!pendingOutputOrder || applyingOutputOrder) return event.preventDefault()
-        for (const animation of outputAnimations.values()) animation.cancel()
-        outputAnimations.clear()
+        outputDragPreview.cancelAnimations()
         draggedOutputSlide = slide.id
         orderBeforeDrag = [...pendingOutputOrder]
         outputDropAccepted = false
@@ -522,7 +529,7 @@ window.initServiceControls = function () {
         draggedOutputSlide = null
         orderBeforeDrag = null
         show.classList.remove('output-dragging')
-        outputDragBounds.clear()
+        outputDragPreview.clear()
         arrangeOutputSlides()
         if (pendingOutputOrder && outputDropAccepted && moved) announceOutputPosition(moved)
         outputDropAccepted = false
@@ -557,9 +564,9 @@ window.initServiceControls = function () {
     appendSlidePicker({ id: 'blank' }, output)
     arrangeOutputSlides()
     updateOutputReorderMode()
-    const welcome = get('slide-type-first').querySelector('input[value="welcome"]')
-    if (welcome) get('slide-type-first').appendChild(welcome.closest('.slide-picker-card'))
-    splitEditorSlideRows()
+    editorOrder = presentation.normalizeOutputOrder(editorOrder, slides.map(slide => slide.id))
+    editorSlideOrder.refresh()
+    arrangeEditorSlides(editorSlideOrder.order())
     const nextStyleType = styleType && !hiddenSlides.has(styleType) ? styleType : currentType
     selectStyleSlide(nextStyleType, nextStyleType === styleType ? styleElement : '')
     if (liveSlide) paintLive()
@@ -576,56 +583,13 @@ window.initServiceControls = function () {
     get('output-slides').querySelector('.output-slide-blank').style.removeProperty('order')
   }
   function previewOutputOrder() {
-    const output = get('output-slides')
-    const cards = [...output.querySelectorAll('.output-slide-list .output-slide-card')]
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    const previous = reducedMotion ? null : new Map(cards.map(card => [card, card.getBoundingClientRect()]))
-    for (const animation of outputAnimations.values()) animation.cancel()
-    outputAnimations.clear()
-    // Keep the dragged node in the DOM until dragend; moving it cancels native dragging.
-    const cardsById = new Map(cards.map(card => [card.dataset.slide, card]))
-    for (const [index, id] of pendingOutputOrder.entries()) {
-      const card = cardsById.get(id)
-      if (card) card.style.order = index
-    }
-    output.querySelector('.output-slide-blank').style.order = pendingOutputOrder.length
-    const finalBounds = measureOutputDragBounds()
-    if (previous) for (const card of cards) {
-      if (card.dataset.slide === draggedOutputSlide) continue
-      const before = previous.get(card)
-      const after = finalBounds.get(card.dataset.slide)
-      const x = before.left - after.left
-      const y = before.top - after.top
-      if (!x && !y) continue
-      const animation = card.animate(
-        [{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }],
-        { duration: 180, easing: 'ease-out' }
-      )
-      outputAnimations.set(card, animation)
-      animation.onfinish = () => {
-        if (outputAnimations.get(card) === animation) outputAnimations.delete(card)
-      }
-    }
+    outputDragPreview.preview(pendingOutputOrder, draggedOutputSlide)
   }
   function measureOutputDragBounds() {
-    const output = get('output-slides')
-    const list = output.querySelector('.output-slide-list')
-    outputDragScroll = list.scrollTop
-    // Hit-test final layout positions so moving cards cannot disrupt native drop events.
-    outputDragBounds = new Map([...list.querySelectorAll('.output-slide-card')]
-      .map(card => [card.dataset.slide, card.getBoundingClientRect()]))
-    return outputDragBounds
+    return outputDragPreview.measure()
   }
   function outputDragTarget(event) {
-    const list = get('output-slides').querySelector('.output-slide-list')
-    const offset = outputDragScroll - list.scrollTop
-    for (const [id, rect] of outputDragBounds) {
-      if (event.clientX >= rect.left && event.clientX <= rect.right &&
-          event.clientY >= rect.top + offset && event.clientY <= rect.bottom + offset) {
-        return { id, rect, offset }
-      }
-    }
-    return null
+    return outputDragPreview.target(event)
   }
   function announceOutputPosition(id) {
     const visible = pendingOutputOrder.filter(slideId => !hiddenSlides.has(slideId))
@@ -668,6 +632,7 @@ window.initServiceControls = function () {
   }
   function splitEditorSlideRows() {
     const first = get('slide-type-first')
+    if (get('slideType').classList.contains('editor-reordering')) return
     if (!first.clientWidth) return
     const rest = get('slide-type-rest')
     const limit = getComputedStyle(first).gridTemplateColumns.split(' ').length
@@ -680,6 +645,17 @@ window.initServiceControls = function () {
     toggle.hidden = !rest.children.length
     if (rest.contains(focused) && get('slide-type-more').inert) toggle.focus({ preventScroll: true })
     else if (get('slideType').contains(focused) && focused !== document.activeElement) focused.focus({ preventScroll: true })
+  }
+  function arrangeEditorSlides(order) {
+    const first = get('slide-type-first')
+    const cards = new Map([...get('slideType').querySelectorAll('.slide-picker-card')]
+      .map(card => [card.querySelector('input').value, card]))
+    const focused = document.activeElement
+    for (const id of order) {
+      if (cards.has(id)) first.appendChild(cards.get(id))
+    }
+    splitEditorSlideRows()
+    if (get('slideType').contains(focused) && focused !== document.activeElement) focused.focus({ preventScroll: true })
   }
   const layoutThumbnails = {
     one: [[6, 13, 48, 3], [6, 18, 40, 3], [6, 25, 48, 3], [6, 30, 34, 3]],
@@ -1056,6 +1032,9 @@ window.initServiceControls = function () {
       outputOrder: presentation.normalizeOutputOrder(outputOrder, slides
         .filter(slide => !presentation.isCustomSlide(slide.id) || Object.hasOwn(nextDrafts, slide.id))
         .map(slide => slide.id)), labelColorVersion: 2,
+      editorOrder: presentation.normalizeOutputOrder(editorOrder, slides
+        .filter(slide => !presentation.isCustomSlide(slide.id) || Object.hasOwn(nextDrafts, slide.id))
+        .map(slide => slide.id)),
       language: i18n.language, slideLanguage: i18n.slideLanguage,
       primaryLanguage: i18n.primaryLanguage, secondaryLanguage: i18n.secondaryLanguage,
       panels: {
@@ -1538,15 +1517,9 @@ window.initServiceControls = function () {
     if (!target && !event.target.closest('.output-slide-list')) return
     event.preventDefault()
     if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
-    if (!target || target.id === draggedOutputSlide) return
-    const source = outputDragBounds.get(draggedOutputSlide)
-    const { rect, offset } = target
-    const sameRow = Math.abs(source.top - rect.top) < Math.min(source.height, rect.height) / 2
-    const coordinate = sameRow ? event.clientX : event.clientY
-    const midpoint = sameRow ? rect.left + rect.width / 2 : rect.top + offset + rect.height / 2
-    const movingForward = pendingOutputOrder.indexOf(draggedOutputSlide) < pendingOutputOrder.indexOf(target.id)
-    if (movingForward ? coordinate < midpoint : coordinate > midpoint) return
-    pendingOutputOrder = presentation.reorderOutputSlide(pendingOutputOrder, draggedOutputSlide, target.id, movingForward)
+    const next = outputDragPreview.move(pendingOutputOrder, draggedOutputSlide, event, presentation)
+    if (next === pendingOutputOrder) return
+    pendingOutputOrder = next
     previewOutputOrder()
   })
   get('output-slides').addEventListener('drop', event => {
@@ -1565,6 +1538,7 @@ window.initServiceControls = function () {
   get('output-reorder-cancel').addEventListener('click', () => {
     pendingOutputOrder = null
     draggedOutputSlide = null
+    outputDragPreview.clear()
     arrangeOutputSlides()
     updateOutputReorderMode()
     get('output-reorder').focus()
@@ -1626,6 +1600,11 @@ window.initServiceControls = function () {
   slideToggle.addEventListener('click', () => {
     setSlideListExpanded(slideToggle.getAttribute('aria-expanded') !== 'true')
     save()
+  })
+  const editorSlideOrder = window.createEditorSlideOrder({
+    document, presentation, i18n, getOrder: () => editorOrder,
+    setOrder: order => { editorOrder = order },
+    arrange: arrangeEditorSlides, save, labelFor, setExpanded: setSlideListExpanded
   })
   new ResizeObserver(() => requestAnimationFrame(splitEditorSlideRows)).observe(get('slide-type-first'))
   get('add-slide').addEventListener('click', addCustomSlide)

@@ -157,6 +157,31 @@ test('projector order survives restart, backup and session reset while rejecting
   assert.equal(createSettingsStore(directory).load().controls.outputOrder, undefined)
 })
 
+test('editor order survives restart, backup, restore and session reset independently of output order', t => {
+  const directory = temporaryProfile(t)
+  const file = path.join(directory, 'editor-backup.json')
+  const store = createSettingsStore(directory)
+  store.load()
+  const controls = {
+    ...savedSlides(), editorOrder: ['custom-1', 'bible', 'welcome'],
+    outputOrder: ['hymns', 'bible', 'custom-1']
+  }
+  store.save(controls)
+  store.exportTo(file)
+  store.clearSession()
+  assert.deepEqual(createSettingsStore(directory).load().controls.editorOrder, controls.editorOrder)
+  assert.deepEqual(readBackup(file).controls.editorOrder, controls.editorOrder)
+  store.save({ ...controls, editorOrder: ['welcome'] })
+  store.restore(readBackup(file))
+  assert.deepEqual(store.controls.editorOrder, controls.editorOrder)
+  assert.deepEqual(store.controls.outputOrder, controls.outputOrder)
+  for (const editorOrder of [['bible', 'bible'], ['blank'], ['custom-2'], 'bible']) {
+    assert.throws(() => store.save({ ...controls, editorOrder }), /Invalid editor slide order/)
+  }
+  store.save(savedSlides())
+  assert.equal(createSettingsStore(directory).load().controls.editorOrder, undefined)
+})
+
 test('async settings writes persist a complete snapshot', async t => {
   const directory = temporaryProfile(t)
   const store = createSettingsStore(directory)

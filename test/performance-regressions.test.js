@@ -69,7 +69,6 @@ test('resize and font bursts fit existing preview content once without rebuildin
 })
 
 test('drag reordering reuses final bounds and never queries or moves individual cards', () => {
-  const source = fs.readFileSync(path.join(__dirname, '../src/tabs/service-controls.js'), 'utf8')
   let boundsReads = 0
   let animations = 0
   const cards = Array.from({ length: 20 }, (_, index) => ({
@@ -82,26 +81,12 @@ test('drag reordering reuses final bounds and never queries or moves individual 
     animate() { animations++; return { cancel() {} } }
   }))
   const blank = { style: {} }
-  const list = { scrollTop: 0, querySelectorAll: () => cards }
-  const output = {
-    querySelectorAll: () => cards,
-    querySelector: selector => {
-      if (selector === '.output-slide-list') return list
-      assert.equal(selector, '.output-slide-blank')
-      return blank
-    }
-  }
-  const context = vm.createContext({
-    get: () => output,
-    window: { matchMedia: () => ({ matches: false }) },
-    outputAnimations: new Map(),
-    pendingOutputOrder: cards.map(card => card.dataset.slide).reverse(),
-    draggedOutputSlide: 'custom-1',
-    outputDragBounds: new Map(), outputDragScroll: 0
+  const preview = require('../src/tabs/slide-drag-preview').createSlideDragPreview({
+    cards: () => cards, idFor: card => card.dataset.slide,
+    scrollHost: () => ({ scrollTop: 0 }), reducedMotion: () => false,
+    trailingCard: () => blank
   })
-  const start = source.indexOf('  function previewOutputOrder()')
-  vm.runInContext(source.slice(start, source.indexOf('  function outputDragTarget(', start)), context)
-  context.previewOutputOrder()
+  preview.preview(cards.map(card => card.dataset.slide).reverse(), 'custom-1')
   assert.equal(boundsReads, cards.length * 2)
   assert.equal(animations, cards.length - 1)
   assert.equal(blank.style.order, cards.length)

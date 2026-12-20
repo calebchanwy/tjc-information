@@ -46,6 +46,20 @@
             <div class="slide-picker-actions">
               <button id="slide-type-toggle" type="button" aria-expanded="false" aria-controls="slide-type-more" data-i18n="editor.seeMore">More slides</button>
               <button id="add-slide" type="button"><span aria-hidden="true">+</span><span data-i18n="editor.addSlide">Add custom slide</span></button>
+              <button id="editor-reorder" type="button" aria-pressed="false" aria-controls="slideType" aria-label="Reorder editing slides" title="Reorder editing slides" data-i18n-aria-label="editor.reorder" data-i18n-title="editor.reorder">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 5h12M8 12h12M8 19h12M4 5h.01M4 12h.01M4 19h.01"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="output-order editor-order">
+            <div id="editor-reorder-actions" hidden>
+              <p id="editor-reorder-help" data-i18n="editor.reorderHelp">Drag slides to reorder, or focus a slide and use the arrow keys. This does not change projector output order.</p>
+              <div class="output-reorder-buttons">
+                <button id="editor-reorder-apply" type="button" data-i18n="output.applyOrder">Apply</button>
+                <button id="editor-reorder-cancel" type="button" data-i18n="output.cancelOrder">Cancel</button>
+              </div>
+              <p id="editor-reorder-status" role="status" aria-live="polite"></p>
+              <span id="editor-reorder-position" class="output-position-announcement" role="status" aria-live="polite"></span>
             </div>
           </div>
         </fieldset>
