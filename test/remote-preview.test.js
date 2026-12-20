@@ -1,0 +1,125 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+const vm = require('node:vm')
+
+function fixture(fetch) {
+  const elements = new Map()
+  const get = id => {
+    if (!elements.has(id)) elements.set(id, {
+      hidden: false, textContent: '', children: [], elements: [], listeners: {},
+      addEventListener(name, listener) { this.listeners[name] = listener },
+      removeAttribute(name) { delete this[name] },
+      setAttribute() {}, replaceChildren(...children) { this.children = children },
+      querySelectorAll() { return [] }, focus() {}
+    })
+    return elements.get(id)
+  }
+  const revoked = []
+  let images = 0
+  const events = {}
+  const context = vm.createContext({
+    document: {
+      hidden: false, getElementById: get, createElement: () => ({ dataset: {} }),
+      addEventListener: (name, handler) => { events[name] = handler }
+    },
+    window: { addEventListener: (name, handler) => { events[name] = handler } },
+    sessionStorage: { getItem: () => 'paired-token', setItem() {}, removeItem() {} },
+    URL: {
+      createObjectURL: () => `blob:preview-${++images}`,
+      revokeObjectURL: url => revoked.push(url)
+    },
+    fetch, AbortController, performance,
+    setTimeout: () => 1, clearTimeout() {}
+  })
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/remote/remote.js'), 'utf8'), context)
+  return { context, get, revoked, events }
+}
+
+const snapshot = { slides: [], live: { type: 'blank', label: 'Blank screen' }, busy: false }
+const json = (data, status = 200) => ({ ok: status === 200, status, json: async () => data })
+const jpeg = () => ({
+  ok: true, headers: { get: () => 'image/jpeg' },
+  blob: async () => new Blob(['jpeg'], { type: 'image/jpeg' })
+})
+
+test('remote polls authenticated projector images, replaces URLs, and clears them when disconnected', async () => {
+  const requests = []
+  const { context, get, revoked } = fixture(async (url, options) => {
+    requests.push([url, options])
+    return url === '/api/state' ? json(snapshot) : jpeg()
+  })
+  await context.poll()
+  assert.equal(get('live-status').textContent, 'Blank screen')
+  assert.equal(get('live-preview').src, 'blob:preview-1')
+  assert.equal(get('live-preview').hidden, false)
+  assert.equal(get('preview-status').textContent, '')
+  assert.equal(requests[1][0], '/api/preview')
+  assert.ok(requests[1][1].headers.Authorization.endsWith('paired-token'))
+  assert.equal(requests[1][1].credentials, 'omit')
+  await context.poll()
+  assert.equal(get('live-preview').src, 'blob:preview-2')
+  assert.deepEqual(revoked, ['blob:preview-1'])
+  context.unpair('Pair again')
+  assert.equal(get('live-preview').hidden, true)
+  assert.equal(get('live-preview').src, undefined)
+  assert.deepEqual(revoked, ['blob:preview-1', 'blob:preview-2'])
+})
+
+test('preview failures preserve controls and flag stale images; expired sessions unpair', async () => {
+  let preview = jpeg()
+  const { context, get } = fixture(async url => url === '/api/state' ? json(snapshot) : preview)
+  await context.poll()
+  preview = json({ error: 'Projector unavailable' }, 500)
+  await context.poll()
+  assert.equal(get('blank').disabled, false)
+  assert.equal(get('live-preview').src, 'blob:preview-1')
+  assert.match(get('preview-status').textContent, /outdated.*Projector unavailable/)
+  preview = json({ error: 'Pairing required' }, 401)
+  await context.poll()
+  assert.equal(get('remote').hidden, true)
+  assert.equal(get('live-preview').hidden, true)
+  assert.equal(get('error').textContent, 'Pairing required')
+})
+
+test('commands abort obsolete previews and fetch fresh output; hidden pages stop polling', async () => {
+  let release
+  let previewRequests = 0
+  const { context, get, events, revoked } = fixture(async url => {
+    if (url === '/api/state') return json(snapshot)
+    if (url === '/api/command') return json({ ok: true })
+    previewRequests++
+    if (previewRequests === 1) return new Promise(resolve => { release = () => resolve(jpeg()) })
+    return jpeg()
+  })
+  const pending = context.poll()
+  while (!release) await new Promise(resolve => setImmediate(resolve))
+  await context.command({ action: 'show', slide: 'blank' })
+  release()
+  await pending
+  assert.equal(get('live-preview').src, undefined)
+  await context.poll()
+  assert.equal(get('live-preview').src, 'blob:preview-1')
+  context.document.hidden = true
+  events.visibilitychange()
+  await context.poll()
+  assert.equal(previewRequests, 2)
+  assert.match(get('preview-status').textContent, /paused/)
+  context.document.hidden = false
+  events.visibilitychange()
+  await context.poll()
+  assert.equal(previewRequests, 3)
+  events.pagehide()
+  assert.equal(get('live-preview').hidden, true)
+  assert.deepEqual(revoked, ['blob:preview-1', 'blob:preview-2'])
+})
+
+test('invalid images report an error without disabling slide controls', async () => {
+  const { context, get } = fixture(async url => url === '/api/state' ? json(snapshot) : {
+    ok: true, headers: { get: () => 'text/html' }
+  })
+  await context.poll()
+  assert.match(get('preview-status').textContent, /invalid preview/)
+  assert.equal(get('blank').disabled, false)
+})

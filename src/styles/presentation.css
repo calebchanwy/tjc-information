@@ -519,6 +519,10 @@ html:has(> .admin-page) { height: 100%; overflow: hidden; }
 .settings-workspace { display: grid; gap: 16px; }
 .settings-workspace h3 { margin-top: 14px; font-size: 15px; font-weight: 600; }
 .settings-workspace .control-fields { margin-top: 14px; }
+.remote-addresses { margin-block: 12px; overflow-wrap: anywhere; font-family: monospace; }
+.remote-addresses li + li { margin-top: 16px; }
+.remote-qr { display: block; width: 240px; max-width: 100%; height: auto; margin-top: 8px; background: white; }
+.remote-code { display: inline-block; margin-left: 8px; font-size: 22px; letter-spacing: .2em; font-variant-numeric: tabular-nums; }
 .settings-workspace h3 + .control-fields { grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr)); margin-top: 6px; }
 .settings-workspace .checkbox-field { min-height: 32px; }
 .settings-workspace .control-help + .checkbox-field { margin-top: 10px; }

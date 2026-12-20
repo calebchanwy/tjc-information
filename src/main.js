@@ -5,6 +5,7 @@ const deviceSettings = require('./device-settings')
 const { createSettingsStore, readBackup } = require('./settings-store')
 const { checkForUpdate } = require('./app-updates')
 const { createPDFFiles } = require('./pdf-files')
+const { createRemoteControlBridge } = require('./remote-control-bridge')
 const i18n = require('./i18n/i18n')
 
 const iconFile = { darwin: 'tjcbird-mac.png', win32: 'tjcbird.ico' }
@@ -40,6 +41,23 @@ const pdfFiles = createPDFFiles({
     event.senderFrame === projectorWindow.webContents.mainFrame),
   translate: t
 })
+const remoteBridge = createRemoteControlBridge({ getAdminWindow: () => adminWindow, isAdminFrame })
+let remoteControl = null
+function getRemoteControl() {
+  // Load networking only after the user explicitly enables the LAN remote.
+  remoteControl ??= require('./remote-control-server').createRemoteControlServer({
+    getState: () => remoteBridge.request('state'),
+    getPreview: async () => (await captureProjectorImage()).jpeg,
+    execute: command => remoteBridge.request('command', command)
+  })
+  return remoteControl
+}
+let remoteLifecycle = Promise.resolve()
+function stopRemoteControl() {
+  remoteBridge.close()
+  remoteLifecycle = remoteLifecycle.then(() => remoteControl?.stop() ?? { enabled: false })
+  return remoteLifecycle
+}
 
 // Messages shown in the Control Center follow the language chosen there.
 function t(key, params) {
@@ -219,6 +237,7 @@ function createWindows() {
   })
 
   adminWindow.on('closed', () => {
+    stopRemoteControl().catch(error => console.error('Unable to stop remote control', error))
     adminWindow = null
     if (projectorWindow && !projectorWindow.isDestroyed()) projectorWindow.close()
   })
@@ -261,6 +280,22 @@ function isAdminFrame(event) {
 
 ipcMain.handle('pdf:choose', event => pdfFiles.choosePDF(event))
 ipcMain.handle('pdf:read', (event, filePath) => pdfFiles.readPDF(event, filePath))
+ipcMain.handle('remote:status', event => isAdminFrame(event)
+  ? { ok: true, ...(remoteControl?.status() ?? { enabled: false }) } : { ok: false, error: 'Only the Control Center can manage remote control.' })
+ipcMain.handle('remote:set-enabled', async (event, enabled) => {
+  if (!isAdminFrame(event) || typeof enabled !== 'boolean') {
+    return { ok: false, error: 'Only the Control Center can manage remote control.' }
+  }
+  const operation = remoteLifecycle.then(async () => {
+    if (!isAdminFrame(event)) throw new Error('Control Center is closed.')
+    if (!enabled) remoteBridge.close()
+    return enabled ? getRemoteControl().start() : remoteControl?.stop() ?? { enabled: false }
+  })
+  remoteLifecycle = operation.catch(error => console.error('Unable to change remote control state', error))
+  try { return { ok: true, ...await operation } }
+  catch (error) { return { ok: false, error: error.message } }
+})
+ipcMain.handle('remote:reply', (event, id, result) => remoteBridge.reply(event, id, result))
 
 // Saves must be acknowledged before the editor advances its saved baseline.
 ipcMain.on('settings:load', event => {
@@ -471,21 +506,10 @@ ipcMain.handle('verse:update', async (event, data, options) => {
 })
 ipcMain.handle('verse:current', () => projectorWindow && !projectorWindow.isDestroyed()
   ? { ...liveSlide, selectedType: liveType } : null)
-ipcMain.handle('projector:google-slides-preview', async (event, hasImage, force) => {
-  if (!adminWindow || event.sender !== adminWindow.webContents || event.senderFrame !== adminWindow.webContents.mainFrame) {
-    return { ok: false, error: 'Only the admin window can view the live projector preview.' }
-  }
+async function captureProjectorImage() {
   const projector = projectorWindow
-  if (!projector || projector.isDestroyed()) return { ok: false, error: t('main.projectorClosed') }
+  if (!projector || projector.isDestroyed()) throw new Error(t('main.projectorClosed'))
   const slide = liveSlide
-  if (!slide.embedWebsite || !presentation.googleSlidesEmbedURL(slide.websiteUrl)) {
-    return { ok: false, error: t('main.noGoogleSlides') }
-  }
-  if (lastProjectorPreview?.slide === slide && !projectorPreviewDirty && force !== true) {
-    return hasImage === true
-      ? { ok: true, unchanged: true }
-      : { ok: true, image: lastProjectorPreview.dataURL }
-  }
   const revision = projectorPreviewRevision
   if (!pendingProjectorCapture || pendingProjectorCapture.slide !== slide ||
       pendingProjectorCapture.projector !== projector || pendingProjectorCapture.revision !== revision) {
@@ -503,9 +527,31 @@ ipcMain.handle('projector:google-slides-preview', async (event, hasImage, force)
   }
   const captured = await pendingProjectorCapture.promise
   if (slide !== liveSlide || projector !== projectorWindow || revision !== projectorPreviewRevision || !captured) {
-    return { ok: false, error: t('main.previewNotReady') }
+    throw new Error(t('main.previewNotReady'))
   }
-  const { jpeg } = captured
+  return { slide, jpeg: captured.jpeg }
+}
+
+ipcMain.handle('projector:google-slides-preview', async (event, hasImage, force) => {
+  if (!adminWindow || event.sender !== adminWindow.webContents || event.senderFrame !== adminWindow.webContents.mainFrame) {
+    return { ok: false, error: 'Only the admin window can view the live projector preview.' }
+  }
+  if (!projectorWindow || projectorWindow.isDestroyed()) return { ok: false, error: t('main.projectorClosed') }
+  if (!liveSlide.embedWebsite || !presentation.googleSlidesEmbedURL(liveSlide.websiteUrl)) {
+    return { ok: false, error: t('main.noGoogleSlides') }
+  }
+  if (lastProjectorPreview?.slide === liveSlide && !projectorPreviewDirty && force !== true) {
+    return hasImage === true
+      ? { ok: true, unchanged: true }
+      : { ok: true, image: lastProjectorPreview.dataURL }
+  }
+  let captured
+  try {
+    captured = await captureProjectorImage()
+  } catch (error) {
+    return { ok: false, error: error.message }
+  }
+  const { slide, jpeg } = captured
   if (lastProjectorPreview?.slide === slide && lastProjectorPreview.jpeg.equals(jpeg)) {
     projectorPreviewDirty = false
     return hasImage === true

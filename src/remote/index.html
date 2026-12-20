@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Live Remote</title>
+  <link rel="stylesheet" href="/remote.css">
+  <script src="/remote.js" defer></script>
+</head>
+<body>
+  <main>
+    <h1>Live Remote</h1>
+    <p id="error" role="alert"></p>
+    <section id="pairing" aria-labelledby="pairing-title">
+      <h2 id="pairing-title">Pair with the desktop</h2>
+      <p>Enter the six-digit code shown in the desktop Control Center. Use only on a trusted local network.</p>
+      <form id="pair-form">
+        <label for="pair-code">Pairing code</label>
+        <div class="row">
+          <input id="pair-code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" required>
+          <button id="pair-button" type="submit">Pair</button>
+        </div>
+      </form>
+    </section>
+
+    <section id="remote" aria-label="Live controls" hidden>
+      <h2>Live output</h2>
+      <p id="live-status" role="status">Connecting to the desktop...</p>
+      <div class="preview">
+        <img id="live-preview" alt="Current projector output" hidden>
+        <p id="preview-status" role="status">Loading live preview...</p>
+      </div>
+      <p id="connection-error" role="status"></p>
+      <button id="blank" class="blank" type="button" disabled>Blank screen</button>
+
+      <section id="pdf-controls" aria-labelledby="pdf-title" hidden>
+        <h2 id="pdf-title">Live PDF</h2>
+        <div class="row">
+          <button id="pdf-prev" type="button">Previous page</button>
+          <button id="pdf-next" type="button">Next page</button>
+        </div>
+        <form id="pdf-form">
+          <label for="pdf-page">Go to PDF page</label>
+          <div class="row">
+            <input id="pdf-page" type="number" inputmode="numeric" min="1" step="1" required>
+            <button type="submit">Go to page</button>
+          </div>
+        </form>
+      </section>
+
+      <section id="google-controls" aria-labelledby="google-title" hidden>
+        <h2 id="google-title">Live Google Slides</h2>
+        <div class="row">
+          <button id="google-prev" type="button">Previous slide</button>
+          <button id="google-next" type="button">Next slide</button>
+        </div>
+        <form id="google-form">
+          <label for="google-slide">Jump to slide number</label>
+          <div class="row">
+            <input id="google-slide" type="number" inputmode="numeric" min="1" step="1" required>
+            <button type="submit">Jump to slide</button>
+          </div>
+        </form>
+      </section>
+
+      <h2>Show a slide</h2>
+      <div id="slides" class="slides"></div>
+    </section>
+  </main>
+</body>
+</html>

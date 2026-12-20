@@ -299,29 +299,32 @@ window.initServiceControls = function () {
   function navigateGoogleSlides(direction) {
     clearTimeout(googleSlideNumberTimer)
     googleSlideNumberTimer = null
-    if (pendingOutput || !googleSlidesDeck(liveSlide)) return
+    if (pendingOutput || !googleSlidesDeck(liveSlide)) return Promise.resolve({ ok: false, error: t('google.notAccepted') })
     const notice = get('google-slides-status')
     if (!window.electronAPI?.stepGoogleSlides) {
       i18n.setText(notice, 'google.needElectron')
-      return
+      return Promise.resolve({ ok: false, error: t('google.needElectron') })
     }
     // Keep keyboard focus and click order, but never forward old clicks to a new deck.
     const slide = liveSlide
     googleSlidesSteps = googleSlidesSteps.then(async () => {
-      if (pendingOutput || slide !== liveSlide) return
+      if (pendingOutput || slide !== liveSlide) return { ok: false, error: t('google.notAccepted') }
       i18n.setText(notice, '')
       try {
         const result = await window.electronAPI.stepGoogleSlides(direction)
-        if (slide !== liveSlide) return
+        if (slide !== liveSlide) return { ok: false, error: t('google.notAccepted') }
         if (!result?.ok) throw new Error(result?.error || t('google.notAccepted'))
         previewRetryAt = 0
         previewNavigationRevision++
         previewNavigationPolls = 6
         scheduleGoogleSlidesPreview(80, true)
+        return { ok: true }
       } catch (error) {
         if (slide === liveSlide) i18n.setText(notice, 'google.navigateFailed', { error: error.message })
+        return { ok: false, error: error.message }
       }
     })
+    return googleSlidesSteps
   }
   for (const direction of ['previous', 'next']) {
     get(`google-slides-${direction}`).addEventListener('click', () => navigateGoogleSlides(direction))
@@ -1430,23 +1433,21 @@ window.initServiceControls = function () {
     const reportError = (key, params) => {
       if (fromEditor && currentType === selectedType) slideError(key, params)
       else outputStatus(key, params, true)
+      return { ok: false, error: t(key, params) }
     }
     const isGoogleSlides = Boolean(googleSlidesDeck(data))
     if (data.embedWebsite && presentation.supportsWebsite(data.type)) {
       try {
         presentation.websiteURL(data.websiteUrl)
       } catch {
-        reportError(fromEditor ? 'output.notUpdated' : 'output.notShown', { error: t('output.invalidWebsite') })
-        return
+        return reportError(fromEditor ? 'output.notUpdated' : 'output.notShown', { error: t('output.invalidWebsite') })
       }
     }
     if (!fitsProjector(data)) {
-      reportError(fromEditor ? 'output.notUpdatedOverflow' : 'output.notShownOverflow')
-      return
+      return reportError(fromEditor ? 'output.notUpdatedOverflow' : 'output.notShownOverflow')
     }
     if (!window.electronAPI?.sendVerse) {
-      reportError('output.unavailable')
-      return
+      return reportError('output.unavailable')
     }
     pendingOutput = payload
     if (currentType === selectedType) slideError(storageError)
@@ -1471,9 +1472,10 @@ window.initServiceControls = function () {
         }
         get('google-slides-title').focus()
       }
+      return { ok: true }
     } catch (error) {
       console.error('Unable to update projector', error)
-      reportError(fromEditor ? 'output.updateFailed' : 'output.showFailed', { error: error.message })
+      return reportError(fromEditor ? 'output.updateFailed' : 'output.showFailed', { error: error.message })
     } finally {
       pendingOutput = null
       updateGoogleSlidesButtons()
@@ -1798,6 +1800,50 @@ window.initServiceControls = function () {
     updateLiveDraft({ ...target, pdfPath: draft.pdfPath, pdfName: draft.pdfName,
       pdfRevision: draft.pdfRevision, pdfPage: draft.pdfPage, pdfPages: draft.pdfPages })
   }
+  const remoteLive = window.createRemoteLiveControls({
+    getState: () => ({
+      slides: outputOrder.filter(id => !hiddenSlides.has(id) && labelFor(id))
+        .map(id => ({ id, label: labelFor(id) })),
+      live: liveSlide ? {
+        type: liveType, label: labelFor(liveType) || t('slides.customUnnamed'),
+        pdfPage: liveType === 'pdf' ? liveSlide.pdfPage : undefined,
+        pdfPages: liveType === 'pdf' ? liveSlide.pdfPages : undefined,
+        googleSlides: Boolean(googleSlidesDeck(liveSlide))
+      } : null,
+      busy: Boolean(pendingOutput || queuedOutput || queuedLiveUpdate)
+    }),
+    show: id => broadcast(id === 'blank' ? { type: 'blank' } : slideDraft(id)),
+    google: navigateGoogleSlides,
+    pdf: async page => {
+      const target = liveSlide
+      const result = await broadcast({ ...target, pdfPage: page }, true)
+      if (result?.ok && drafts.pdf?.pdfPath === target.pdfPath &&
+          drafts.pdf?.pdfRevision === target.pdfRevision) {
+        drafts.pdf = { ...drafts.pdf, pdfPage: page }
+        revision++
+        scheduleSave({ ...latestDrafts(), pdf: drafts.pdf }, latestShared())
+        if (currentType === 'pdf') {
+          pdfEditor.sync()
+          preview()
+        }
+      }
+      return result
+    }
+  })
+  window.electronAPI?.onRemoteRequest?.(async ({ id, action, command }) => {
+    let result
+    try {
+      const data = action === 'state' ? remoteLive.getState()
+        : action === 'command' ? await remoteLive.execute(command) : null
+      if (!data) throw new Error('Unsupported remote request.')
+      result = { ok: true, data }
+    } catch (error) {
+      console.error('Unable to handle remote request', error)
+      result = { ok: false, error: error.message }
+    }
+    window.electronAPI.replyRemoteRequest(id, result)
+      .catch(error => console.error('Unable to acknowledge remote request', error))
+  })
   window.serviceController = { updateHymnPlan, refreshDraftSaveStatus, savePreferences: () => save() }
   pdfEditor = window.initPDFControls({
     getDraft: () => presentation.normalize(slideDraft('pdf')),

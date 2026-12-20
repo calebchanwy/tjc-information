@@ -3,6 +3,18 @@
   const language = {
   "name": "简体中文",
   "phrases": {
+    "remote.title": "局域网遥控",
+    "remote.help": "使用同一 Wi-Fi 上的手机或平板控制实时投影。为本次操作启用，打开下方网址并输入配对码。",
+    "remote.enable": "启用遥控",
+    "remote.disable": "停用并断开设备",
+    "remote.code": "配对码：",
+    "remote.scan": "扫描 QR 码打开遥控页面，再输入配对码。两台设备必须连接同一网络。",
+    "remote.qrAlt": "遥控网址 {url} 的 QR 码",
+    "remote.enabled": "遥控已启用。请保持桌面应用打开。",
+    "remote.disabled": "遥控已关闭。",
+    "remote.desktopOnly": "请打开桌面应用以启用遥控。",
+    "remote.failed": "无法更改遥控状态。",
+    "remote.warning": "仅在可信任的私人网络使用。HTTP 未加密。持有配对码者可控制实时投影。停用会断开所有设备；重启后遥控默认关闭。如有需要，请在防火墙允许此应用。",
     "slides.pdf": "PDF 文件",
     "pdf.choose": "选择 PDF",
     "pdf.reload": "重新加载文件",

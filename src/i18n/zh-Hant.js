@@ -3,6 +3,18 @@
   const language = {
   "name": "繁體中文",
   "phrases": {
+    "remote.title": "區域網路遙控",
+    "remote.help": "使用同一 Wi-Fi 上的手機或平板控制即時投影。為本次操作啟用，開啟下方網址並輸入配對碼。",
+    "remote.enable": "啟用遙控",
+    "remote.disable": "停用並中斷裝置",
+    "remote.code": "配對碼：",
+    "remote.scan": "掃描 QR 碼開啟遙控頁面，再輸入配對碼。兩台裝置必須連接同一網路。",
+    "remote.qrAlt": "遙控網址 {url} 的 QR 碼",
+    "remote.enabled": "遙控已啟用。請保持桌面應用程式開啟。",
+    "remote.disabled": "遙控已關閉。",
+    "remote.desktopOnly": "請開啟桌面應用程式以啟用遙控。",
+    "remote.failed": "無法變更遙控狀態。",
+    "remote.warning": "僅在可信任的私人網路使用。HTTP 未加密。持有配對碼者可控制即時投影。停用會中斷所有裝置；重新啟動後遙控預設關閉。如有需要，請在防火牆允許此應用程式。",
     "slides.pdf": "PDF 文件",
     "pdf.choose": "選擇 PDF",
     "pdf.reload": "重新載入文件",

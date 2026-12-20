@@ -89,6 +89,7 @@ window.initPDFControls = function ({ getDraft, setDraft, isSelected, onPageChang
   get('pdf-next').addEventListener('click', () => changePage(getDraft().pdfPage + 1))
   document.addEventListener('language-change', sync)
   return {
+    sync,
     select() {
       generation++
       busy = false

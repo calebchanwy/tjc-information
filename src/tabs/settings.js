@@ -97,6 +97,75 @@ function initAppUpdates() {
   })
 }
 
+function initRemoteControl() {
+  const i18n = window.I18n
+  const api = window.electronAPI
+  const get = id => document.getElementById(id)
+  const enable = get('remote-enable')
+  const disable = get('remote-disable')
+  const status = get('remote-status')
+  let lastState = { enabled: false }
+  let busy = false
+  function render(state) {
+    lastState = state
+    enable.hidden = state.enabled
+    enable.disabled = busy
+    disable.hidden = !state.enabled
+    disable.disabled = busy
+    get('remote-connection').hidden = !state.enabled
+    get('remote-code').textContent = state.enabled ? state.code : ''
+    const addresses = get('remote-addresses')
+    addresses.replaceChildren()
+    for (const url of state.urls || []) {
+      const item = document.createElement('li')
+      const address = document.createElement('span')
+      address.textContent = url
+      item.appendChild(address)
+      const qr = state.qrCodes?.find(entry => entry.url === url)
+      if (qr) {
+        const image = document.createElement('img')
+        image.src = qr.image
+        image.alt = i18n.t('remote.qrAlt', { url })
+        image.width = image.height = 240
+        image.className = 'remote-qr'
+        item.appendChild(image)
+      }
+      addresses.appendChild(item)
+    }
+    i18n.setText(status, state.enabled ? 'remote.enabled' : 'remote.disabled')
+    status.classList.remove('error')
+  }
+  function failure(error) {
+    console.error('Unable to manage remote control', error)
+    i18n.setPlainText(status, error.message)
+    status.classList.add('error')
+  }
+  if (!api?.getRemoteControlStatus || !api?.setRemoteControlEnabled) {
+    i18n.setText(status, 'remote.desktopOnly')
+    return
+  }
+  async function change(enabled) {
+    busy = true
+    render(lastState)
+    try {
+      const state = await api.setRemoteControlEnabled(enabled)
+      if (!state?.ok) throw new Error(state?.error || i18n.t('remote.failed'))
+      render(state)
+    } catch (error) { failure(error) }
+    finally {
+      busy = false
+      enable.disabled = disable.disabled = false
+    }
+  }
+  enable.addEventListener('click', () => change(true))
+  disable.addEventListener('click', () => change(false))
+  document.addEventListener('language-change', () => render(lastState))
+  api.getRemoteControlStatus().then(state => {
+    if (!state?.ok) throw new Error(state?.error || i18n.t('remote.failed'))
+    render(state)
+  }).catch(failure)
+}
+
 function initBackups() {
   const api = window.electronAPI
   if (!api?.backupSettings || !api.restoreSettings) return
@@ -130,6 +199,7 @@ window.initSettings = function () {
   initLanguages()
   const i18n = window.I18n
   initAppUpdates()
+  initRemoteControl()
   initBackups()
   const githubLink = document.getElementById('app-github-link')
   const githubStatus = document.getElementById('app-github-status')
