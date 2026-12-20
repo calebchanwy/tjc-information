@@ -1,11 +1,11 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Phone or tablet remote | True Jesus Church Information</title><link rel="stylesheet" href="guides.css"><script defer src="guides.js"></script></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Phone, tablet or laptop remote | True Jesus Church Information</title><link rel="stylesheet" href="guides.css"><script defer src="guides.js"></script></head>
 <body>
   <header><a href="index.html"><img class="brand-logo" src="images/service_eng_white.png" width="2100" height="425" alt="True Jesus Church Information"></a><button id="menu" hidden aria-controls="sidebar" aria-expanded="false">Guides</button><a href="https://github.com/calebchanwy/tjc-information/releases/latest">Download</a></header>
   <div class="sidebar" id="sidebar"><nav aria-label="User guides"><a href="index.html">All guides</a></nav></div>
   <main>
-    <h1>Phone or tablet remote</h1>
+    <h1>Phone, tablet or laptop remote</h1>
     <p>Control live output from a browser on the same private network. Keep the desktop app open; editing, settings and choosing files stay on the desktop.</p>
     <aside><strong>Trusted private networks only:</strong> HTTP is not encrypted. Anyone with the pairing code can view and control live output. Never forward the port to the internet. Remote UI is English.</aside>
     <h2 id="enable">1. Enable and scan on the desktop</h2>
@@ -15,9 +15,14 @@
     <p>Enter the six-digit desktop code and select Pair. Use the current code; disabling and re-enabling revokes prior sessions and creates a new code. Pair again if the browser says pairing is required.</p>
     <figure class="phone-shot"><a href="images/guide-remote-pairing.png"><img src="images/guide-remote-pairing.png" alt="Mobile browser pairing form for the six-digit code."></a><figcaption>No account or app installation is needed on the remote device.</figcaption></figure>
     <h2 id="live">3. Watch and control live output</h2>
-    <p>Use the Live output image to check the projector, then select a slide or Blank screen. When a PDF is live, navigate pages; for live Google Slides, use Previous/Next or submit a slide number. Controls are unavailable while output is updating. Remote actions also synchronize the desktop controls.</p>
+    <p>Select a slide under Show a slide; check Live output before continuing. Blank screen is separate from navigation. Phones stack the preview above the slide buttons; wider tablets and laptops show them side by side. For a live PDF or Google Slides, use Previous/Next or enter a page/slide number. Controls are unavailable while output is updating.</p>
     <figure class="phone-shot"><a href="images/guide-remote-live.png"><img src="images/guide-remote-live.png" alt="Paired mobile remote with actual projector preview, live status and slide buttons."></a><figcaption>The preview checks about once a second while visible, not as a video stream; unchanged images are not downloaded again. A stale-image warning means the last image may be outdated.</figcaption></figure>
-    <h2 id="disconnect">4. Disconnect and troubleshoot</h2>
+    <h2 id="youtube">4. Preview and control YouTube</h2>
+    <p>When a YouTube slide is live, its muted video replaces the snapshot. Use Play/Pause beside the preview to control the projector and remote together; the projector supplies the audio. The remote checks playback about twice a second, compensates for device-clock differences and corrects drift using the same rules as the desktop preview. No screen-recording permission is needed.</p>
+    <p>Independent ads, buffering or network delay can prevent exact synchronization. Hidden pages unload the player; returning reloads it at the projector position. Errors are shown explicitly, and stale commands cannot control a different live output. For YouTube error 153, reload the remote from the desktop link and allow referrers for YouTube in your browser. The embed sends only the remote page origin, never your pairing code or token.</p>
+    <figure><a href="images/guide-remote-youtube-wide.png"><img loading="lazy" src="images/guide-remote-youtube-wide.png" alt="Wide remote layout with YouTube preview and playback controls beside the slide chooser."></a><figcaption>Tablet/laptop layout. This example uses a simulated player to illustrate controls, not real YouTube playback.</figcaption></figure>
+    <figure class="phone-shot"><a href="images/guide-remote-youtube-phone.png"><img loading="lazy" src="images/guide-remote-youtube-phone.png" alt="Phone layout stacking YouTube preview, Play/Pause, Blank screen and slide buttons."></a><figcaption>The same controls stack on phones; the example player is simulated.</figcaption></figure>
+    <h2 id="disconnect">5. Disconnect and troubleshoot</h2>
     <p>On the desktop choose Disable &amp; disconnect devices. The server stops, sessions are revoked, and it stays off after restart. If the URL will not open, check the desktop firewall, Wi-Fi client isolation or guest-network separation; try another displayed address. If preview fails but controls work, check the projector window. Never rely on an outdated image.</p>
     <figure><a href="images/guide-remote-desktop.png"><img loading="lazy" src="images/guide-remote-desktop.png" alt="Desktop Disable and disconnect devices control."></a><figcaption>Closing Control Center also stops remote control.</figcaption></figure>
     <footer><a href="displaying.html">Display and update</a><a href="settings.html">Settings and backups</a></footer>

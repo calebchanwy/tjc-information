@@ -55,3 +55,15 @@ test('YouTube playback uses a compact toolbar aligned to the video without expla
   assert.match(styles, /\.youtube-toolbar\s*\{[^}]*flex-wrap: wrap/)
   assert.match(styles, /\.youtube-navigation button\s*\{[^}]*flex: none;[^}]*min-height: 34px/)
 })
+
+test('remote stacks on phones and separates preview and slides on wider devices', () => {
+  const styles = fs.readFileSync(path.join(__dirname, '../src/remote/remote.css'), 'utf8')
+  const html = fs.readFileSync(path.join(__dirname, '../src/remote/index.html'), 'utf8')
+  assert.match(html, /class="remote-layout"/)
+  assert.match(html, /class="live-panel"[\s\S]*class="slide-panel"/)
+  assert.match(styles, /main\s*\{[^}]*max-width: 80rem/)
+  assert.match(styles, /@media \(min-width: 48rem\)[\s\S]*grid-template-columns: minmax\(0, 1.2fr\) minmax\(0, 1fr\)/)
+  assert.match(styles, /\.youtube-toolbar button\s*\{[^}]*min-height: 2.75rem/)
+  assert.match(html, /id="youtube-preview"[^>]*tabindex="-1"/)
+  assert.match(styles, /\.preview iframe\s*\{[^}]*aspect-ratio: 16 \/ 9;[^}]*pointer-events: none/)
+})

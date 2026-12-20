@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Live Remote</title>
   <link rel="stylesheet" href="/remote.css">
+  <script src="/youtube-projector.js" defer></script>
   <script src="/remote.js" defer></script>
 </head>
 <body>
@@ -23,13 +24,25 @@
       </form>
     </section>
 
-    <section id="remote" aria-label="Live controls" hidden>
+    <section id="remote" class="remote-layout" aria-label="Live controls" hidden>
+      <div class="live-panel">
       <h2>Live output</h2>
       <p id="live-status" role="status">Connecting to the desktop...</p>
       <div class="preview">
         <img id="live-preview" alt="Current projector output" hidden>
+        <iframe id="youtube-preview" title="Muted YouTube preview" allow="autoplay; fullscreen" referrerpolicy="strict-origin-when-cross-origin" tabindex="-1" hidden></iframe>
         <p id="preview-status" role="status">Loading live preview...</p>
       </div>
+      <section id="youtube-controls" aria-labelledby="youtube-title" hidden>
+        <div class="youtube-toolbar">
+          <h2 id="youtube-title">YouTube</h2>
+          <p id="youtube-status" role="status" aria-live="polite"></p>
+          <div class="row" role="group" aria-label="YouTube playback">
+            <button id="youtube-play" type="button" disabled>Play</button>
+            <button id="youtube-pause" type="button" disabled>Pause</button>
+          </div>
+        </div>
+      </section>
       <p id="connection-error" role="status"></p>
       <button id="blank" class="blank" type="button" disabled>Blank screen</button>
 
@@ -63,8 +76,11 @@
         </form>
       </section>
 
-      <h2>Show a slide</h2>
+      </div>
+      <section class="slide-panel" aria-labelledby="slides-title">
+      <h2 id="slides-title">Show a slide</h2>
       <div id="slides" class="slides"></div>
+      </section>
     </section>
   </main>
 </body>
