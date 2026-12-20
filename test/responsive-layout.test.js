@@ -43,3 +43,15 @@ test('Shared sermon titles and service type fill available width without auto-fi
   assert.match(styles, /@container \(max-width: 359px\)\s*\{\s*#shared-fields\s*\{[^}]*grid-template-columns: minmax\(0, 1fr\);/)
   assert.match(styles, /\.service-type-row\s*\{[^}]*grid-column: 1 \/ -1;/)
 })
+
+test('YouTube playback uses a compact toolbar aligned to the video without explanatory text', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../src/tabs/service.html'), 'utf8')
+  const styles = fs.readFileSync(path.join(__dirname, '../src/styles/presentation.css'), 'utf8')
+  const panel = html.slice(html.indexOf('<section id="youtube-controls"'), html.indexOf('<section id="google-slides-controls"'))
+  assert.doesNotMatch(panel, /youtube\.previewHelp/)
+  assert.match(panel, /class="youtube-toolbar"[\s\S]*id="youtube-title"[\s\S]*id="youtube-status"[\s\S]*id="youtube-play"[\s\S]*id="youtube-pause"[\s\S]*<iframe/)
+  assert.match(panel, /id="youtube-error"[^>]*role="alert"/)
+  assert.match(styles, /#youtube-controls\s*\{[^}]*max-width: 720px/)
+  assert.match(styles, /\.youtube-toolbar\s*\{[^}]*flex-wrap: wrap/)
+  assert.match(styles, /\.youtube-navigation button\s*\{[^}]*flex: none;[^}]*min-height: 34px/)
+})

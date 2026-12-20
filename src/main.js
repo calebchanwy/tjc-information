@@ -25,6 +25,10 @@ let projectorPreviewRevision = 0
 let pendingProjectorCapture = null
 let settingsRevision = 0
 let slideUpdateRevision = 0
+let projectorGeneration = 0
+let youtubeState = null
+let youtubeCommandId = 0
+const youtubeCommands = new Map()
 let availableUpdate = null
 let checkingForUpdate = false
 let checkedUpdateOnLaunch = false
@@ -139,6 +143,8 @@ function createWindows() {
     scheduleEnabled: controls?.settings?.scheduleEnabled ?? true
   }, slideLanguage)
   liveType = liveSlide.type
+  projectorGeneration++
+  youtubeState = null
   lastProjectorPreview = null
   projectorPreviewDirty = true
   projectorPreviewRevision++
@@ -243,6 +249,7 @@ function createWindows() {
   })
   projectorWindow.on('closed', () => {
     projectorWindow = null
+    youtubeState = null
     if (adminWindow && !adminWindow.isDestroyed()) adminWindow.webContents.send('verse:update', null)
   })
 }
@@ -498,14 +505,16 @@ ipcMain.handle('verse:update', async (event, data, options) => {
   }
   liveSlide = nextSlide
   liveType = selectedType
+  projectorGeneration++
+  youtubeState = null
   projectorPreviewDirty = true
   projectorPreviewRevision++
   if (!nextSlide.embedWebsite) lastProjectorPreview = null
-  projectorWindow.webContents.send('verse:update', liveSlide)
+  projectorWindow.webContents.send('verse:update', liveSlide, projectorGeneration)
   return { ok: true }
 })
 ipcMain.handle('verse:current', () => projectorWindow && !projectorWindow.isDestroyed()
-  ? { ...liveSlide, selectedType: liveType } : null)
+  ? { ...liveSlide, selectedType: liveType, projectorGeneration } : null)
 async function captureProjectorImage() {
   const projector = projectorWindow
   if (!projector || projector.isDestroyed()) throw new Error(t('main.projectorClosed'))
@@ -532,14 +541,7 @@ async function captureProjectorImage() {
   return { slide, jpeg: captured.jpeg }
 }
 
-ipcMain.handle('projector:google-slides-preview', async (event, hasImage, force) => {
-  if (!adminWindow || event.sender !== adminWindow.webContents || event.senderFrame !== adminWindow.webContents.mainFrame) {
-    return { ok: false, error: 'Only the admin window can view the live projector preview.' }
-  }
-  if (!projectorWindow || projectorWindow.isDestroyed()) return { ok: false, error: t('main.projectorClosed') }
-  if (!liveSlide.embedWebsite || !presentation.googleSlidesEmbedURL(liveSlide.websiteUrl)) {
-    return { ok: false, error: t('main.noGoogleSlides') }
-  }
+async function projectorPreview(hasImage, force) {
   if (lastProjectorPreview?.slide === liveSlide && !projectorPreviewDirty && force !== true) {
     return hasImage === true
       ? { ok: true, unchanged: true }
@@ -562,6 +564,91 @@ ipcMain.handle('projector:google-slides-preview', async (event, hasImage, force)
   lastProjectorPreview = { slide, jpeg, dataURL }
   projectorPreviewDirty = false
   return { ok: true, image: dataURL }
+}
+
+ipcMain.handle('projector:google-slides-preview', async (event, hasImage, force) => {
+  if (!isAdminFrame(event)) return { ok: false, error: 'Only the admin window can view the live projector preview.' }
+  if (!projectorWindow || projectorWindow.isDestroyed()) return { ok: false, error: t('main.projectorClosed') }
+  if (!liveSlide.embedWebsite || !presentation.googleSlidesEmbedURL(liveSlide.websiteUrl)) {
+    return { ok: false, error: t('main.noGoogleSlides') }
+  }
+  return projectorPreview(hasImage, force)
+})
+
+function matchesLiveYouTube(type, url) {
+  return type === liveType && typeof url === 'string' && liveSlide.embedWebsite &&
+    liveSlide.websiteUrl === url && Boolean(presentation.youtubeURL(url))
+}
+function isProjectorFrame(event) {
+  return projectorWindow && !projectorWindow.isDestroyed() &&
+    event.sender === projectorWindow.webContents && event.senderFrame === projectorWindow.webContents.mainFrame
+}
+ipcMain.on('projector:youtube-state', (event, state) => {
+  if (!isProjectorFrame(event) || !state || state.generation !== projectorGeneration ||
+      !matchesLiveYouTube(liveType, liveSlide.websiteUrl) || typeof state.ready !== 'boolean' ||
+      ![-1, 0, 1, 2, 3, 5].includes(state.state) ||
+      ![null, 'timeout', 2, 5, 100, 101, 150, 153].includes(state.error)) return
+  const noTime = state.currentTime == null && state.timestamp == null
+  if (!noTime && (!Number.isFinite(state.currentTime) || state.currentTime < 0 ||
+      !Number.isFinite(state.timestamp) || state.timestamp < 0)) return
+  youtubeState = {
+    ready: state.ready, state: state.state, error: state.error,
+    currentTime: noTime ? null : state.currentTime, timestamp: noTime ? null : state.timestamp
+  }
+  if (adminWindow && !adminWindow.isDestroyed()) {
+    adminWindow.webContents.send('projector:youtube-update', {
+      generation: projectorGeneration, type: liveType, url: liveSlide.websiteUrl, player: youtubeState
+    })
+  }
+})
+ipcMain.on('projector:youtube-command-result', (event, result) => {
+  if (!isProjectorFrame(event) || !result || typeof result.ok !== 'boolean') return
+  const pending = youtubeCommands.get(result.id)
+  if (!pending || result.generation !== pending.generation) return
+  youtubeCommands.delete(result.id)
+  clearTimeout(pending.timer)
+  pending.resolve(result.ok && projectorGeneration === pending.generation && projectorWindow === pending.projector
+    ? { ok: true, generation: projectorGeneration, player: youtubeState } : { ok: false, error: t('main.youtubeNotReady') })
+})
+ipcMain.handle('projector:youtube-preview', async (event, type, url, hasImage) => {
+  if (!isAdminFrame(event)) return { ok: false, error: 'Only the admin window can view the live projector preview.' }
+  if (!projectorWindow || projectorWindow.isDestroyed()) return { ok: false, error: t('main.projectorClosed') }
+  if (!matchesLiveYouTube(type, url)) return { ok: false, error: t('main.youtubeNotLive') }
+  const generation = projectorGeneration
+  const result = await projectorPreview(hasImage, true)
+  if (generation !== projectorGeneration || !projectorWindow || projectorWindow.isDestroyed() || !matchesLiveYouTube(type, url)) {
+    return { ok: false, error: t('main.youtubeNotLive') }
+  }
+  return { ...result, player: youtubeState ?? { ready: false, state: -1, error: null } }
+})
+ipcMain.handle('projector:youtube-get-state', (event, type, url) => {
+  if (!isAdminFrame(event)) return { ok: false, error: 'Only the admin window can view the live projector preview.' }
+  if (!projectorWindow || projectorWindow.isDestroyed()) return { ok: false, error: t('main.projectorClosed') }
+  if (!matchesLiveYouTube(type, url)) return { ok: false, error: t('main.youtubeNotLive') }
+  return {
+    ok: true, generation: projectorGeneration,
+    player: youtubeState ?? { ready: false, state: -1, error: null, currentTime: null, timestamp: null }
+  }
+})
+ipcMain.handle('projector:youtube-control', async (event, type, url, action, expectedGeneration) => {
+  if (!isAdminFrame(event)) return { ok: false, error: 'Only the admin window can control the projector player.' }
+  if (!['play', 'pause'].includes(action)) return { ok: false, error: 'Invalid YouTube command.' }
+  if (!projectorWindow || projectorWindow.isDestroyed()) return { ok: false, error: t('main.projectorClosed') }
+  if (!matchesLiveYouTube(type, url)) return { ok: false, error: t('main.youtubeNotLive') }
+  if (expectedGeneration !== undefined && expectedGeneration !== projectorGeneration) return { ok: false, error: t('main.youtubeNotLive') }
+  if (!youtubeState?.ready || youtubeState.error) return { ok: false, error: t('main.youtubeNotReady') }
+  if (youtubeCommands.size >= 16) return { ok: false, error: t('main.youtubeNotReady') }
+  const id = ++youtubeCommandId
+  const generation = projectorGeneration
+  const projector = projectorWindow
+  return new Promise(resolve => {
+    const timer = setTimeout(() => {
+      youtubeCommands.delete(id)
+      resolve({ ok: false, error: t('main.youtubeNotReady') })
+    }, 3000)
+    youtubeCommands.set(id, { resolve, timer, generation, projector })
+    projector.webContents.send('projector:youtube-command', { id, action, generation })
+  })
 })
 ipcMain.handle('projector:step-google-slides', async (event, direction) => {
   if (!adminWindow || event.sender !== adminWindow.webContents || event.senderFrame !== adminWindow.webContents.mainFrame) {

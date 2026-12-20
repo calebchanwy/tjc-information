@@ -33,14 +33,21 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getGoogleSlidesPreview: (hasImage, force = false) =>
     ipcRenderer.invoke('projector:google-slides-preview', hasImage === true, force === true),
   onGoogleSlidesPreviewReady: cb => ipcRenderer.on('projector:preview-ready', () => cb()),
+  getYouTubePreview: (type, url, hasImage) => ipcRenderer.invoke('projector:youtube-preview', type, url, hasImage === true),
+  getYouTubeState: (type, url) => ipcRenderer.invoke('projector:youtube-get-state', type, url),
+  onYouTubeState: cb => ipcRenderer.on('projector:youtube-update', (event, state) => cb(state)),
+  controlYouTube: (type, url, action, generation) => ipcRenderer.invoke('projector:youtube-control', type, url, action, generation),
+  reportYouTubeState: state => ipcRenderer.send('projector:youtube-state', state),
+  reportYouTubeCommandResult: result => ipcRenderer.send('projector:youtube-command-result', result),
+  onYouTubeCommand: cb => ipcRenderer.on('projector:youtube-command', (event, command) => cb(command)),
   onVerse: (cb) => {
     let receivedUpdate = false
-    ipcRenderer.on('verse:update', (event, data) => {
+    ipcRenderer.on('verse:update', (event, data, generation) => {
       receivedUpdate = true
-      cb(data)
+      cb(data, generation)
     })
     ipcRenderer.invoke('verse:current').then(data => {
-      if (!receivedUpdate) cb(data)
+      if (!receivedUpdate) cb(data, data?.projectorGeneration)
     }).catch(error => console.error('Unable to restore live projector slide', error))
   }
 })

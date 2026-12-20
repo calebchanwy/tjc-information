@@ -722,7 +722,7 @@ test('custom website controls toggle text fields and preserve draft-only output 
   assert.equal(elements.get('slide-update-actions').hidden, true)
   const writes = []
   Object.assign(context, {
-    slideError() {}, storageError: '', scheduleDraftPreview() {},
+    slideError() {}, storageError: '', scheduleDraftPreview() {}, selectYouTubeEditor() {},
     readEditorDraft: () => ({ data: { type: 'custom-2', embedWebsite: true, websiteUrl: 'https://example.org' } }),
     latestDrafts: () => ({ 'custom-2': { bodyEn: 'Saved text', customTitle: 'My site' } }),
     latestShared: () => ({}),
@@ -806,7 +806,8 @@ test('YouTube links use an embedded player and autoplay only on the projector', 
     'https://youtu.be/abcdefghijk?t=90',
     'https://m.youtube.com/shorts/abcdefghijk?t=90s',
     'https://www.youtube.com/live/abcdefghijk?start=90',
-    'https://www.youtube.com/embed/abcdefghijk?start=90'
+    'https://www.youtube.com/embed/abcdefghijk?start=90&cc_load_policy=1',
+    'https://www.youtube-nocookie.com/embed/abcdefghijk?start=90&cc_load_policy=1'
   ]
   for (const websiteUrl of links) {
     for (const autoplayVideo of [false, true]) {
@@ -815,9 +816,12 @@ test('YouTube links use an embedded player and autoplay only on the projector', 
       const frame = host.children[0]
       const url = new URL(frame.src)
       assert.equal(frame.tag, 'iframe')
-      assert.equal(url.origin + url.pathname, 'https://www.youtube.com/embed/abcdefghijk')
+      const origin = websiteUrl.includes('youtube-nocookie.com') ? 'https://www.youtube-nocookie.com' : 'https://www.youtube.com'
+      assert.equal(url.origin + url.pathname, `${origin}/embed/abcdefghijk`)
       assert.equal(url.searchParams.get('start'), '90')
       assert.equal(url.searchParams.get('autoplay'), autoplayVideo ? '1' : '0')
+      assert.equal(url.searchParams.get('cc_load_policy'), '0')
+      assert.equal(url.searchParams.get('enablejsapi'), '1')
       assert.equal(frame.allow, autoplayVideo ? 'autoplay; fullscreen' : 'fullscreen')
       assert.equal(frame.sandbox, 'allow-scripts allow-same-origin allow-forms allow-presentation')
     }
@@ -959,7 +963,7 @@ test('the projector starts in the live script and keeps it when hymn titles arri
     assert.equal(url, 'data/hymns.json')
     return new Promise(resolve => { respond = resolve })
   }
-  const context = vm.createContext({ window, document, fetch, setInterval() {}, console })
+  const context = vm.createContext({ window, document, fetch, setTimeout, clearTimeout, setInterval() {}, console })
   const page = fs.readFileSync(path.join(src, 'projector.html'), 'utf8')
   for (const [, file] of page.matchAll(/<script src="([^"]+)"/g)) {
     document.currentScript = { src: `file://${path.join(src, file)}` }
@@ -1976,6 +1980,67 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
   await step(adminEvent, 'next')
   releaseCapture()
   assert.equal((await stale).ok, false)
+
+  const youtubeURL = 'https://youtu.be/abcdefghijk'
+  const youtubePreview = handlers['projector:youtube-preview']
+  const youtubeControl = handlers['projector:youtube-control']
+  const reportYouTube = handlers['projector:youtube-state']
+  const commandResult = handlers['projector:youtube-command-result']
+  const projectorEvent = { sender: projector.webContents, senderFrame: projector.webContents.mainFrame }
+  assert.equal((await send(adminEvent, { type: 'announcements', embedWebsite: true, websiteUrl: youtubeURL })).ok, true)
+  let generation = handlers['verse:current']().projectorGeneration
+  assert.equal(projector.sent.at(-1)[2], generation)
+  assert.match((await youtubePreview(subframe, 'announcements', youtubeURL)).error, /Only the admin/)
+  assert.match((await youtubeControl(subframe, 'announcements', youtubeURL, 'play')).error, /Only the admin/)
+  assert.match((await youtubeControl(adminEvent, 'announcements', youtubeURL, 'execute')).error, /Invalid/)
+  assert.equal((await youtubeControl(adminEvent, 'requests', youtubeURL, 'play')).ok, false)
+  assert.equal((await youtubeControl(adminEvent, 'announcements', `${youtubeURL}?t=1`, 'play')).ok, false)
+  reportYouTube({ ...projectorEvent, senderFrame: {} }, { generation, ready: true, state: 1, error: null })
+  reportYouTube(projectorEvent, { generation: generation - 1, ready: true, state: 1, error: null })
+  assert.equal((await youtubeControl(adminEvent, 'announcements', youtubeURL, 'play')).ok, false)
+  reportYouTube(projectorEvent, { generation, ready: true, state: 1, error: null })
+  assert.equal((await youtubeControl(adminEvent, 'announcements', youtubeURL, 'pause', generation - 1)).ok, false)
+  const boundedCommands = []
+  for (let index = 0; index < 16; index++) {
+    const pending = youtubeControl(adminEvent, 'announcements', youtubeURL, 'pause')
+    boundedCommands.push({ pending, command: projector.sent.at(-1)[1] })
+  }
+  assert.equal((await youtubeControl(adminEvent, 'announcements', youtubeURL, 'pause')).ok, false)
+  for (const { pending, command } of boundedCommands) {
+    commandResult(projectorEvent, { ...command, ok: true })
+    assert.equal((await pending).ok, true)
+  }
+  for (const action of ['play', 'pause']) {
+    const pending = youtubeControl(adminEvent, 'announcements', youtubeURL, action)
+    const command = projector.sent.at(-1)[1]
+    assert.equal(command.action, action)
+    commandResult({ ...projectorEvent, senderFrame: {} }, { ...command, ok: true })
+    commandResult(projectorEvent, { ...command, ok: true })
+    assert.equal((await pending).ok, true)
+  }
+  reportYouTube(projectorEvent, { generation, ready: true, state: 2, error: 101 })
+  assert.equal((await youtubeControl(adminEvent, 'announcements', youtubeURL, 'play')).ok, false)
+  reportYouTube(projectorEvent, { generation, ready: true, state: 2, error: null })
+  const youtubeImage = youtubePreview(adminEvent, 'announcements', youtubeURL, false)
+  releaseCapture()
+  const imageResult = await youtubeImage
+  assert.equal(imageResult.image, 'data:image/jpeg;base64,c2hhcmVk')
+  assert.equal(imageResult.player.state, 2)
+  const unchangedYouTube = youtubePreview(adminEvent, 'announcements', youtubeURL, true)
+  releaseCapture()
+  assert.equal((await unchangedYouTube).unchanged, true)
+  const oldImage = youtubePreview(adminEvent, 'announcements', youtubeURL, true)
+  const oldCommand = youtubeControl(adminEvent, 'announcements', youtubeURL, 'play')
+  const oldCommandData = projector.sent.at(-1)[1]
+  assert.equal((await send(adminEvent, { type: 'requests', embedWebsite: true, websiteUrl: youtubeURL })).ok, true)
+  releaseCapture()
+  commandResult(projectorEvent, { ...oldCommandData, ok: true })
+  assert.equal((await oldImage).ok, false)
+  assert.equal((await oldCommand).ok, false)
+  generation = handlers['verse:current']().projectorGeneration
+  reportYouTube(projectorEvent, { generation, ready: true, state: 1, error: null })
+  assert.equal((await youtubeControl(adminEvent, 'announcements', youtubeURL, 'pause')).ok, false)
+  assert.equal((await youtubePreview(adminEvent, 'announcements', youtubeURL)).ok, false)
 
   // The empty Bible card renders the service title, but only that card can update it.
   assert.equal((await send(sendEvent, { type: 'service' }, { selectedType: 'bible' })).ok, true)

@@ -327,9 +327,17 @@
 #editor-title { overflow-wrap: anywhere; }
 .draft-preview .slide-frame { margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 6px; }
 .editor-scroll > #google-slides-controls { margin-bottom: 16px; }
-#google-slides-preview { display: block; width: 100%; max-width: 720px; margin-top: 8px; border: 1px solid #c5d5df; border-radius: 6px; background: black; }
+#google-slides-preview, #youtube-preview { display: block; width: 100%; max-width: 720px; margin-top: 8px; border: 1px solid #c5d5df; border-radius: 6px; background: black; }
+#youtube-preview { aspect-ratio: 16 / 9; pointer-events: none; }
+#youtube-controls { width: 100%; max-width: 720px; min-width: 0; }
+.youtube-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+.youtube-toolbar #youtube-title { margin: 0; }
+.youtube-toolbar #youtube-status { margin: 0; font-size: 12px; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.youtube-navigation { flex: none; gap: 4px; margin: 0 0 0 auto; padding: 0; border: 0; background: transparent; }
+.youtube-navigation button { flex: none; min-height: 34px; padding: 5px 9px; font-size: 12px; }
+#youtube-controls :is(#youtube-preview-status, #youtube-error):empty { display: none; }
 .google-slide-picker button { flex: none; }
-#google-slides-controls button:disabled { opacity: .55; }
+#google-slides-controls button:disabled, #youtube-controls button:disabled { opacity: .55; }
 #google-slides-status:empty { margin-top: 0; }
 .control-field[data-field=layout], .control-field[data-field=customTitle], .control-field[data-field=welcomeLayout], .control-field[data-field=welcomeDisplay] { grid-column: 1 / -1; }
 .layout-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(62px, 1fr)); gap: 6px; margin-top: 6px; }

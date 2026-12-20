@@ -153,7 +153,7 @@ test('every phrase the Control Center and projector use exists', () => {
     const text = fs.readFileSync(file, 'utf8')
     for (const [, key] of text.matchAll(/data-i18n(?:-(?:title|aria-label|placeholder|alt))?="([^"]+)"/g)) used.add(key)
     for (const [, key] of text.matchAll(/['"]([A-Za-z]+\.[\w-]+)['"]/g)) {
-      if (namespaces.has(key.split('.')[0])) used.add(key)
+      if (namespaces.has(key.split('.')[0]) && key !== 'youtube.com') used.add(key)
     }
   }
   const controls = fs.readFileSync(path.join(src, 'tabs/service-controls.js'), 'utf8')
@@ -170,6 +170,7 @@ test('every phrase the Control Center and projector use exists', () => {
   for (const field of presentation.styleFieldsFor('custom-1')) used.add(`textParts.${field.key}`)
   for (const part of Object.keys(presentation.communionParts)) used.add(`communionParts.${part}`)
   for (let day = 0; day < 7; day++) used.add(`days.${day}`)
+  for (const state of [-1, 0, 1, 2, 3, 5]) used.add(`youtube.state${state}`)
 
   const missing = [...used].filter(key => !Object.hasOwn(english, key))
   assert.deepEqual(missing, [])

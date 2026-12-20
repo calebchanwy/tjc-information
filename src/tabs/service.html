@@ -151,6 +151,19 @@
               <div class="slide-frame"><div id="preview-slide"></div></div>
               <p id="layout-warning" class="control-status warning" role="status"></p>
             </section>
+            <section id="youtube-controls" aria-labelledby="youtube-title" hidden>
+              <div class="youtube-toolbar">
+                <h3 id="youtube-title" data-i18n="youtube.title">YouTube projector controls</h3>
+                <p id="youtube-status" class="control-status" role="status" aria-live="polite"></p>
+                <div class="pdf-navigation youtube-navigation" role="group" aria-label="YouTube playback" data-i18n-aria-label="youtube.navigation">
+                  <button id="youtube-play" type="button" disabled><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="m8 5 11 7-11 7z"/></svg><span data-i18n="youtube.play">Play</span></button>
+                  <button id="youtube-pause" type="button" disabled><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg><span data-i18n="youtube.pause">Pause</span></button>
+                </div>
+              </div>
+              <iframe id="youtube-preview" title="Muted YouTube preview" data-i18n-title="youtube.previewTitle" allow="autoplay; fullscreen" tabindex="-1" hidden></iframe>
+              <p id="youtube-preview-status" class="control-status" role="status"></p>
+              <p id="youtube-error" class="control-status error" role="alert"></p>
+            </section>
             <section id="google-slides-controls" aria-labelledby="google-slides-title" hidden>
               <h3 id="google-slides-title" tabindex="-1" data-i18n="google.title">Google Slides controls</h3>
               <p id="google-slides-help" class="control-help"></p>

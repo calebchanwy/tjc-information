@@ -3,6 +3,10 @@ let liveSlide = null
 let aspectRatio = 'auto'
 let fitFrame = null
 let resizePending = false
+const youtubePlayer = window.createYouTubeProjector({
+  window, setTimeout, clearTimeout,
+  report: state => window.electronAPI?.reportYouTubeState?.(state)
+})
 
 function scheduleProjectorFit(resize = false) {
   resizePending ||= resize
@@ -32,15 +36,21 @@ function updateProjectorAspectRatio(size) {
   resizeProjector()
 }
 
-function showSlide(data) {
+function showSlide(data, generation) {
   liveSlide = window.Presentation.normalize(data)
   window.Presentation.render(projectorSlide, liveSlide, new Date(), { autoplayVideo: true })
+  const youtube = liveSlide.embedWebsite && window.Presentation.youtubeURL(liveSlide.websiteUrl)
+  youtubePlayer.select(youtube ? projectorSlide.querySelector('iframe.slide-website') : null, youtube, generation)
   window.Presentation.fit(projectorSlide)
 }
 
 // Wait for the saved script and live slide rather than flashing a default greeting first.
-if (window.electronAPI?.onVerse) window.electronAPI.onVerse(data => { if (data) showSlide(data) })
+if (window.electronAPI?.onVerse) window.electronAPI.onVerse((data, generation) => { if (data) showSlide(data, generation) })
 else showSlide({ type: 'welcome' })
+window.electronAPI?.onYouTubeCommand?.(({ id, action, generation }) => {
+  const ok = youtubePlayer.command(action, generation)
+  window.electronAPI.reportYouTubeCommandResult({ id, generation, ok })
+})
 window.electronAPI?.onProjectorSize?.(updateProjectorAspectRatio)
 window.electronAPI?.getProjectorSize?.().then(updateProjectorAspectRatio)
   .catch(error => console.error('Unable to read the projector aspect ratio', error))

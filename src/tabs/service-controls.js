@@ -123,6 +123,34 @@ window.initServiceControls = function () {
   let liveSlide = null
   let liveType = null
   let pdfEditor = null
+  let youtubeEditorSlide = null
+  let youtubeRevision = 0
+  let youtubeTimer = null
+  let youtubeReading = false
+  let youtubeBusy = false
+  let youtubePlayer = null
+  let youtubeGeneration = null
+  let youtubePreviewState = null
+  let youtubePreviewMuted = false
+  let youtubePreviewGeneration = null
+  let youtubePendingAction = null
+  let youtubePreviewCommand = null
+  let youtubeLastSeek = 0
+  let youtubePreviewRate = 1
+  let youtubeLastPush = null
+  const youtubePreview = window.createYouTubeProjector({
+    window, setTimeout, clearTimeout,
+    report: state => {
+      youtubePreviewState = state
+      if (!state.ready) youtubePreviewMuted = false
+      if (state.ready && !state.error && !youtubePreviewMuted) {
+        youtubePreviewMuted = youtubePreview.command('mute', state.generation)
+      }
+      updateYouTubePreviewStatus()
+      syncYouTubePreview()
+    }
+  })
+  let googlePanelMoved = false
 
   function slideError(key = '', params) {
     const error = get('slide-status-error')
@@ -186,6 +214,7 @@ window.initServiceControls = function () {
       googleSlidesPreviewStatus(deck ? 'google.waiting' : '')
     }
     updateGoogleSlidesPanel()
+    updateYouTubePanel(true)
     paintLive()
     refreshDraftSaveStatus()
     scheduleGoogleSlidesPreview(0, Boolean(deck))
@@ -209,6 +238,211 @@ window.initServiceControls = function () {
   }
   function googleSlidesDeck(slide) {
     return slide?.embedWebsite ? presentation.googleSlidesEmbedURL(slide.websiteUrl) : null
+  }
+  function youtubeMatchesLive() {
+    return youtubeEditorSlide && !pendingOutput && liveSlide && liveType === youtubeEditorSlide.type &&
+      liveSlide.embedWebsite && liveSlide.websiteUrl === youtubeEditorSlide.websiteUrl
+  }
+  function canPreviewYouTube() {
+    const panel = get('youtube-controls')
+    return !document.hidden && !panel.hidden && !panel.closest('[data-tab-panel]').classList.contains('hidden')
+  }
+  function youtubeTime(player, now = Date.now(), rate = 1) {
+    if (!player || !Number.isFinite(player.currentTime) || player.currentTime < 0 ||
+        !Number.isFinite(player.timestamp) || player.timestamp < 0 ||
+        (player.state === 1 && now - player.timestamp > 5000)) return null
+    return player.currentTime + (player.state === 1 ? Math.max(0, now - player.timestamp) / 1000 * rate : 0)
+  }
+  function updateYouTubePreviewStatus() {
+    const state = youtubePreviewState
+    const key = state?.error ? 'youtube.previewPlayerError' : !state?.ready ? 'youtube.previewWaiting' : ''
+    i18n.setText(get('youtube-preview-status'), key, { error: state?.error })
+  }
+  function releaseYouTubePreview() {
+    const frame = get('youtube-preview')
+    if (frame.hasAttribute('src') || youtubePlayer || youtubeReading) youtubeRevision++
+    youtubePreview.select(null, null, null)
+    youtubePreviewState = null
+    youtubePreviewMuted = false
+    youtubePreviewGeneration = null
+    youtubeGeneration = null
+    youtubePlayer = null
+    youtubePendingAction = null
+    youtubePreviewCommand = null
+    youtubeLastSeek = 0
+    youtubePreviewRate = 1
+    youtubeLastPush = null
+    frame.hidden = true
+    frame.removeAttribute('src')
+    i18n.setText(get('youtube-preview-status'), '')
+  }
+  function syncYouTubePreview(overrideAction = null) {
+    const projector = youtubePlayer
+    const preview = youtubePreviewState
+    if (!youtubeMatchesLive() || !canPreviewYouTube() || !projector?.ready || projector.error ||
+        (!overrideAction && projector.state === 3) || !preview?.ready || preview.error ||
+        preview.state === 3 || youtubePreviewGeneration !== youtubeGeneration) return
+    const now = Date.now()
+    if (youtubePendingAction && (projector.state === (youtubePendingAction.action === 'play' ? 1 : 2) ||
+        now > youtubePendingAction.until)) youtubePendingAction = null
+    const action = overrideAction || youtubePendingAction?.action ||
+      (projector.state === 1 ? 'play' : projector.state === 2 || projector.state === 0 ? 'pause' : null)
+    if (!action) return
+    const projectedTime = youtubeTime(projector, now)
+    const previewTime = youtubeTime(preview, now, youtubePreviewRate)
+    const drift = projectedTime !== null && previewTime !== null ? projectedTime - previewTime : null
+    const rates = youtubePreview.availableRates()
+    const candidates = rates.filter(value => drift > 0 ? value > 1 && value <= 1.25 : value < 1 && value >= 0.75)
+    const seekThreshold = action === 'pause' ? 0.15 : candidates.length ? 0.6 : 0.25
+    const seekNeeded = projectedTime !== null && (drift === null || Math.abs(drift) > seekThreshold)
+    if (seekNeeded && now - youtubeLastSeek > 800) {
+      if (youtubePreview.command('seek', youtubeGeneration, projectedTime)) youtubeLastSeek = now
+    }
+    let rate = 1
+    if (action === 'play' && !seekNeeded && drift !== null &&
+        Math.abs(drift) > (youtubePreviewRate === 1 ? 0.2 : 0.08)) {
+      if (candidates.length) rate = candidates.sort((a, b) => Math.abs(a - 1) - Math.abs(b - 1))[0]
+    }
+    if (rate !== youtubePreviewRate && youtubePreview.command('rate', youtubeGeneration, rate)) youtubePreviewRate = rate
+    const desiredState = action === 'play' ? 1 : 2
+    if (preview.state === desiredState && (!youtubePreviewCommand || youtubePreviewCommand.action === action)) youtubePreviewCommand = null
+    else if (!youtubePreviewCommand || youtubePreviewCommand.action !== action || now > youtubePreviewCommand.until) {
+      if (youtubePreview.command(action, youtubeGeneration)) youtubePreviewCommand = { action, until: now + 2000 }
+    }
+  }
+  function updateYouTubeButtons() {
+    const disabled = !youtubeMatchesLive() || youtubeBusy || !youtubePlayer?.ready || Boolean(youtubePlayer.error)
+    get('youtube-play').disabled = disabled || youtubePlayer?.state === 1
+    get('youtube-pause').disabled = disabled || ![1, 3].includes(youtubePlayer?.state)
+  }
+  function updateYouTubePanel(reset = false) {
+    const panel = get('youtube-controls')
+    panel.hidden = !youtubeEditorSlide
+    if (reset) {
+      youtubeRevision++
+      youtubePlayer = null
+      i18n.setText(get('youtube-error'), '')
+      releaseYouTubePreview()
+    }
+    if (youtubeEditorSlide) {
+      i18n.setText(get('youtube-status'), youtubeMatchesLive() ? 'youtube.waiting' : 'youtube.notLive')
+    }
+    updateYouTubeButtons()
+    scheduleYouTubePreview()
+  }
+  function selectYouTubeEditor(data) {
+    const next = data?.embedWebsite && presentation.youtubeURL(data.websiteUrl)
+      ? { type: data.type, websiteUrl: data.websiteUrl } : null
+    const changed = next?.type !== youtubeEditorSlide?.type || next?.websiteUrl !== youtubeEditorSlide?.websiteUrl
+    youtubeEditorSlide = next
+    if (changed) updateYouTubePanel(true)
+  }
+  function scheduleYouTubePreview(delay = 0) {
+    clearTimeout(youtubeTimer)
+    if (!youtubeMatchesLive() || !canPreviewYouTube()) {
+      releaseYouTubePreview()
+      updateYouTubeButtons()
+      return
+    }
+    if (youtubeReading) return
+    if (!window.electronAPI?.getYouTubeState) {
+      i18n.setText(get('youtube-status'), 'youtube.desktopOnly')
+      return
+    }
+    youtubeTimer = setTimeout(refreshYouTubePreview, delay)
+  }
+  function acceptYouTubeState(result) {
+    if (!youtubeMatchesLive() || !canPreviewYouTube() ||
+        !Number.isSafeInteger(result.generation) || !result.player ||
+        (youtubeGeneration !== null && result.generation < youtubeGeneration)) return
+    if (result.generation === youtubeGeneration && result.player.timestamp !== null &&
+        youtubePlayer?.timestamp !== null && result.player.timestamp < youtubePlayer?.timestamp) return
+    if (youtubeGeneration !== null && result.generation !== youtubeGeneration) {
+      if (youtubePreviewRate !== 1) youtubePreview.command('rate', youtubeGeneration, 1)
+      youtubePendingAction = null
+      youtubePreviewCommand = null
+      youtubePreviewRate = 1
+      youtubeLastSeek = 0
+    }
+    youtubeGeneration = result.generation
+    youtubePlayer = result.player
+    const frame = get('youtube-preview')
+    if (!frame.hasAttribute('src')) {
+      const url = new URL(presentation.youtubeURL(youtubeEditorSlide.websiteUrl))
+      url.searchParams.set('mute', '1')
+      url.searchParams.set('autoplay', '0')
+      url.searchParams.set('controls', '0')
+      frame.src = url.href
+      frame.hidden = false
+    }
+    if (youtubePreviewGeneration !== youtubeGeneration) {
+      youtubePreviewGeneration = youtubeGeneration
+      youtubePreview.select(frame, frame.src, youtubeGeneration)
+    }
+    syncYouTubePreview()
+    const player = youtubePlayer
+    const status = player.error === 'timeout' ? 'youtube.timeout' : player.error ? 'youtube.playerError'
+      : !player.ready ? 'youtube.waiting' : `youtube.state${player.state}`
+    i18n.setText(get('youtube-status'), status, { error: player.error })
+    updateYouTubeButtons()
+  }
+  async function refreshYouTubePreview() {
+    if (!youtubeMatchesLive() || !canPreviewYouTube()) return
+    const currentRevision = youtubeRevision
+    const target = youtubeEditorSlide
+    youtubeReading = true
+    try {
+      const result = await window.electronAPI.getYouTubeState(target.type, target.websiteUrl)
+      if (currentRevision !== youtubeRevision || !youtubeMatchesLive() || !canPreviewYouTube()) return
+      if (!result?.ok || !Number.isSafeInteger(result.generation) || !result.player) {
+        throw new Error(result?.error || t('youtube.commandRejected'))
+      }
+      acceptYouTubeState(result)
+    } catch (error) {
+      if (currentRevision !== youtubeRevision || !youtubeMatchesLive() || !canPreviewYouTube()) return
+      releaseYouTubePreview()
+      i18n.setText(get('youtube-status'), 'youtube.previewError', { error: error.message })
+    } finally {
+      youtubeReading = false
+      updateYouTubeButtons()
+      scheduleYouTubePreview(youtubeLastPush !== null && Date.now() - youtubeLastPush < 2000 ? 2000 : 500)
+    }
+  }
+  async function controlYouTube(action) {
+    if (!youtubeMatchesLive() || !canPreviewYouTube() || youtubeBusy || !youtubePlayer?.ready || youtubePlayer.error) return
+    const currentRevision = youtubeRevision
+    const target = youtubeEditorSlide
+    const generation = youtubeGeneration
+    youtubeBusy = true
+    i18n.setText(get('youtube-error'), '')
+    updateYouTubeButtons()
+    try {
+      if (!window.electronAPI?.controlYouTube) throw new Error(t('youtube.desktopOnly'))
+      const command = window.electronAPI.controlYouTube(target.type, target.websiteUrl, action, generation)
+      youtubePendingAction = { action, until: Date.now() + 2500 }
+      syncYouTubePreview(action)
+      const result = await command
+      if (currentRevision !== youtubeRevision || !youtubeMatchesLive() || !canPreviewYouTube() || youtubeGeneration !== generation) return
+      if (!result?.ok) throw new Error(result?.error || t('youtube.commandRejected'))
+      if (result.generation !== generation) throw new Error(t('youtube.commandRejected'))
+      if (result.player) youtubePlayer = result.player
+      youtubePendingAction = { action, until: Date.now() + 2500 }
+      syncYouTubePreview(action)
+    } catch (error) {
+      if (currentRevision === youtubeRevision && youtubeMatchesLive()) {
+        youtubePendingAction = null
+        youtubePreviewCommand = { action, until: 0 }
+        syncYouTubePreview()
+        i18n.setText(get('youtube-error'), 'youtube.commandError', { error: error.message })
+      }
+    } finally {
+      youtubeBusy = false
+      updateYouTubeButtons()
+      scheduleYouTubePreview(0)
+    }
+  }
+  for (const action of ['play', 'pause']) {
+    get(`youtube-${action}`).addEventListener('click', () => controlYouTube(action))
   }
   function googleSlidesPreviewStatus(key, params) {
     const notice = get('google-slides-preview-status')
@@ -1214,18 +1448,21 @@ window.initServiceControls = function () {
   function preview() {
     const data = presentation.slideForOutput(slideDraft(currentType), drafts.service)
     const deck = googleSlidesDeck(data)
+    const youtube = data.embedWebsite && presentation.youtubeURL(data.websiteUrl)
+    selectYouTubeEditor(data)
     const previewSection = get('draft-preview')
     const canvas = get('preview-slide')
-    if (previewSection.hidden !== Boolean(deck)) {
-      previewSection.hidden = Boolean(deck)
+    if (googlePanelMoved !== Boolean(deck)) {
+      googlePanelMoved = Boolean(deck)
       if (deck) {
-        canvas.replaceChildren()
         get('editor-slide-picker').after(get('google-slides-controls'))
       } else {
         previewSection.after(get('google-slides-controls'))
       }
     }
-    if (deck) {
+    previewSection.hidden = Boolean(deck || youtube)
+    if (deck || youtube) {
+      canvas.replaceChildren()
       draftPreviewDirty = false
       return true
     }
@@ -1311,7 +1548,9 @@ window.initServiceControls = function () {
   }
   function updateWebsite() {
     slideError(storageError)
-    const { type, embedWebsite, websiteUrl } = readEditorDraft(false).data
+    const data = readEditorDraft(false).data
+    const { type, embedWebsite, websiteUrl } = data
+    selectYouTubeEditor(data)
     scheduleDraftPreview()
     const base = latestDrafts()
     const saved = base[type] || presentation.defaults(type)
@@ -1442,6 +1681,7 @@ window.initServiceControls = function () {
     pendingOutput = payload
     if (currentType === selectedType) slideError(storageError)
     updateGoogleSlidesButtons()
+    updateYouTubePanel(true)
     const sentRevision = revision
     get('output-slides').setAttribute('aria-busy', 'true')
     try {
@@ -1469,6 +1709,7 @@ window.initServiceControls = function () {
     } finally {
       pendingOutput = null
       updateGoogleSlidesButtons()
+      updateYouTubePanel()
       get('output-slides').removeAttribute('aria-busy')
       const nextOutput = queuedOutput
       queuedOutput = null
@@ -1890,7 +2131,15 @@ window.initServiceControls = function () {
       return true
     }
   })
-  window.electronAPI?.onVerse?.(markLive)
+  window.electronAPI?.onYouTubeState?.(data => {
+    if (data && data.type === youtubeEditorSlide?.type && data.url === youtubeEditorSlide?.websiteUrl &&
+        youtubeMatchesLive() && canPreviewYouTube() && Number.isSafeInteger(data.generation) && data.player &&
+        (youtubeGeneration === null || data.generation >= youtubeGeneration)) {
+      youtubeLastPush = Date.now()
+      acceptYouTubeState(data)
+    }
+  })
+  window.electronAPI?.onVerse?.(data => markLive(data))
   const aspectRatioInput = get('projector-aspect-ratio')
   const aspectRatioStatus = get('projector-aspect-ratio-status')
   let savedAspectRatio = 'auto'
@@ -1978,14 +2227,17 @@ window.initServiceControls = function () {
     save()
     renderSlidePickers()
     updateGoogleSlidesPanel()
+    updateYouTubePanel()
     i18n.setText(get('editor-title'), 'editor.titleFor', { label: labelFor(currentType) })
   })
   document.addEventListener('visibilitychange', () => {
     scheduleGoogleSlidesPreview()
+    scheduleYouTubePreview()
     if (!document.hidden && draftPreviewDirty) scheduleDraftPreview()
   })
   document.addEventListener('admin-tab-change', () => {
     scheduleGoogleSlidesPreview()
+    scheduleYouTubePreview()
     if (draftPreviewDirty) scheduleDraftPreview()
   })
   document.fonts.ready.then(() => {

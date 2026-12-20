@@ -219,7 +219,7 @@ test('Showing a Google Slides deck starts forced startup captures and clears the
     i18n: { slideLanguage: 'en', setText() {} },
     googleSlidesDeck: slide => slide?.embedWebsite ? { href: slide.websiteUrl } : null,
     get: () => image, updateSaveButton() {}, outputStatus() {}, googleSlidesPreviewStatus() {},
-    updateGoogleSlidesPanel() {}, paintLive() {}, refreshDraftSaveStatus() {},
+    updateGoogleSlidesPanel() {}, updateYouTubePanel() {}, paintLive() {}, refreshDraftSaveStatus() {},
     scheduleGoogleSlidesPreview: (delay, force) => refreshes.push({ delay, force }),
     previewNavigationPolls: 0, previewNavigationRevision: 0, previewRetryAt: Date.now() + 5000
   })

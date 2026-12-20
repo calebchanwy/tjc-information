@@ -88,7 +88,16 @@
     }
     embedded.searchParams.delete('t')
     embedded.searchParams.set('autoplay', autoplay ? '1' : '0')
+    embedded.searchParams.set('cc_load_policy', '0')
+    embedded.searchParams.set('enablejsapi', '1')
     return embedded.href
+  }
+  function youtubeURL(value) {
+    try {
+      return youtubeEmbedURL(new URL(websiteURL(value)), true)
+    } catch {
+      return null
+    }
   }
   function directVideoURL(url) {
     return /\.(?:mp4|webm|ogv|ogg|mov|m4v)$/i.test(url.pathname)
@@ -1060,7 +1069,7 @@
       !Array.from(host.querySelectorAll('.slide-content, .bilingual, .bible-numbers, .device-banner, .slide-reminder, .clock-date, .slide-service-label, .clock-time, .welcome-sidebar, .welcome-reminder, .welcome-clock, .welcome-next-service')).some(node => !node.hidden && overflows(node))
   }
 
-  const api = { slides, optionalSlides, projectorRatios, projectorFrameSize, layouts, isCustomSlide, supportsWebsite, normalizeOutputOrder, moveOutputSlide, reorderOutputSlide, textStyleFields, styleFieldsFor, defaults, defaultBodyZhColor, migrateLabelColors, normalize, slideForOutput, chineseText, setSlidePresets, hymnNumbers, setHymnTitles, hymnTitle, visibleHymns, communionParts, communionStyles, fontFamilies, websiteSlides, websiteURL, googleSlidesEmbedURL, clock, validServiceSchedule, nextService, render, updateWelcomeClock, fit, textSizes, textLimit, textAttributes, prayerRuns }
+  const api = { slides, optionalSlides, projectorRatios, projectorFrameSize, layouts, isCustomSlide, supportsWebsite, normalizeOutputOrder, moveOutputSlide, reorderOutputSlide, textStyleFields, styleFieldsFor, defaults, defaultBodyZhColor, migrateLabelColors, normalize, slideForOutput, chineseText, setSlidePresets, hymnNumbers, setHymnTitles, hymnTitle, visibleHymns, communionParts, communionStyles, fontFamilies, websiteSlides, websiteURL, googleSlidesEmbedURL, youtubeURL, clock, validServiceSchedule, nextService, render, updateWelcomeClock, fit, textSizes, textLimit, textAttributes, prayerRuns }
   if (commonJS) module.exports = api
   else root.Presentation = api
 })(typeof window !== 'undefined' ? window : globalThis)

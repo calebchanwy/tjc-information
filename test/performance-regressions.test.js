@@ -97,6 +97,7 @@ test('hidden draft previews stay dirty and render the latest draft after the adm
   const context = vm.createContext({
     draftPreviewTimer: null,
     draftPreviewDirty: false,
+    googlePanelMoved: false,
     setTimeout: callback => { timers.push(callback); return timers.length },
     requestAnimationFrame() {},
     get: id => elements[id],
@@ -104,6 +105,7 @@ test('hidden draft previews stay dirty and render the latest draft after the adm
     drafts: {},
     slideDraft: () => draft,
     googleSlidesDeck: () => false,
+    selectYouTubeEditor() {},
     presentation: {
       slideForOutput: data => data,
       render: (node, data) => rendered.push({ node, bodyEn: data.bodyEn }),
@@ -111,6 +113,7 @@ test('hidden draft previews stay dirty and render the latest draft after the adm
     },
     i18n: { setText() {} },
     scheduleGoogleSlidesPreview() {},
+    scheduleYouTubePreview() {},
     document: {
       hidden: false,
       addEventListener: (name, callback) => { events[name] = callback }
@@ -237,6 +240,7 @@ test('projector font and resize events share one fit and retain resize priority'
   const window = {
     innerWidth: 1280, innerHeight: 720,
     addEventListener: (name, callback) => { events[name] = callback },
+    createYouTubeProjector: () => ({ select() {}, command() {} }),
     electronAPI: { onVerse() {} },
     Presentation: {
       fit: node => { assert.equal(node, slide); fits++ },
@@ -250,7 +254,7 @@ test('projector font and resize events share one fit and retain resize priority'
       addEventListener: (name, callback) => { fontEvents[name] = callback } }
   }
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/projector.js'), 'utf8'), {
-    window, document, console, setInterval() {},
+    window, document, console, setTimeout, clearTimeout, setInterval() {},
     fetch: () => new Promise(() => {}),
     requestAnimationFrame: callback => { frames.push(callback); return frames.length }
   })
