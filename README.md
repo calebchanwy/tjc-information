@@ -31,20 +31,35 @@ Never bypass a macOS “app is damaged” warning.
 
 ## First launch
 
-Use the globe menu at the top right of the Control Center to choose **English**,
-**繁體中文** (Traditional Chinese), or **简体中文** (Simplified Chinese).
-Choosing a Chinese script immediately updates built-in text in the previews
-and on the projector, including hymn titles and the default welcome and prayer
-text. Your own wording stays as entered. Choosing **English** keeps the last
-Chinese script on slides, even after restarting. The initial script is Traditional.
+Open **Settings → Languages** to choose the Control Center language and the
+primary/secondary projector languages independently. Use English plus Traditional
+or Simplified Chinese, in either order. Built-in text follows the chosen script;
+your own wording is not translated.
 
 Connect the projector and set it as an extended display in your computer's
 display settings. In the app, select it under **Settings → Projector monitor**
 and click **Apply & save**. Prepare slides in the editor and select
 **Projector output** to show them.
 
-**Save draft** keeps changes in the editor. **Save & update live slide** also
+**Save draft** stores your edits. **Save & update live slide** also
 sends changes to the projector when that slide is live.
+Some shared fields and preferences update live automatically; use **Blank screen**
+to prepare privately.
+
+## Guides by task
+
+- [Start here](https://calebchanwy.github.io/tjc-information/) — first launch and service checklist.
+- [Install and connect](https://calebchanwy.github.io/tjc-information/setup.html) — downloads and projector setup.
+- [Displaying slides](https://calebchanwy.github.io/tjc-information/displaying.html) — drafts, live updates and output order.
+- [Editing and appearance](https://calebchanwy.github.io/tjc-information/customise.html) — formatting and custom slides.
+- [Bible references](https://calebchanwy.github.io/tjc-information/bible.html) — book, chapter and verse controls.
+- [Sermons and hymns](https://calebchanwy.github.io/tjc-information/service.html) — titles, hymn plans and Communion.
+- [Welcome and notices](https://calebchanwy.github.io/tjc-information/slides.html) — clock, schedules and announcements.
+- [Websites and videos](https://calebchanwy.github.io/tjc-information/google-slides.html) — embedding and Google Slides.
+- [Settings and backups](https://calebchanwy.github.io/tjc-information/settings.html) — languages, preferences, updates and restore.
+
+The GitHub Pages workflow publishes the static guides from `docs/` on pushes to
+`main`. Screenshots and a short silent demonstration accompany the steps.
 
 ## Features
 

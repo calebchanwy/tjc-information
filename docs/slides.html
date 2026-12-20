@@ -16,83 +16,63 @@
   <div class="sidebar" id="sidebar">
     <nav aria-label="User guides">
       <strong>Guides</strong>
-      <a href="index.html">Overview</a>
-      <a href="setup.html">Installation</a>
+      <a href="index.html">Start here</a>
+      <a href="setup.html">Install and connect</a>
+      <a href="displaying.html">Displaying slides</a>
+      <a href="customise.html">Editing and appearance</a>
+      <a href="bible.html">Bible references</a>
       <a href="service.html">Sermons and hymns</a>
       <a href="slides.html" aria-current="page">Welcome and notices</a>
-      <a href="customise.html">Custom slides and websites</a>
-      <a href="google-slides.html">Google Slides</a>
+      <a href="google-slides.html">Websites and videos</a>
+      <a href="settings.html">Settings and backups</a>
     </nav>
   </div>
   <main>
     <h1>Welcome and notices</h1>
-    <p>Choose a slide in <strong>Service</strong>. Open <strong>More slides</strong> if needed. Save your draft, then select it under <strong>Projector output</strong>. Already live? Choose <strong>Save &amp; update live slide</strong>.</p>
+    <p>In <strong>Service</strong>, choose a slide to edit; open <strong>More slides</strong> if needed. Selecting it under <strong>Projector output</strong> shows its current draft, even if it has unsaved edits. See <a href="displaying.html#saving">Displaying slides</a> for saving, showing and updating drafts.</p>
+    <p>In <strong>Settings &rarr; Languages</strong>, choose English and one Chinese script in either order for the projector. Language choices save automatically and update the live slide, but your custom text is not translated. Enter greetings, notices and event names in the language or languages you want to show.</p>
 
-    <h2 id="welcome">Set the welcome clock</h2>
-    <p>Choose <strong>Welcome / clock</strong>. Edit the English and Chinese greetings. For 14:00 instead of 2:00 pm, turn on <strong>24-hour clock</strong>. Use the illustrated choices to select the side-by-side or centred layout, and show both date and time in either order, only the date, or only the time. The optional next session remains visible independently.</p>
-    <p>The side-by-side layout retains the original greeting sidebar, with the device reminder inside it and the clock and date on the right. The centred layout uses a compact header with a small logo on the left and a right-aligned bilingual greeting on the right. The clock and date remain centred below, with a floating reminder pill near the bottom. The layout adapts to the projector&rsquo;s aspect ratio.</p>
-    <p>In the centred layout, the time is the largest text when visible, followed by the date, with extra spacing before the next session. Time-only mode uses a larger clock to fill the space left by the date. Ultrawide screens use smaller text to keep the schedule and reminder clear of the clock. Custom text sizes can override this hierarchy.</p>
-    <p>Layout and date/time display choices save automatically and update an already-live Welcome slide after saving succeeds, without sending unsaved greeting edits. On startup, the projector opens the saved Welcome slide with these choices, saved greetings, appearance, reminder and schedule settings. Greeting edits still need <strong>Save draft</strong> or <strong>Save &amp; update live slide</strong>. The indicator says <strong>Saved · projector differs</strong> when the saved Welcome draft differs from the live slide.</p>
-    <p>The saved indicator confirms a successful write to your device, not a queued save. <strong>Save &amp; update live slide</strong> waits for that confirmation before updating the projector. If you edit again while saving, the newer changes remain unsaved and are not sent by the earlier save.</p>
-    <p>Resizing previews refits existing slide content rather than rebuilding it. Schedule lookup indexes consecutive special-date overrides and refreshes the index when entries change; weekly times still follow the computer&rsquo;s local time zone.</p>
+    <h2 id="welcome">Welcome and clock</h2>
+    <p>Choose <strong>Welcome / clock</strong> and edit the English and Chinese greetings. The date and time use your computer&rsquo;s local clock. Turn on <strong>24-hour clock</strong> for 14:00 instead of 2:00 pm.</p>
+    <p>Choose <strong>Side-by-side</strong> for a greeting panel beside the clock, or <strong>Centred</strong> for a compact greeting above a centred clock. Under <strong>Date and time</strong>, show time then date, date then time, date only or time only. The optional next session can appear with any choice.</p>
+    <p>Layout and date/time display choices save automatically; once saved, they also update a live Welcome slide without sending unsaved greeting edits. Greetings and the 24-hour clock setting are draft edits: use <strong>Save draft</strong> or, when Welcome is live, <strong>Save &amp; update live slide</strong>. <strong>Saved &middot; projector differs</strong> means the saved Welcome draft is different from what is live.</p>
     <figure>
-      <a href="images/welcome.png"><img src="images/welcome.png" width="1024" height="576" alt="Bilingual greeting beside the clock, date and next Sabbath Service."></a>
-      <figcaption>The date and time come from your computer.</figcaption>
+      <a href="images/welcome-current.png"><img src="images/welcome-current.png" width="1200" height="800" alt="Welcome layout and date and time choices in Service."></a>
+      <figcaption>Choose a layout and what the clock shows.</figcaption>
+    </figure>
+    <figure>
+      <a href="images/welcome-centred-current.png"><img loading="lazy" src="images/welcome-centred-current.png" width="1200" height="676" alt="Centred Welcome preview with greeting above the clock, date, next session and device reminder."></a>
+      <figcaption>Centred Welcome with a saved weekly session. The projector uses saved Welcome settings on startup.</figcaption>
     </figure>
 
     <h2 id="schedule">Show the next session</h2>
     <ol>
       <li>In <strong>Welcome / clock &rarr; Service schedule</strong>, turn on <strong>Show next session</strong>.</li>
-      <li>Choose <strong>Add weekly event</strong>. Enter the name, day and start time.</li>
-      <li>For a one-off change, choose <strong>Add special event</strong> and enter a date instead of a weekday.</li>
+      <li>For a recurring session, choose <strong>Add weekly event</strong> and enter its name, weekday and start time.</li>
+      <li>For a one-off session, choose <strong>Add special event</strong> and enter its name, date and start time.</li>
     </ol>
-    <aside><strong>Special events replace all weekly events on that date.</strong> Add every session you want shown that day.</aside>
+    <aside><strong>Special events replace all weekly events on that date.</strong> Add every session you want shown on that date, including any regular ones.</aside>
+    <p>The next upcoming session appears using your computer&rsquo;s local time; at its start time, the display moves to the next one. Use <strong>&times;</strong> to remove an event, or turn off <strong>Show next session</strong> to hide it.</p>
+    <p>Complete rows and the show/hide setting save automatically and update a live Welcome slide after saving succeeds. An incomplete new row is not saved; an incomplete edit keeps the previously saved event in use. If saving fails, keep the window open and choose <strong>Retry saving</strong>. If the schedule cannot load, its editor is unavailable; restart the app or restore a backup in Settings if the error persists.</p>
     <figure>
-      <a href="images/schedule.png"><img src="images/schedule.png" width="960" height="317" alt="Show next session enabled with Sabbath Service saved for Saturdays at 10:00."></a>
-      <figcaption>Complete rows save automatically and update the live clock. At each start time, the next session appears.</figcaption>
+      <a href="images/schedule-current.png"><img loading="lazy" src="images/schedule-current.png" width="1200" height="800" alt="A saved weekly Sabbath Service event in the schedule."></a>
+      <figcaption>A weekly event saved for Saturday at 10:00.</figcaption>
     </figure>
-    <p>Finish all fields or the previous entry stays in use. If saving fails, choose <strong>Retry saving</strong>. Select <strong>&times;</strong> to delete an event, or switch off <strong>Show next session</strong> to hide the schedule.</p>
 
-    <h2 id="notices">Notices and service times</h2>
-    <p>Choose <strong>Announcements</strong>, <strong>Prayer requests</strong> or <strong>Service times</strong>. Enter one item per line in the same order in both languages.</p>
-    <figure>
-      <a href="images/announcements.png"><img loading="lazy" src="images/announcements.png" width="1024" height="576" alt="Lunch at 12:30 and choir practice at 2:00 in English and Chinese."></a>
-      <figcaption>Use <strong>Equal</strong> for matching columns. Choose <strong>Wide left</strong> or <strong>Wide right</strong> for longer text, or <strong>Stacked</strong> or <strong>Centred</strong> for one column.</figcaption>
-    </figure>
-    <div class="examples">
-      <figure>
-        <a href="images/requests.png"><img loading="lazy" src="images/requests.png" width="1024" height="576" alt="Prayer requests for those who are unwell and for the youth seminar."></a>
-        <figcaption>Prayer requests</figcaption>
-      </figure>
-      <figure>
-        <a href="images/times.png"><img loading="lazy" src="images/times.png" width="1024" height="576" alt="Service times for Friday evening and the Sabbath."></a>
-        <figcaption>Enter service times manually. They don't come from the clock schedule.</figcaption>
-      </figure>
-    </div>
+    <h2 id="notices">Announcements, requests and service times</h2>
+    <p>Choose <strong>Announcements</strong>, <strong>Prayer requests</strong> or <strong>Service times</strong>. Enter one item per line, in the same order in both languages. Service times are entered here manually; they do not come from the Welcome schedule.</p>
+    <p>Choose <strong>Equal</strong> for matching columns, <strong>Wide left</strong> or <strong>Wide right</strong> for more space on one side, or <strong>Stacked</strong> or <strong>Centred</strong> for one column. Check the preview, then save and show the draft.</p>
+
+    <h2 id="communion">Holy Communion</h2>
+    <p>Choose <strong>Holy Communion</strong>. Add hymns to the hymn plan and enter the names for <strong>Bread</strong> and <strong>Cup</strong>, one name per line. Check the preview, then save and show the draft. The maximum number of hymns shown at once can be changed in <strong>Settings &rarr; Slide content</strong>; the full plan is kept.</p>
 
     <h2 id="prayer">Prayer and device reminders</h2>
-    <div class="examples">
-      <figure>
-        <a href="images/prayer.png"><img loading="lazy" src="images/prayer.png" width="1024" height="576" alt="How do I pray? with quoted words emphasised in both languages."></a>
-        <figcaption><strong>How do I pray?</strong> Edit the instructions or use them as supplied. Text in &ldquo;&hellip;&rdquo; or <span lang="zh-Hant">「…」</span> is emphasised automatically.</figcaption>
-      </figure>
-      <figure>
-        <a href="images/devices.png"><img loading="lazy" src="images/devices.png" width="1024" height="576" alt="Full-screen bilingual reminder with muted phone and bell icons."></a>
-        <figcaption><strong>Silence devices:</strong> choose it under Projector output for a full-screen reminder.</figcaption>
-      </figure>
-    </div>
+    <p>Choose <strong>How do I pray?</strong> to use or edit the supplied instructions in English and Chinese. Text inside &ldquo;&hellip;&rdquo; or <span lang="zh-Hant">「…」</span> is emphasised automatically. Save and show the draft when ready.</p>
+    <p>Choose <strong>Silence devices</strong> under Projector output for a full-screen reminder. For the smaller reminder on slides, use <strong>Settings &rarr; Slide content &rarr; Show a reminder to silence devices in the slide footer</strong>.</p>
 
     <h2 id="visibility">Choose what appears</h2>
-    <p>To change the projector output order, select <strong>Reorder output slides</strong> below the output list, drag slides into place, then select <strong>Apply</strong>. You can also focus a slide and use the arrow keys. Select <strong>Cancel</strong> to discard changes. Hidden slides retain their saved place until shown again, and Blank screen stays at the bottom.</p>
-    <p>Open <strong>Settings &rarr; Slide content</strong>.</p>
-    <ul>
-      <li>Tick a missing slide to show it again. Hiding it keeps its draft and leaves the projector unchanged.</li>
-      <li>Set <strong>Maximum hymns per slide</strong> for each plan. The displayed numbers follow the highlighted hymn without deleting others.</li>
-      <li>Choose whether to show the selected hymn&rsquo;s title. No title appears when all hymns are highlighted.</li>
-      <li>Enable the device reminder for a smaller footer, then show the slide again.</li>
-    </ul>
-    <figure><a href="images/visibility.png"><img loading="lazy" src="images/visibility.png" width="1218" height="1002" alt="Slide content settings with hymn limits, the selected-hymn title option and device reminder."></a></figure>
-    <footer><a href="service.html">Sermons and hymns</a><a href="customise.html">Custom slides and websites</a></footer>
+    <p>Find out how to show or hide slides in <a href="settings.html#content">Slide content settings</a>, or <a href="displaying.html#order">reorder the projector output list</a>.</p>
+    <footer><a href="service.html">Sermons and hymns</a><a href="google-slides.html">Websites and videos</a></footer>
   </main>
 </body>
 </html>

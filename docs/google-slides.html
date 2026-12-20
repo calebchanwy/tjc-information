@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Present Google Slides | True Jesus Church Information</title>
+  <title>Websites, videos and Google Slides | True Jesus Church Information</title>
   <link rel="stylesheet" href="guides.css">
   <script defer src="guides.js"></script>
 </head>
@@ -13,48 +13,44 @@
     <button id="menu" hidden aria-controls="sidebar" aria-expanded="false">Guides</button>
     <a href="https://github.com/calebchanwy/tjc-information/releases/latest">Download</a>
   </header>
-  <div class="sidebar" id="sidebar">
-    <nav aria-label="User guides">
-      <strong>Guides</strong>
-      <a href="index.html">Overview</a>
-      <a href="setup.html">Installation</a>
-      <a href="service.html">Sermons and hymns</a>
-      <a href="slides.html">Welcome and notices</a>
-      <a href="customise.html">Custom slides and websites</a>
-      <a href="google-slides.html" aria-current="page">Google Slides</a>
-    </nav>
-  </div>
+  <div class="sidebar" id="sidebar"><nav aria-label="User guides">
+    <strong>Guides</strong>
+    <a href="index.html">Start here</a>
+    <a href="setup.html">Install and connect</a>
+    <a href="displaying.html">Displaying slides</a>
+    <a href="customise.html">Editing and appearance</a>
+    <a href="bible.html">Bible references</a>
+    <a href="service.html">Sermons and hymns</a>
+    <a href="slides.html">Welcome and notices</a>
+    <a href="google-slides.html" aria-current="page">Websites and videos</a>
+    <a href="settings.html">Settings and backups</a>
+  </nav></div>
   <main>
-    <h1>Present Google Slides</h1>
-    <p>Control the presentation from the <strong>Service</strong> tab without switching windows. You'll need internet access.</p>
-
-    <h2 id="connect">Connect a presentation</h2>
+    <h1>Websites, videos and Google Slides</h1>
+    <p>Online content needs internet access and can be blocked by its provider. Test the actual projector before the service and keep a text slide ready as a fallback.</p>
+    <h2 id="websites">Embed a website</h2>
     <ol>
-      <li>In Google Slides, choose <strong>File &rarr; Share &rarr; Publish to web</strong>. Only publish material you can share publicly. Leave automatic playback off.</li>
-      <li>Copy the published link, not the editing link or HTML.</li>
-      <li>In the app's <strong>Service</strong> editor, choose <strong>Announcements</strong>. Save any text edits, tick <strong>Embed a website</strong> and paste the link.</li>
+      <li>In <strong>Service</strong>, select <strong>Announcements</strong>, <strong>Prayer requests</strong>, <strong>Service times</strong>, <strong>Holy Communion</strong>, <strong>How do I pray?</strong> or <strong>Silence devices</strong>. Save any text edits first.</li>
+      <li>Enable <strong>Embed a website</strong>. Paste a valid <code>https://</code> URL without a username or password; the setting saves automatically.</li>
+      <li>Select the slide under <strong>Projector output</strong>. The website replaces its text and uses the site's own styling.</li>
     </ol>
-    <figure>
-      <a href="images/embed.png"><img src="images/embed.png" width="870" height="203" alt="Paste the published Google Slides link in Website URL (HTTPS)."></a>
-      <figcaption>The link saves automatically. You can also use <a href="customise.html#websites">other supported slides</a>.</figcaption>
-    </figure>
-
-    <h2 id="controls">Use the slide controls</h2>
-    <p>Under <strong>Projector output</strong>, choose <strong>Announcements</strong>. Wait for the live preview under <strong>Google Slides controls</strong>.</p>
-    <p>Concurrent preview requests share one capture. A capture is discarded if the live slide, projector window, size or navigation changes while it is being captured, so an older image cannot replace a newer preview.</p>
-    <p>Unchanged captures reuse the previous preview image instead of encoding a new image string.</p>
-    <p>Before worship, try this with two slides and no animations. Start on slide 1.</p>
-    <figure>
-      <a href="images/google-next.png" data-zoom="right"><img src="images/google-next.png" width="720" height="45" alt="Next slide highlighted on the right below the live Google Slides preview."></a>
-      <figcaption>Select <strong>Next slide</strong> on the right. Check that slide 2 appears in the preview and on the projector.</figcaption>
-    </figure>
-    <figure>
-      <a href="images/google-previous.png"><img src="images/google-previous.png" width="720" height="45" alt="Previous slide highlighted on the left below the live Google Slides preview."></a>
-      <figcaption>Select <strong>Previous slide</strong> on the left. Both screens return to slide 1.</figcaption>
-    </figure>
-    <aside><strong>No controls?</strong> Check the published link and look for <strong class="live">LIVE</strong> beside Announcements. If the player isn't ready, wait for it to load and try again.</aside>
-    <p>To finish, choose <strong>Blank screen</strong>. Untick <strong>Embed a website</strong> to use your announcement text again.</p>
-    <footer><a href="customise.html">Custom slides and websites</a><a href="index.html#checklist">Service checklist</a></footer>
+    <figure><a href="images/embed-current.png"><img src="images/embed-current.png" width="1200" height="800" alt="Website embedding controls in the Announcements editor."></a><figcaption>Open Embedding help for link guidance. Embedding does not translate the site's content.</figcaption></figure>
+    <p>Turn off <strong>Embed a website</strong> and show the slide again to restore its text. Saved text is kept while embedding is enabled.</p>
+    <h2 id="videos">Play a video</h2>
+    <p>Use the same URL field for a YouTube video link or a direct HTTPS video file such as MP4 or WebM. The video fills the slide and starts when projected; draft previews do not autoplay.</p>
+    <aside>Check sound output, playback and network access beforehand. YouTube embedding restrictions and supported file formats still apply. Choose <strong>Blank screen</strong> or another slide to leave the video.</aside>
+    <h2 id="connect">Publish a Google Slides deck</h2>
+    <ol>
+      <li>In Google Slides, choose <strong>File &rarr; Share &rarr; Publish to web</strong>. Only publish content you are allowed to share publicly. Leave automatic playback off.</li>
+      <li>Copy the published link, not the editing link or HTML. If using embed code, copy only the iframe's <code>src</code> HTTPS URL.</li>
+      <li>Paste it into <strong>Website URL (HTTPS)</strong> on a supported slide, then display that slide.</li>
+    </ol>
+    <h2 id="controls">Move through the deck</h2>
+    <p>Wait for <strong>Google Slides controls</strong> in the Service editor. <strong>Next slide</strong> and <strong>Previous slide</strong> control the live deck; check both the captured preview and projector after each step. Test a simple two-slide deck before adding animations.</p>
+    <figure><a href="images/google-next.png"><img loading="lazy" src="images/google-next.png" width="720" height="45" alt="Previous slide and Next slide buttons below a Google Slides preview."></a><figcaption>These controls are for a live published Google Slides deck, not ordinary text slides.</figcaption></figure>
+    <aside><strong>No controls or stale preview?</strong> Confirm the published URL, check that this slide is marked <strong class="live">LIVE</strong>, and wait for the player to load. Check your connection and try displaying the slide again. The preview is a captured image, not an editable deck.</aside>
+    <p>Finish with <strong>Blank screen</strong>. Disable embedding if the next service should use the saved text instead.</p>
+    <footer><a href="customise.html">Editing and appearance</a><a href="index.html#checklist">Service checklist</a></footer>
   </main>
 </body>
 </html>

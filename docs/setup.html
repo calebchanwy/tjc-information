@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Install and set up | True Jesus Church Information</title>
+  <title>Install and connect | True Jesus Church Information</title>
   <link rel="stylesheet" href="guides.css">
   <script defer src="guides.js"></script>
 </head>
@@ -16,61 +16,61 @@
   <div class="sidebar" id="sidebar">
     <nav aria-label="User guides">
       <strong>Guides</strong>
-      <a href="index.html">Overview</a>
-      <a href="setup.html" aria-current="page">Installation</a>
+      <a href="index.html">Start here</a>
+      <a href="setup.html" aria-current="page">Install and connect</a>
+      <a href="displaying.html">Displaying slides</a>
+      <a href="customise.html">Editing and appearance</a>
+      <a href="bible.html">Bible references</a>
       <a href="service.html">Sermons and hymns</a>
       <a href="slides.html">Welcome and notices</a>
-      <a href="customise.html">Custom slides and websites</a>
-      <a href="google-slides.html">Google Slides</a>
+      <a href="google-slides.html">Websites and videos</a>
+      <a href="settings.html">Settings and backups</a>
     </nav>
   </div>
   <main>
-    <h1>Install and set up</h1>
+    <h1>Install and connect</h1>
+    <p>Use the computer that will run the service. You need an extended display for private editing; mirroring shows your Control Center to the audience.</p>
     <h2 id="install">Download and install</h2>
-    <p>Open the <a href="https://github.com/calebchanwy/tjc-information/releases/latest">latest release</a> on the computer you'll use. Choose your installer from the table, not the source code.</p>
-    <figure>
-      <a href="images/downloads.png"><img src="images/downloads.png" width="674" height="261" alt="Download table with Windows x64 and Arm, Mac Apple silicon and Intel, Debian or Ubuntu, and other Linux installers."></a>
-      <figcaption>The version number changes. Match the end of the filename.</figcaption>
-    </figure>
-    <aside>The publisher is unverified. Only install from the release page with your organisation's approval. If blocked, ask your computer administrator.</aside>
+    <p>Open the <a href="https://github.com/calebchanwy/tjc-information/releases/latest">latest release</a>. Under downloads, match the filename ending below; do not download source code.</p>
     <ul>
-      <li><strong>Windows 10 or 11:</strong> check <strong>Settings &rarr; System &rarr; About &rarr; System type</strong>. Choose <code>-win-arm64.exe</code> for Arm or <code>-win-x64.exe</code> for Intel and AMD. Open it, then choose <strong>Only for me &rarr; Next &rarr; Install &rarr; Finish</strong>.</li>
+      <li><strong>Windows 10 or 11:</strong> check <strong>Settings &rarr; System &rarr; About &rarr; System type</strong>. Choose <code>-win-arm64.exe</code> for Arm or <code>-win-x64.exe</code> for Intel/AMD. Open the installer and follow its prompts.</li>
       <li><strong>Mac:</strong> check <strong>Apple menu &rarr; About This Mac</strong>. Open <code>-mac-arm64.dmg</code> for Apple silicon or <code>-mac-x64.dmg</code> for Intel. Drag the app to <strong>Applications</strong> and open it there.</li>
       <li><strong>Linux:</strong> on Debian or Ubuntu, open <code>-linux-amd64.deb</code> and select <strong>Install</strong>. Otherwise, download <code>-linux-x86_64.AppImage</code>, allow it to run as a program in its properties and open it.</li>
     </ul>
+    <aside>Downloads are not signed by a verified publisher; Mac apps are not notarized. Install only from this repository with your organisation's approval. If blocked, ask your administrator.</aside>
     <details>
       <summary>Windows or Mac showing a warning?</summary>
-      <p>On Windows, choose <strong>More info</strong> and verify the filename before selecting <strong>Run anyway</strong>. On Mac, follow <a href="https://support.apple.com/en-us/102445">Apple's guidance</a>. Never open an app marked as damaged.</p>
+      <p>On Windows, use <strong>More info</strong> to verify the app; use <strong>Run anyway</strong> only if your administrator approves. On Mac, follow <a href="https://support.apple.com/en-us/102445">Apple's guidance</a>. Do not bypass a warning that the app is damaged.</p>
     </details>
 
     <h2 id="projector">Connect the projector</h2>
     <ol>
-      <li>Turn on the projector. In your computer's display settings, choose <strong>Extend</strong>, not Mirror or Duplicate.</li>
-      <li>Open the app. In <strong>Settings &rarr; Projector monitor</strong>, select the external screen and choose <strong>Apply &amp; save</strong>.</li>
-      <li>Check that the computer shows the Control Center and the projector shows <strong>Welcome / clock</strong>.</li>
+      <li>Connect and turn on the projector. Choose extended displays in your operating system: on Windows, <kbd>Win</kbd> + <kbd>P</kbd> &rarr; <strong>Extend</strong>; on Mac, use <strong>System Settings &rarr; Displays</strong> rather than mirroring.</li>
+      <li>Open the app. Under <strong>Settings &rarr; Projector and preview</strong>, choose the external <strong>Projector monitor</strong> and select <strong>Apply &amp; save</strong>.</li>
+      <li>Check both screens: Control Center on your computer, Welcome on the projector. Choose <strong>Blank screen</strong> in Service before preparing.</li>
     </ol>
     <figure>
-      <a href="images/projector.png"><img src="images/projector.png" width="609" height="341" alt="Projector monitor selector, Apply &amp; save and both aspect ratio settings."></a>
-      <figcaption>Choose your projector instead of the built-in display shown here.</figcaption>
+      <a href="images/settings-current.png"><img src="images/settings-current.png" width="1200" height="800" alt="Settings showing language choices and projector monitor with Apply and save."></a>
+      <figcaption>Display names vary by computer. Select your actual external screen, not the example shown.</figcaption>
     </figure>
     <p><strong>Black bars?</strong> Set the projector ratio to <strong>Match display</strong> and preview to <strong>Match projector</strong>. Only the projector ratio changes the live picture.</p>
-    <p><strong>No picture?</strong> Reconnect the cable and reselect the screen. If you closed the projector window, quit and reopen the app.</p>
+    <h2 id="first-launch">First launch</h2>
+    <p>Choose your <a href="settings.html#languages">interface and projector languages</a> in Settings, then try the <a href="index.html#practice">practice slide</a>. Welcome opens from its saved configuration; new sermon fields and session hymn plans start fresh. The projector is a separate window, not a browser tab.</p>
+    <h2 id="troubleshooting">Quick troubleshooting</h2>
+    <ul>
+      <li><strong>Control Center on the projector:</strong> turn off mirroring and reselect the external monitor.</li>
+      <li><strong>No picture:</strong> check projector input, power and cable, then reselect the monitor. Read any warning in Settings.</li>
+      <li><strong>Closed projector window:</strong> quit and reopen the app.</li>
+      <li><strong>Preview differs:</strong> match the preview ratio to the projector and check the LIVE card; a draft preview is not the live output.</li>
+      <li><strong>Changed app files during development:</strong> existing windows do not hot-reload; restart the app.</li>
+    </ul>
 
     <h2 id="updates">Update the app</h2>
-    <p>The app checks at launch. Choose <strong>Later</strong> during a service. Afterwards:</p>
-    <ol>
-      <li>Open <strong>Settings &rarr; App updates &rarr; Check for updates</strong>. If offered, choose <strong>Download from GitHub</strong>.</li>
-      <li>Save your drafts and quit the app (<kbd>Command</kbd> + <kbd>Q</kbd> on Mac). Run the installer, replace the app in <strong>Applications</strong> or replace the old AppImage.</li>
-    </ol>
-    <figure><a href="images/updates.png"><img loading="lazy" src="images/updates.png" width="1218" height="606" alt="App updates showing the installed version and the Check for updates button."></a></figure>
-    <p>Use the same computer account and keep the app data to retain saved slides and settings.</p>
+    <p>Updates are manual: save, back up and quit before installing. Use the same account and keep app data to retain settings. Follow <a href="settings.html#updates">update steps</a>; choose <strong>Later</strong> during worship.</p>
 
     <h2 id="backups">Back up and restore</h2>
-    <p>Save your drafts. Under <strong>Settings &rarr; Slides and settings</strong>, select <strong>Back up</strong>. Keep the JSON file safe. It includes saved slides, schedules, language and projector settings.</p>
-    <figure><a href="images/backups.png"><img loading="lazy" src="images/backups.png" width="526" height="74" alt="Back up and Restore from file under Slides and settings."></a></figure>
-    <aside><strong>Restore only after the service.</strong> It replaces your saved data and restarts the app. Back up the current data first.</aside>
-    <p>Select <strong>Restore from file</strong>, choose the backup and confirm.</p>
-    <footer><a href="index.html#practice">Practice slide</a><a href="service.html">Sermons and hymns</a></footer>
+    <p>Create a backup before an upgrade or moving computers. Restoring replaces current data and restarts the app; do it after worship. See <a href="settings.html#backups">backup and restore steps</a>.</p>
+    <footer><a href="index.html">Start here</a><a href="displaying.html">Displaying slides</a></footer>
   </main>
 </body>
 </html>
