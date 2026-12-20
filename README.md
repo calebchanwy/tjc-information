@@ -59,6 +59,8 @@ The GitHub Pages workflow publishes the static guides from `docs/` on pushes to
 - Add custom slides and embed supported websites or published Google Slides.
 - Use a separate projector display while editing and previewing slides.
   Reorder editing choices independently of projector output.
+- Preview YouTube with a muted player and synchronized Play/Pause controls.
+  The projector remains authoritative; independent ads and buffering may differ.
 - Display local PDFs offline with page previews and Previous/Next controls.
   PDFs remain linked to their original files and are not included in backups.
 - Optional pairing-code-protected local-network remote for live slide selection,
@@ -92,7 +94,7 @@ in `src/i18n/`; `npm test` checks that language files stay in sync.
 Run the focused operation-count and lifecycle regressions:
 
 ```sh
-node --test test/performance-regressions.test.js test/pdf-presenter.test.js test/pdf-controls.test.js test/pdf-files.test.js test/remote-control-server.test.js test/remote-preview.test.js
+node --test test/performance-regressions.test.js test/pdf-presenter.test.js test/pdf-controls.test.js test/pdf-files.test.js test/remote-control-server.test.js test/remote-preview.test.js test/youtube-controls.test.js test/youtube-projector.test.js test/youtube-state-ipc.test.js
 ```
 
 For real CPU, layout and allocation profiles, start Electron with debuggers:
@@ -114,6 +116,24 @@ but captures still refresh so clocks and videos stay current. PDF reads already
 returned to renderers can remain allocated, and serialization can increase
 waiting time. Close-time settings flush remains synchronous to preserve durable
 saves; profile large snapshots on slow storage before changing that handshake.
+
+The v1.5.2 audit targets these concrete costs, in expected impact order. No
+production latency baseline or SLA was supplied; these are mechanisms and
+regression checks, not measured p95 or memory improvements.
+
+| Hot path | Change and trade-off | Verification |
+| --- | --- | --- |
+| `PDFPresenter.load` | Reuse the reader's typed array instead of copying a complete PDF. PDF.js may transfer/detach the owned array. | Presenter tests assert input identity, including subarrays; profile large PDF selection and peak renderer memory. |
+| Remote `poll` | State polling does not wait for preview download. Separate single-flight requests avoid duplicate previews, but state and image may briefly differ. | Remote preview tests stall image downloads, verify continued state requests and reject late images after commands. |
+| PDF `serializeRead` | Limit waiting reads to 16; overflow fails explicitly rather than retaining unlimited tasks and timers. | PDF file tests hold a read, fill the queue, reject overflow, then verify recovery. |
+| `PDFPresenter.stateFor` | Evict failed document loads so an unchanged file can retry; retain successfully loaded documents on page errors. | Presenter tests fail the first read and render again successfully with the same revision. |
+| YouTube preview recovery polling | Fresh projector pushes use a two-second fallback instead of 500 ms: 0.5 rather than 2 scheduled checks/second while healthy. Missing updates restore faster polling. | YouTube tests assert both timer delays; profile 60 seconds of playback, pause/resume and buffering. |
+
+For each workload, record main/renderer CPU profiles, allocation profiles and
+peak memory before/after under identical inputs. For YouTube also record
+command-to-state delay and absolute projector/preview time drift; test actual
+embeds because simulated players cannot establish network or ad behavior.
+No database is used, so query plans and N+1 database checks do not apply.
 
 ## Releases
 
