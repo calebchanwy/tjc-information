@@ -45,6 +45,12 @@ function failed(key) {
   return { ok: false, error: `localized:pdf.${key}` }
 }
 
+function deferred() {
+  let resolve
+  const promise = new Promise(done => { resolve = done })
+  return { promise, resolve }
+}
+
 test('selects canonical PDF paths and reads exact Uint8Array data for trusted readers', async t => {
   const f = fixture(t)
   const filePath = f.write('deck.PDF')
@@ -58,6 +64,251 @@ test('selects canonical PDF paths and reads exact Uint8Array data for trusted re
   }
   f.cancel()
   assert.deepEqual(await f.files.choosePDF(f.admin), { ok: true, canceled: true })
+})
+
+test('serializes overlapping full reads across instances without sharing their data', { timeout: 5000 }, async t => {
+  const gates = Array.from({ length: 3 }, deferred)
+  const started = Array.from({ length: 3 }, deferred)
+  let count = 0
+  let active = 0
+  let peak = 0
+  const fileSystem = {
+    promises: {
+      realpath: fs.promises.realpath, stat: fs.promises.stat,
+      async open(...args) {
+        const handle = await fs.promises.open(...args)
+        let fullRead = false
+        return {
+          stat: () => handle.stat(),
+          async read(buffer, offset, length, position) {
+            if (length > 5 && !fullRead) {
+              const index = count++
+              fullRead = true
+              peak = Math.max(peak, ++active)
+              started[index].resolve()
+              await gates[index].promise
+            }
+            return handle.read(buffer, offset, length, position)
+          },
+          async close() {
+            try {
+              await handle.close()
+            } finally {
+              if (fullRead) active--
+            }
+          }
+        }
+      }
+    }
+  }
+  const first = fixture(t, { fileSystem })
+  const second = fixture(t, { fileSystem })
+  const filePath = first.write('deck.pdf')
+  await first.files.authorizePersistedReference(filePath)
+  await second.files.authorizePersistedReference(filePath)
+  const reads = [
+    first.files.readPDF(first.admin, filePath),
+    first.files.readPDF(first.projector, filePath),
+    second.files.readPDF(second.admin, filePath)
+  ]
+  await started[0].promise
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(count, 1)
+  assert.equal((await first.files.validatePDF(first.admin, filePath)).ok, true)
+  assert.deepEqual(await first.files.readPDF({}, filePath), failed('notAuthorized'))
+  for (let i = 0; i < gates.length; i++) {
+    assert.equal(count, i + 1)
+    gates[i].resolve()
+    if (i < gates.length - 1) await started[i + 1].promise
+  }
+  const results = await Promise.all(reads)
+  assert.equal(peak, 1)
+  assert.equal(active, 0)
+  for (const result of results) {
+    assert.equal(result.ok, true)
+    assert.deepEqual(Buffer.from(result.data), fs.readFileSync(filePath))
+  }
+  assert.notStrictEqual(results[0].data, results[1].data)
+  assert.notStrictEqual(results[1].data, results[2].data)
+  results[0].data[0] = 0
+  assert.equal(results[1].data[0], '%'.charCodeAt(0))
+})
+
+test('failed reads and cleanup release the next queued read', { timeout: 5000 }, async t => {
+  for (const mode of ['read', 'close', 'rejection']) {
+    const gate = deferred()
+    const started = deferred()
+    let opens = 0
+    let closes = 0
+    const fileSystem = {
+      promises: {
+        realpath: fs.promises.realpath, stat: fs.promises.stat,
+        async open(...args) {
+          const handle = await fs.promises.open(...args)
+          const first = ++opens === 1
+          return {
+            stat: () => handle.stat(),
+            async read(buffer, offset, length, position) {
+              if (first && length > 5) {
+                started.resolve()
+                await gate.promise
+                if (mode !== 'close') throw new Error('read failure')
+              }
+              return handle.read(buffer, offset, length, position)
+            },
+            async close() {
+              await handle.close()
+              closes++
+              if (first && mode === 'close') throw new Error('close failure')
+            }
+          }
+        }
+      }
+    }
+    const f = fixture(t, {
+      fileSystem,
+      logger: { error() { if (mode === 'rejection') throw new Error('logger failure') } }
+    })
+    const filePath = f.write(`${mode}.pdf`)
+    await f.files.authorizePersistedReference(filePath)
+    const first = f.files.readPDF(f.admin, filePath)
+    await started.promise
+    const second = f.files.readPDF(f.projector, filePath)
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(opens, 1)
+    gate.resolve()
+    if (mode === 'rejection') await assert.rejects(first, /logger failure/)
+    else assert.deepEqual(await first, failed('readFailed'))
+    assert.equal((await second).ok, true)
+    assert.equal(opens, 2)
+    assert.equal(closes, 2)
+  }
+})
+
+test('a queued read inspects the file after the preceding read completes', { timeout: 5000 }, async t => {
+  const gate = deferred()
+  const started = deferred()
+  let blocked = false
+  const f = fixture(t, {
+    fileSystem: {
+      promises: {
+        realpath: fs.promises.realpath, stat: fs.promises.stat,
+        async open(...args) {
+          const handle = await fs.promises.open(...args)
+          return {
+            stat: () => handle.stat(),
+            async read(buffer, offset, length, position) {
+              if (!blocked && length > 5) {
+                blocked = true
+                started.resolve()
+                await gate.promise
+              }
+              return handle.read(buffer, offset, length, position)
+            },
+            close: () => handle.close()
+          }
+        }
+      }
+    }
+  })
+  const firstPath = f.write('first.pdf')
+  const secondPath = f.write('second.pdf')
+  await f.files.authorizePersistedReference(firstPath)
+  await f.files.authorizePersistedReference(secondPath)
+  const first = f.files.readPDF(f.admin, firstPath)
+  await started.promise
+  const second = f.files.readPDF(f.projector, secondPath)
+  fs.writeFileSync(secondPath, 'invalid PDF')
+  gate.resolve()
+  assert.equal((await first).ok, true)
+  assert.deepEqual(await second, failed('invalidFile'))
+})
+
+test('a timed-out queued read fails without opening later or blocking future reads', { timeout: 5000 }, async t => {
+  const gate = deferred()
+  const started = deferred()
+  let opens = 0
+  const f = fixture(t, {
+    fileSystem: {
+      promises: {
+        realpath: fs.promises.realpath, stat: fs.promises.stat,
+        async open(...args) {
+          const handle = await fs.promises.open(...args)
+          const first = ++opens === 1
+          return {
+            stat: () => handle.stat(),
+            async read(buffer, offset, length, position) {
+              if (first && length > 5) {
+                started.resolve()
+                await gate.promise
+              }
+              return handle.read(buffer, offset, length, position)
+            },
+            close: () => handle.close()
+          }
+        }
+      }
+    }
+  })
+  const filePath = f.write('deck.pdf')
+  await f.files.authorizePersistedReference(filePath)
+  const first = f.files.readPDF(f.admin, filePath)
+  await started.promise
+  const setTimeoutOriginal = global.setTimeout
+  let timedOut
+  try {
+    global.setTimeout = (callback, delay, ...args) =>
+      setTimeoutOriginal(callback, delay === 30_000 ? 5 : delay, ...args)
+    timedOut = f.files.readPDF(f.projector, filePath)
+  } finally {
+    global.setTimeout = setTimeoutOriginal
+  }
+  assert.deepEqual(await timedOut, failed('readFailed'))
+  assert.equal(opens, 1)
+  const next = f.files.readPDF(f.admin, filePath)
+  gate.resolve()
+  assert.equal((await first).ok, true)
+  assert.equal((await next).ok, true)
+  assert.equal(opens, 2)
+})
+
+test('full reads still reject changed files and changed document headers', async t => {
+  for (const mode of ['timestamp', 'size', 'header']) {
+    let stats = 0
+    const f = fixture(t, {
+      fileSystem: {
+        promises: {
+          realpath: fs.promises.realpath, stat: fs.promises.stat,
+          async open(...args) {
+            const handle = await fs.promises.open(...args)
+            return {
+              async stat() {
+                const stat = await handle.stat()
+                if (++stats === 2 && mode !== 'header') {
+                  return {
+                    size: mode === 'size' ? MAX_PDF_BYTES + 1 : stat.size,
+                    mtimeMs: stat.mtimeMs + 1,
+                    ctimeMs: stat.ctimeMs
+                  }
+                }
+                return stat
+              },
+              async read(buffer, offset, length, position) {
+                const result = await handle.read(buffer, offset, length, position)
+                if (mode === 'header' && length > 5) buffer[0] = 0
+                return result
+              },
+              close: () => handle.close()
+            }
+          }
+        }
+      }
+    })
+    const filePath = f.write(`${mode}.pdf`)
+    await f.files.authorizePersistedReference(filePath)
+    assert.deepEqual(await f.files.readPDF(f.admin, filePath),
+      failed(mode === 'size' ? 'tooLarge' : 'invalidFile'))
+  }
 })
 
 test('guards selection and reads before opening dialogs or arbitrary filesystem paths', async t => {

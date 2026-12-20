@@ -2,6 +2,47 @@ const fs = require('node:fs')
 const path = require('node:path')
 
 const MAX_PDF_BYTES = 100 * 1024 * 1024
+const READ_QUEUE_TIMEOUT_MS = 30_000
+
+// Hold the slot through handle cleanup; each caller still performs its own inspection.
+let readActive = false
+const pendingReads = []
+
+async function runRead(task) {
+  readActive = true
+  try {
+    task.resolve(await task.read())
+  } catch (error) {
+    task.reject(error)
+  } finally {
+    const next = pendingReads.shift()
+    if (next) {
+      clearTimeout(next.timer)
+      runRead(next)
+    } else {
+      readActive = false
+    }
+  }
+}
+
+function serializeRead(read, onTimeout) {
+  return new Promise((resolve, reject) => {
+    const task = { read, resolve, reject }
+    if (!readActive) {
+      runRead(task)
+      return
+    }
+    task.timer = setTimeout(() => {
+      pendingReads.splice(pendingReads.indexOf(task), 1)
+      try {
+        resolve(onTimeout())
+      } catch (error) {
+        reject(error)
+      }
+    }, READ_QUEUE_TIMEOUT_MS)
+    pendingReads.push(task)
+  })
+}
 
 function createPDFFiles({
   dialog, getAdminWindow, isAdminFrame, isReaderFrame,
@@ -117,7 +158,7 @@ function createPDFFiles({
     if (!isReaderFrame(event) || typeof filePath !== 'string' || !authorized.has(filePath)) {
       return failure('pdf.notAuthorized')
     }
-    return inspect(filePath, true)
+    return serializeRead(() => inspect(filePath, true), () => failure('pdf.readFailed'))
   }
 
   async function validatePDF(event, filePath) {

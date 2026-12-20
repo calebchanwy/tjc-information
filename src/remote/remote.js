@@ -24,6 +24,7 @@ let pollController
 let nextPollAt = 0
 let slideList = ''
 let previewURL = ''
+let previewTag = ''
 try {
   token = sessionStorage.getItem(tokenKey) || ''
 } catch {
@@ -42,14 +43,15 @@ function setToken(value) {
   byId('remote').hidden = !value
 }
 
-async function api(path, { body, auth, signal, image = false } = {}) {
+async function api(path, { body, auth, signal, image = false, etag = '' } = {}) {
   let response
   try {
     response = await fetch(path, {
       method: body ? 'POST' : 'GET',
       headers: {
         ...(body && { 'Content-Type': 'application/json' }),
-        ...(auth && { Authorization: `Bearer ${auth}` })
+        ...(auth && { Authorization: `Bearer ${auth}` }),
+        ...(image && etag && { 'If-None-Match': etag })
       },
       body: body && JSON.stringify(body),
       credentials: 'omit',
@@ -60,13 +62,14 @@ async function api(path, { body, auth, signal, image = false } = {}) {
     if (signal?.aborted) throw error
     throw new Error('Cannot reach the desktop. Check that remote control is enabled and you are on the same network.')
   }
+  if (image && response.status === 304 && etag) return { notModified: true }
   if (image && response.ok) {
     if (!response.headers.get('Content-Type')?.startsWith('image/jpeg')) {
       throw new Error('The desktop returned an invalid preview.')
     }
     const blob = await response.blob()
     if (!blob.size) throw new Error('The desktop returned an empty preview.')
-    return blob
+    return { blob, etag: response.headers.get('ETag') || '' }
   }
   const data = await response.json().catch(() => null)
   if (!response.ok || !data) {
@@ -131,15 +134,23 @@ function clearPreview() {
   livePreview.removeAttribute('src')
   if (previewURL) URL.revokeObjectURL(previewURL)
   previewURL = ''
+  previewTag = ''
   previewStatus.textContent = 'Loading live preview...'
 }
 
 async function refreshPreview(auth, controller, startedAtRevision) {
   try {
-    const image = await api('/api/preview', { auth, signal: controller.signal, image: true })
+    const requestedURL = previewURL
+    const requestedTag = requestedURL && previewTag
+    const image = await api('/api/preview', { auth, signal: controller.signal, image: true, etag: requestedTag })
     if (controller.signal.aborted || auth !== token || revision !== startedAtRevision || sending) return
+    if (image.notModified) {
+      if (previewURL === requestedURL && previewTag === requestedTag) previewStatus.textContent = ''
+      return
+    }
     const previousURL = previewURL
-    previewURL = URL.createObjectURL(image)
+    previewURL = URL.createObjectURL(image.blob)
+    previewTag = image.etag
     livePreview.src = previewURL
     livePreview.hidden = false
     previewStatus.textContent = ''

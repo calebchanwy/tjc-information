@@ -176,6 +176,62 @@ test('live preview requires pairing, shares captures, expires cache and refreshe
   assert.equal((await request(restarted, '/api/preview', { token })).status, 401)
 })
 
+test('conditional previews retain capture cadence, transfer no unchanged JPEG bytes, and enforce access and limits', async t => {
+  let captures = 0
+  let fail = false
+  let image = Buffer.from('unchanged-jpeg')
+  const server = fixture(t, {
+    getPreview: async () => {
+      captures++
+      if (fail) throw new Error('Capture failed')
+      return image
+    },
+    logger: { error() {} }
+  })
+  const started = await server.start()
+  const token = await pairedToken(started)
+  const first = await request(started, '/api/preview', { token })
+  const etag = first.headers.etag
+  assert.equal(first.status, 200)
+  assert.match(etag, /^"[^"]+"$/)
+  const baselineSecond = await request(started, '/api/preview', { token })
+  const baselineThird = await request(started, '/api/preview', { token })
+  assert.equal(baselineSecond.status, 200)
+  assert.equal(baselineThird.status, 200)
+  assert.equal([first, baselineSecond, baselineThird].reduce((sum, item) => sum + Buffer.byteLength(item.body), 0), 42)
+  assert.equal((await request(started, '/api/preview', { headers: { 'If-None-Match': etag } })).status, 401)
+  assert.equal((await request(started, '/api/preview', {
+    token, headers: { Host: 'attacker.example', 'If-None-Match': etag }
+  })).status, 403)
+  const second = await request(started, '/api/preview', { token, headers: { 'If-None-Match': `W/${etag}` } })
+  assert.equal(second.status, 304)
+  assert.equal(second.body, '')
+  assert.equal(second.headers.etag, etag)
+  assert.equal(second.headers['cache-control'], 'no-store')
+  await new Promise(resolve => setTimeout(resolve, 800))
+  const third = await request(started, '/api/preview', { token, headers: { 'If-None-Match': `"other", ${etag}` } })
+  assert.equal(third.status, 304)
+  assert.equal(captures, 2)
+  assert.equal(Buffer.byteLength(first.body) + Buffer.byteLength(second.body) + Buffer.byteLength(third.body), 14)
+  image = Buffer.from('changed-jpeg')
+  await command(started, token, { action: 'show', slide: 'blank' })
+  const changed = await request(started, '/api/preview', { token, headers: { 'If-None-Match': etag } })
+  assert.equal(changed.status, 200)
+  assert.equal(changed.body, 'changed-jpeg')
+  assert.notEqual(changed.headers.etag, etag)
+  fail = true
+  await command(started, token, { action: 'show', slide: 'blank' })
+  assert.equal((await request(started, '/api/preview', {
+    token, headers: { 'If-None-Match': changed.headers.etag }
+  })).status, 500)
+  let response
+  for (let i = 0; i < 20; i++) {
+    response = await request(started, '/api/preview', { token, headers: { 'If-None-Match': '*' } })
+    if (response.status === 429) break
+  }
+  assert.equal(response.status, 429)
+})
+
 test('preview errors are explicit, retryable, and do not prevent live controls', async t => {
   let fail = true
   const server = fixture(t, {

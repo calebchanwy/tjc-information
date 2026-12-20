@@ -1,7 +1,7 @@
 const http = require('node:http')
 const os = require('node:os')
 const { isIPv4 } = require('node:net')
-const { randomInt, randomBytes, timingSafeEqual } = require('node:crypto')
+const { createHash, randomInt, randomBytes, timingSafeEqual } = require('node:crypto')
 const { readFile } = require('node:fs/promises')
 const { join } = require('node:path')
 
@@ -214,13 +214,22 @@ function createRemoteControlServer({ getState, getPreview, execute, logger = con
         context.previewRequest ??= Promise.resolve().then(getPreview).then(image => {
           if (!Buffer.isBuffer(image) || !image.length) throw new Error('Projector returned an empty preview.')
           context.preview = image
+          context.previewTag = `"${createHash('sha256').update(image).digest('base64url')}"`
           context.previewAt = performance.now()
           return image
         }).finally(() => { context.previewRequest = null })
         image = await context.previewRequest
       }
       requireSession(context, token)
-      res.writeHead(200, { 'Content-Type': 'image/jpeg' })
+      const etag = context.previewTag
+      const matches = (req.headers['if-none-match'] || '').split(',')
+        .some(value => value.trim() === '*' || value.trim().replace(/^W\//, '') === etag)
+      if (matches) {
+        res.writeHead(304, { ETag: etag })
+        res.end()
+        return
+      }
+      res.writeHead(200, { 'Content-Type': 'image/jpeg', ETag: etag })
       res.end(image)
       return
     }
