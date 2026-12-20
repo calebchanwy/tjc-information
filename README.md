@@ -87,6 +87,34 @@ npm start
 Run `npm run package` to create local installers in `dist/`. Translations are
 in `src/i18n/`; `npm test` checks that language files stay in sync.
 
+### Performance verification
+
+Run the focused operation-count and lifecycle regressions:
+
+```sh
+node --test test/performance-regressions.test.js test/pdf-presenter.test.js test/pdf-controls.test.js test/pdf-files.test.js test/remote-control-server.test.js test/remote-preview.test.js
+```
+
+For real CPU, layout and allocation profiles, start Electron with debuggers:
+
+```sh
+npm exec electron -- --inspect=9229 --remote-debugging-port=9222 .
+```
+
+Attach to the main process on port 9229 and the renderer on port 9222. Compare
+the same workload before/after: edits with the draft preview hidden, PDF
+selection/reload and rapid document changes, and 60 seconds of remote preview
+on static, clock and video slides. Record render/load counts, preview response
+bytes, peak memory and wall time; regression operation counts are not latency
+or total-memory measurements.
+
+Hidden previews refresh on reveal; PDF inspection shares its preview document;
+full PDF reads run one at a time. Unchanged remote JPEGs return no image body,
+but captures still refresh so clocks and videos stay current. PDF reads already
+returned to renderers can remain allocated, and serialization can increase
+waiting time. Close-time settings flush remains synchronous to preserve durable
+saves; profile large snapshots on slow storage before changing that handshake.
+
 ## Releases
 
 Update the package version, commit and push the change, then push a matching
