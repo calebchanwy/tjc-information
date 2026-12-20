@@ -1,6 +1,34 @@
 const sidebar = document.querySelector('.sidebar')
 const menu = document.querySelector('#menu')
 const header = document.querySelector('header')
+const groups = [
+  ['Getting started', [['index.html', 'Start here'], ['setup.html', 'Install and connect']]],
+  ['Prepare slides', [
+    ['customise.html', 'Edit and personalise'], ['service.html', 'Sermons and hymns'],
+    ['bible.html', 'Bible references'], ['slides.html', 'Welcome and notices'],
+    ['pdf.html', 'PDF documents'], ['google-slides.html', 'Websites and videos']
+  ]],
+  ['Run the service', [['displaying.html', 'Display and update'], ['remote.html', 'Phone or tablet remote']]],
+  ['Maintain', [['settings.html', 'Settings, updates and backups']]]
+]
+const guideNav = sidebar.querySelector('nav')
+guideNav.replaceChildren()
+const currentPage = location.pathname.split('/').pop() || 'index.html'
+for (const [title, pages] of groups) {
+  const group = document.createElement('div')
+  group.className = 'guide-nav-group'
+  const heading = document.createElement('strong')
+  heading.textContent = title
+  group.append(heading)
+  for (const [href, label] of pages) {
+    const link = document.createElement('a')
+    link.href = href
+    link.textContent = label
+    if (href === currentPage) link.setAttribute('aria-current', 'page')
+    group.append(link)
+  }
+  guideNav.append(group)
+}
 const headings = [...document.querySelectorAll('main h2[id]')]
 const sections = document.createElement('nav')
 sections.setAttribute('aria-label', 'On this page')
@@ -21,6 +49,7 @@ function highlightSection() {
   const atEnd = window.scrollY > 0 && Math.ceil(window.scrollY + window.innerHeight) >= document.documentElement.scrollHeight
   const index = headings.findLastIndex(heading => heading.getBoundingClientRect().top <= top)
   const current = atEnd ? links.at(-1) : links[Math.max(0, index)]
+  if (!current) return
   if (current === active) return
   active?.removeAttribute('aria-current')
   current.setAttribute('aria-current', 'location')

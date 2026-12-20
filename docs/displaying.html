@@ -1,77 +1,28 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Displaying slides | True Jesus Church Information</title>
-  <link rel="stylesheet" href="guides.css">
-  <script defer src="guides.js"></script>
-</head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Display and update | True Jesus Church Information</title><link rel="stylesheet" href="guides.css"><script defer src="guides.js"></script></head>
 <body>
-  <header>
-    <a href="index.html"><img class="brand-logo" src="images/service_eng_white.png" width="2100" height="425" alt="True Jesus Church Information"></a>
-    <button id="menu" hidden aria-controls="sidebar" aria-expanded="false">Guides</button>
-    <a href="https://github.com/calebchanwy/tjc-information/releases/latest">Download</a>
-  </header>
-  <div class="sidebar" id="sidebar"><nav aria-label="User guides">
-    <strong>Guides</strong>
-    <a href="index.html">Start here</a>
-    <a href="setup.html">Install and connect</a>
-    <a href="displaying.html" aria-current="page">Displaying slides</a>
-    <a href="customise.html">Editing and appearance</a>
-    <a href="bible.html">Bible references</a>
-    <a href="service.html">Sermons and hymns</a>
-    <a href="slides.html">Welcome and notices</a>
-    <a href="google-slides.html">Websites and videos</a>
-    <a href="settings.html">Settings and backups</a>
-  </nav></div>
+  <header><a href="index.html"><img class="brand-logo" src="images/service_eng_white.png" width="2100" height="425" alt="True Jesus Church Information"></a><button id="menu" hidden aria-controls="sidebar" aria-expanded="false">Guides</button><a href="https://github.com/calebchanwy/tjc-information/releases/latest">Download</a></header>
+  <div class="sidebar" id="sidebar"><nav aria-label="User guides"><a href="index.html">All guides</a></nav></div>
   <main>
-    <h1>Displaying slides</h1>
-    <p>The editor chooses what you work on. <strong>Projector output</strong> chooses what the audience sees. Selecting a different editor slide does not change the projector; selecting its output card shows the current draft, including unsaved text.</p>
-    <h2 id="live">Show or hide a slide</h2>
-    <ol>
-      <li><a href="setup.html#projector">Connect the projector</a> and open <strong>Service</strong>.</li>
-      <li>Prepare content in the right-hand editor. Save it and check the preview.</li>
-      <li>Select its card under <strong>Projector output</strong>. The green <strong class="live">LIVE</strong> label identifies the current slide.</li>
-      <li>Choose <strong>Blank screen</strong> whenever the audience should see nothing.</li>
-    </ol>
-    <figure><a href="images/service-current.png"><img src="images/service-current.png" width="1200" height="800" alt="Projector output list beside the slide editor and preview."></a><figcaption>The output list and editor scroll separately. The app header stays visible.</figcaption></figure>
-    <h2 id="saving">Save a draft or update live</h2>
-    <ul>
-      <li><strong>Save draft</strong> stores your edits without changing a different live slide.</li>
-      <li><strong>Save &amp; update live slide</strong> saves and sends the current edits when that slide is already live. Wait for successful saving before relying on the projector.</li>
-      <li><strong>Unsaved</strong> means the latest edits are not confirmed saved. An error means you should retry, not assume the changes reached the audience.</li>
-      <li><strong>Saved &middot; projector differs</strong> means the Welcome draft is saved but does not match the live copy. Use the live-update button or show Welcome again.</li>
-    </ul>
-    <aside><strong>Prepare privately with Blank screen.</strong> Shared sermon titles/service type, hymn plans and selection, schedule, language and some Welcome preferences can update a matching live slide automatically. Text drafts still require saving. Saving a draft is not a universal freeze on projector output.</aside>
-    <p>If you keep typing while a save is in progress, newer edits can remain unsaved. Check the status and save again. If saving fails, keep the window open to retain your edits and retry. The footer stays at the bottom while the heading, slide chooser, fields and preview scroll together.</p>
-    <details>
-      <summary>Watch: edit, save, display and update</summary>
-      <video controls playsinline preload="none" width="1200" height="840" aria-label="Demonstration of editing announcements, saving a draft, displaying it and updating the live slide" poster="images/editing-current.png" src="videos/displaying-current.webm">
-        <a href="videos/displaying-current.webm">Open the demonstration video</a>
-      </video>
-      <p>Silent demonstration using example data. The steps above are the complete instructions.</p>
-    </details>
-    <h2 id="order">Reorder projector output</h2>
-    <ol>
-      <li>Select <strong>Reorder output slides</strong> below the output list.</li>
-      <li>Drag cards into order, or focus a card and use the arrow keys.</li>
-      <li>Select <strong>Apply</strong> to keep the order, or <strong>Cancel</strong> to discard it.</li>
-    </ol>
-    <p>Reordering does not change the live slide. <strong>Blank screen</strong> stays last. Hidden slides retain their place when shown again; manage them in <a href="settings.html#content">Slide content settings</a>.</p>
-    <h2 id="pdf">Display a PDF</h2>
-    <ol>
-      <li>In the Service editor, open <strong>More slides</strong> and select <strong>PDF document</strong>.</li>
-      <li>Choose <strong>Choose PDF</strong> and select a local file up to 100 MB. Check the page preview.</li>
-      <li>Use <strong>Previous page</strong>, <strong>Next page</strong> or enter a page number to prepare the page you want.</li>
-      <li>Select <strong>PDF document</strong> under Projector output. PDF selections and page changes save automatically. Once live, Previous/Next and page-number changes automatically update the projector.</li>
-    </ol>
-    <p>While PDF is live, choosing or reloading a file also updates the projector automatically. When another slide is live, loading a PDF or changing pages changes only the preview. Pages fit without stretching; portrait pages may have black bars. PDF content uses its own fonts and colours, not Personalisation or projector language settings.</p>
-    <aside><strong>Keep the original file in place.</strong> The app saves its path and page, not a copy. Backups do not contain PDF files. After moving a file or restoring on another computer, choose the PDF again. Use <strong>Reload file</strong> after replacing the file; if PDF is live, the projector refreshes automatically.</aside>
-    <p>Missing, invalid or password-protected files show an error. Save an unprotected PDF first. PDF JavaScript, links, forms and attachments are not interactive; only page content is displayed. PowerPoint decks must first be exported as PDF. Choose Blank screen when finished.</p>
-    <h2 id="finish">Finish safely</h2>
-    <p>Choose <strong>Blank screen</strong>, save unfinished work and turn off the projector before quitting so the audience does not see your desktop. Closing the Control Center also closes the projector; reopen the app for the next service.</p>
-    <footer><a href="setup.html">Install and connect</a><a href="customise.html">Editing and appearance</a></footer>
+    <h1>Display and update</h1>
+    <p><strong>Editor selection is not live selection.</strong> The editor preview shows your draft. Projector output selects what the audience sees.</p>
+    <h2 id="live">1. Show a prepared slide or blank the screen</h2>
+    <p>In Service, prepare a slide on the right, check Preview and save. Select its card under <strong>Projector output</strong>; green <strong class="live">LIVE</strong> marks the current slide. An output card sends the current draft, including unsaved text. Choose <strong>Blank screen</strong> for privacy or between presentations.</p>
+    <figure><a href="images/guide-service-overview.png"><img src="images/guide-service-overview.png" alt="Projector output cards beside independent editor selection and preview."></a><figcaption>Selecting another editor slide does not change live output.</figcaption></figure>
+    <h2 id="saving">2. Save or update your work</h2>
+    <p><strong>Save draft</strong> keeps edits without sending ordinary text. When the same slide is live, <strong>Save &amp; update live slide</strong> saves and sends it. Wait for success; <strong>Unsaved</strong> or an error means retry. <strong>Saved &middot; projector differs</strong> on Welcome means show it again or update it. If you type during saving, save again to include newer edits.</p>
+    <video controls playsinline preload="none" poster="images/guide-announcements-layout.png" src="videos/displaying-current.webm" aria-label="Silent demonstration of editing, saving, showing and updating an announcements slide"><a href="videos/displaying-current.webm">Watch edit, save and update</a></video>
+    <p class="media-caption">Silent example: edit a notice, save privately, select its output card, then save and update the live slide. The video demonstrates this workflow; the current chooser has an additional reorder icon.</p>
+    <aside><strong>Automatic live changes:</strong> shared titles/service type, hymn plans and selection, schedule, languages, some Welcome preferences, and live PDF file/page changes can update matching live output. Use Blank screen before sensitive preparation. Keep the window open after a save failure to retain unsaved work.</aside>
+    <h2 id="order">3. Arrange projector choices</h2>
+    <p>Select <strong>Reorder output slides</strong>, then drag cards or focus a card and use arrow keys. Cards move during dragging; cancelled drags and drops outside restore the prior order. <strong>Apply</strong> saves; <strong>Cancel</strong> discards. Blank screen stays last. Hidden slides retain their place; neither live output nor <a href="customise.html#editor-order">editing order</a> changes.</p>
+    <figure><a href="images/guide-output-reorder.png"><img loading="lazy" src="images/guide-output-reorder.png" alt="Projector output reordering mode with Apply and Cancel."></a><figcaption>Reorder the output list independently of the editor chooser.</figcaption></figure>
+    <h2 id="finish">4. Finish safely</h2>
+    <p>Choose Blank screen, save unfinished work, <a href="remote.html#disconnect">disconnect remote devices</a> if enabled, and turn off the projector before quitting. Closing Control Center also closes the projector. Prepare fresh <a href="service.html#reset">session fields</a> next time.</p>
+    <figure><a href="images/guide-service-overview.png"><img loading="lazy" src="images/guide-service-overview.png" alt="Blank screen output choice for ending the service."></a><figcaption>Turn off the projector before your desktop becomes visible.</figcaption></figure>
+    <p id="pdf">File and remote instructions: <a href="pdf.html">PDF documents</a>, <a href="google-slides.html">online presentations</a>, <a href="remote.html">phone/tablet remote</a>.</p>
+    <footer><a href="customise.html">Edit and personalise</a><a href="remote.html">Phone or tablet remote</a></footer>
   </main>
 </body>
 </html>

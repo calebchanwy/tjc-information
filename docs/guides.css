@@ -48,6 +48,13 @@ nav strong {
   font-weight: 600;
 }
 nav + nav { margin-top: 1.25rem; border-top: 1px solid #dce4ed; padding-top: 1.25rem; }
+.guide-nav-group + .guide-nav-group { margin-top: 1rem; }
+.guide-directory { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+.guide-directory a { display: grid; gap: .3rem; padding: .8rem; border: 1px solid #dce4ed; border-radius: .4rem; text-decoration: none; }
+.guide-directory a:hover { background: #f4f7fa; }
+.guide-directory span { color: #444; font-size: .9rem; }
+.media-caption { font-size: .9rem; color: #444; }
+.phone-shot { max-width: 24rem; }
 nav a { display: block; padding: 0.38rem 0.55rem; border-left: 2px solid transparent; text-decoration: underline; text-underline-offset: 0.16em; color: #333; }
 nav a:hover { color: #005f80; }
 nav [aria-current] { border-left-color: #005f80; color: #005f80; font-weight: 600; }
@@ -116,7 +123,7 @@ footer { margin-top: 2rem; padding-top: 1rem; border-top: 1px solid #d5e0e8; dis
 @media (max-width: 36rem) {
   .start { gap: 0.4rem 0.75rem; }
   .start a + a { padding-left: 0.75rem; }
-  .examples, .checklist { grid-template-columns: 1fr; gap: 0.75rem; }
+  .examples, .checklist, .guide-directory { grid-template-columns: 1fr; gap: 0.75rem; }
   .checklist figure { max-width: 10rem; margin: auto; }
 }
 

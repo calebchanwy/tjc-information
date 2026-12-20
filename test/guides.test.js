@@ -24,8 +24,10 @@ test('User guides have working local links, anchors and media', () => {
     }
     for (const [image] of html.matchAll(/<img\b[^>]*>/g)) {
       assert.match(image, /\balt="[^"]+"/, `${page}: screenshot needs meaningful alt text`)
-      assert.match(image, /\bwidth="\d+"/, `${page}: image width missing`)
-      assert.match(image, /\bheight="\d+"/, `${page}: image height missing`)
+      const file = image.match(/\bsrc="([^"]+)"/)?.[1]
+      const bytes = fs.readFileSync(path.join(directory, file))
+      assert.equal(bytes.subarray(0, 8).toString('hex'), '89504e470d0a1a0a', `${page}: invalid PNG`)
+      assert.ok(bytes.readUInt32BE(16) > 0 && bytes.readUInt32BE(20) > 0, `${page}: empty image`)
     }
     for (const [video] of html.matchAll(/<video\b[^>]*>/g)) {
       assert.match(video, /\bcontrols\b/, `${page}: video controls missing`)
@@ -36,13 +38,33 @@ test('User guides have working local links, anchors and media', () => {
 })
 
 test('Guides share task-grouped navigation and avoid obsolete language instructions', () => {
-  const expected = ['index.html', 'setup.html', 'displaying.html', 'customise.html', 'bible.html', 'service.html', 'slides.html', 'google-slides.html', 'settings.html']
+  const script = fs.readFileSync(path.join(directory, 'guides.js'), 'utf8')
+  for (const page of pages) {
+    assert.equal([...script.matchAll(new RegExp(`\\['${page.replace('.', '\\.')}',`, 'g'))].length, 1, `${page}: missing or duplicated navigation`)
+  }
+  assert.match(script, /Getting started/)
+  assert.match(script, /Prepare slides/)
+  assert.match(script, /Run the service/)
+  assert.match(script, /Maintain/)
+  assert.match(script, /setAttribute\('aria-current', 'page'\)/)
   for (const page of pages) {
     const html = fs.readFileSync(path.join(directory, page), 'utf8')
     const nav = html.match(/<nav aria-label="User guides">([\s\S]*?)<\/nav>/)?.[1]
     assert.ok(nav, `${page}: guide navigation missing`)
-    assert.deepEqual([...nav.matchAll(/href="([^"]+)"/g)].map(match => match[1]), expected, `${page}: inconsistent navigation`)
-    assert.match(nav, new RegExp(`href="${page.replace('.', '\\.')}" aria-current="page"`), `${page}: current page missing`)
+    assert.match(nav, /href="index.html"/, `${page}: no-JavaScript directory link missing`)
+    assert.match(html, /<script defer src="guides.js"><\/script>/, `${page}: shared navigation missing`)
     assert.doesNotMatch(html, /globe menu|Schedule lookup indexes|Concurrent preview requests share/, `${page}: obsolete UI or implementation detail`)
+  }
+})
+
+test('Every instructional section has visible screenshot or video media', () => {
+  for (const page of pages.filter(page => page !== 'index.html')) {
+    const html = fs.readFileSync(path.join(directory, page), 'utf8')
+    const sections = html.split(/<h2\b/).slice(1)
+    assert.ok(sections.length > 0, `${page}: no sections`)
+    for (const section of sections) {
+      assert.match(section, /<(?:img|video)\b/, `${page}: no media for ${section.split('</h2>')[0]}`)
+    }
+    assert.doesNotMatch(html, /<details\b/, `${page}: instructional media should not be collapsed`)
   }
 })

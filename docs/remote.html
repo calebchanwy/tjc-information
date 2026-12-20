@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Phone or tablet remote | True Jesus Church Information</title><link rel="stylesheet" href="guides.css"><script defer src="guides.js"></script></head>
+<body>
+  <header><a href="index.html"><img class="brand-logo" src="images/service_eng_white.png" width="2100" height="425" alt="True Jesus Church Information"></a><button id="menu" hidden aria-controls="sidebar" aria-expanded="false">Guides</button><a href="https://github.com/calebchanwy/tjc-information/releases/latest">Download</a></header>
+  <div class="sidebar" id="sidebar"><nav aria-label="User guides"><a href="index.html">All guides</a></nav></div>
+  <main>
+    <h1>Phone or tablet remote</h1>
+    <p>Control live output from a browser on the same private network. Keep the desktop app open; editing, settings and choosing files stay on the desktop.</p>
+    <aside><strong>Trusted private networks only:</strong> HTTP is not encrypted. Anyone with the pairing code can view and control live output. Never forward the port to the internet. Remote UI is English.</aside>
+    <h2 id="enable">1. Enable and scan on the desktop</h2>
+    <p>Connect both devices to the same Wi-Fi/LAN. In Settings &rarr; Local network remote, select Enable remote control and allow local-network/firewall access if prompted. Networking initializes only at enable, not startup. Scan a QR code or open its displayed URL on the other device.</p>
+    <figure><a href="images/guide-remote-desktop.png"><img src="images/guide-remote-desktop.png" alt="Enabled local-network remote with QR code, address and pairing code on desktop."></a><figcaption>QR codes are generated locally and contain only the address. Example addresses/codes in this guide will not connect to your app.</figcaption></figure>
+    <h2 id="pair">2. Enter the pairing code</h2>
+    <p>Enter the six-digit desktop code and select Pair. Use the current code; disabling and re-enabling revokes prior sessions and creates a new code. Pair again if the browser says pairing is required.</p>
+    <figure class="phone-shot"><a href="images/guide-remote-pairing.png"><img src="images/guide-remote-pairing.png" alt="Mobile browser pairing form for the six-digit code."></a><figcaption>No account or app installation is needed on the remote device.</figcaption></figure>
+    <h2 id="live">3. Watch and control live output</h2>
+    <p>Use the Live output image to check the projector, then select a slide or Blank screen. When a PDF is live, navigate pages; for live Google Slides, use Previous/Next or submit a slide number. Controls are unavailable while output is updating. Remote actions also synchronize the desktop controls.</p>
+    <figure class="phone-shot"><a href="images/guide-remote-live.png"><img src="images/guide-remote-live.png" alt="Paired mobile remote with actual projector preview, live status and slide buttons."></a><figcaption>The preview refreshes about once a second while visible, not as a video stream. A stale-image warning means the last image may be outdated.</figcaption></figure>
+    <h2 id="disconnect">4. Disconnect and troubleshoot</h2>
+    <p>On the desktop choose Disable &amp; disconnect devices. The server stops, sessions are revoked, and it stays off after restart. If the URL will not open, check the desktop firewall, Wi-Fi client isolation or guest-network separation; try another displayed address. If preview fails but controls work, check the projector window. Never rely on an outdated image.</p>
+    <figure><a href="images/guide-remote-desktop.png"><img loading="lazy" src="images/guide-remote-desktop.png" alt="Desktop Disable and disconnect devices control."></a><figcaption>Closing Control Center also stops remote control.</figcaption></figure>
+    <footer><a href="displaying.html">Display and update</a><a href="settings.html">Settings and backups</a></footer>
+  </main>
+</body>
+</html>

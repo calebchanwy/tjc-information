@@ -1,76 +1,37 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Install and connect | True Jesus Church Information</title>
-  <link rel="stylesheet" href="guides.css">
-  <script defer src="guides.js"></script>
-</head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Install and connect | True Jesus Church Information</title><link rel="stylesheet" href="guides.css"><script defer src="guides.js"></script></head>
 <body>
-  <header>
-    <a href="index.html"><img class="brand-logo" src="images/service_eng_white.png" width="2100" height="425" alt="True Jesus Church Information"></a>
-    <button id="menu" hidden aria-controls="sidebar" aria-expanded="false">Guides</button>
-    <a href="https://github.com/calebchanwy/tjc-information/releases/latest">Download</a>
-  </header>
-  <div class="sidebar" id="sidebar">
-    <nav aria-label="User guides">
-      <strong>Guides</strong>
-      <a href="index.html">Start here</a>
-      <a href="setup.html" aria-current="page">Install and connect</a>
-      <a href="displaying.html">Displaying slides</a>
-      <a href="customise.html">Editing and appearance</a>
-      <a href="bible.html">Bible references</a>
-      <a href="service.html">Sermons and hymns</a>
-      <a href="slides.html">Welcome and notices</a>
-      <a href="google-slides.html">Websites and videos</a>
-      <a href="settings.html">Settings and backups</a>
-    </nav>
-  </div>
+  <header><a href="index.html"><img class="brand-logo" src="images/service_eng_white.png" width="2100" height="425" alt="True Jesus Church Information"></a><button id="menu" hidden aria-controls="sidebar" aria-expanded="false">Guides</button><a href="https://github.com/calebchanwy/tjc-information/releases/latest">Download</a></header>
+  <div class="sidebar" id="sidebar"><nav aria-label="User guides"><a href="index.html">All guides</a></nav></div>
   <main>
     <h1>Install and connect</h1>
-    <p>Use the computer that will run the service. You need an extended display for private editing; mirroring shows your Control Center to the audience.</p>
-    <h2 id="install">Download and install</h2>
-    <p>Open the <a href="https://github.com/calebchanwy/tjc-information/releases/latest">latest release</a>. Under downloads, match the filename ending below; do not download source code.</p>
+    <p>Use the computer running the service. Ordinary slides and local PDFs work offline; online embeds and update checks need internet.</p>
+    <h2 id="install">1. Install the correct download</h2>
+    <p>Open the <a href="https://github.com/calebchanwy/tjc-information/releases/latest">latest release</a> and choose an installer, not source code.</p>
     <ul>
-      <li><strong>Windows 10 or 11:</strong> check <strong>Settings &rarr; System &rarr; About &rarr; System type</strong>. Choose <code>-win-arm64.exe</code> for Arm or <code>-win-x64.exe</code> for Intel/AMD. Open the installer and follow its prompts.</li>
-      <li><strong>Mac:</strong> check <strong>Apple menu &rarr; About This Mac</strong>. Open <code>-mac-arm64.dmg</code> for Apple silicon or <code>-mac-x64.dmg</code> for Intel. Drag the app to <strong>Applications</strong> and open it there.</li>
-      <li><strong>Linux:</strong> on Debian or Ubuntu, open <code>-linux-amd64.deb</code> and select <strong>Install</strong>. Otherwise, download <code>-linux-x86_64.AppImage</code>, allow it to run as a program in its properties and open it.</li>
+      <li><strong>Windows 10/11:</strong> check Settings &rarr; System &rarr; About &rarr; System type. Run <code>-win-x64.exe</code> for Intel/AMD or <code>-win-arm64.exe</code> for Arm.</li>
+      <li><strong>Mac:</strong> check Apple menu &rarr; About This Mac. Open <code>-mac-arm64.dmg</code> for Apple silicon or <code>-mac-x64.dmg</code> for Intel; drag the app to Applications.</li>
+      <li><strong>Linux:</strong> install <code>-linux-amd64.deb</code> on Debian/Ubuntu, or make <code>-linux-x86_64.AppImage</code> executable and open it.</li>
     </ul>
-    <aside>Downloads are not signed by a verified publisher; Mac apps are not notarized. Install only from this repository with your organisation's approval. If blocked, ask your administrator.</aside>
-    <details>
-      <summary>Windows or Mac showing a warning?</summary>
-      <p>On Windows, use <strong>More info</strong> to verify the app; use <strong>Run anyway</strong> only if your administrator approves. On Mac, follow <a href="https://support.apple.com/en-us/102445">Apple's guidance</a>. Do not bypass a warning that the app is damaged.</p>
-    </details>
-
-    <h2 id="projector">Connect the projector</h2>
-    <ol>
-      <li>Connect and turn on the projector. Choose extended displays in your operating system: on Windows, <kbd>Win</kbd> + <kbd>P</kbd> &rarr; <strong>Extend</strong>; on Mac, use <strong>System Settings &rarr; Displays</strong> rather than mirroring.</li>
-      <li>Open the app. Under <strong>Settings &rarr; Projector and preview</strong>, choose the external <strong>Projector monitor</strong> and select <strong>Apply &amp; save</strong>.</li>
-      <li>Check both screens: Control Center on your computer, Welcome on the projector. Choose <strong>Blank screen</strong> in Service before preparing.</li>
-    </ol>
-    <figure>
-      <a href="images/settings-current.png"><img src="images/settings-current.png" width="1200" height="800" alt="Settings showing language choices and projector monitor with Apply and save."></a>
-      <figcaption>Display names vary by computer. Select your actual external screen, not the example shown.</figcaption>
-    </figure>
-    <p><strong>Black bars?</strong> Set the projector ratio to <strong>Match display</strong> and preview to <strong>Match projector</strong>. Only the projector ratio changes the live picture.</p>
-    <h2 id="first-launch">First launch</h2>
-    <p>Choose your <a href="settings.html#languages">interface and projector languages</a> in Settings, then try the <a href="index.html#practice">practice slide</a>. Welcome opens from its saved configuration; new sermon fields and session hymn plans start fresh. The projector is a separate window, not a browser tab.</p>
-    <h2 id="troubleshooting">Quick troubleshooting</h2>
+    <figure><a href="images/downloads.png"><img src="images/downloads.png" alt="Example GitHub release downloads; choose the installer matching your system."></a><figcaption>Illustrative release download list. Use the latest version, not the version pictured.</figcaption></figure>
+    <aside>Installers are unsigned; Mac downloads are not notarized. Use only this repository with your organisation's approval. Ask your administrator about publisher warnings; follow <a href="https://support.apple.com/en-us/102445">Apple's guidance</a> on Mac. Do not bypass a damaged-app warning.</aside>
+    <h2 id="projector">2. Extend your display and select the projector</h2>
+    <p>Connect and power on the projector. In your operating system, choose <strong>Extend</strong>, not mirroring: Windows <kbd>Win</kbd> + <kbd>P</kbd>; Mac System Settings &rarr; Displays. Open the app, then Settings &rarr; Projector and preview &rarr; Projector monitor &rarr; <strong>Apply &amp; save</strong>.</p>
+    <figure><a href="images/guide-settings-languages-display.png"><img src="images/guide-settings-languages-display.png" alt="App settings for projector monitor and preview aspect ratios."></a><figcaption>Choose your external screen; display names depend on your computer. OS display controls are outside the app.</figcaption></figure>
+    <h2 id="first-launch">3. Check both screens before preparing</h2>
+    <p>The computer should show Control Center; the projector should show Welcome. In Service, choose <strong>Blank screen</strong>. Set <a href="settings.html#languages">languages</a>, then follow <a href="customise.html#custom">the custom-slide practice</a>. The sidebar arrow expands tab names; the editor and output list scroll separately.</p>
+    <figure><a href="images/guide-service-overview.png"><img src="images/guide-service-overview.png" alt="Service workspace with Blank screen, sidebar and separate editor."></a><figcaption>Keep the audience screen blank while preparing.</figcaption></figure>
+    <h2 id="troubleshooting">Connection checklist</h2>
     <ul>
-      <li><strong>Control Center on the projector:</strong> turn off mirroring and reselect the external monitor.</li>
-      <li><strong>No picture:</strong> check projector input, power and cable, then reselect the monitor. Read any warning in Settings.</li>
-      <li><strong>Closed projector window:</strong> quit and reopen the app.</li>
-      <li><strong>Preview differs:</strong> match the preview ratio to the projector and check the LIVE card; a draft preview is not the live output.</li>
-      <li><strong>Changed app files during development:</strong> existing windows do not hot-reload; restart the app.</li>
+      <li><strong>Control Center visible to the audience:</strong> turn off mirroring, then select the correct monitor.</li>
+      <li><strong>No picture:</strong> check power, cable and projector input; read Settings warnings and reapply the monitor.</li>
+      <li><strong>Black bars or mismatched preview:</strong> use Match display for projector ratio and Match projector for preview ratio.</li>
+      <li><strong>Projector window closed:</strong> quit and reopen the app.</li>
     </ul>
-
-    <h2 id="updates">Update the app</h2>
-    <p>Updates are manual: save, back up and quit before installing. Use the same account and keep app data to retain settings. Follow <a href="settings.html#updates">update steps</a>; choose <strong>Later</strong> during worship.</p>
-
-    <h2 id="backups">Back up and restore</h2>
-    <p>Create a backup before an upgrade or moving computers. Restoring replaces current data and restarts the app; do it after worship. See <a href="settings.html#backups">backup and restore steps</a>.</p>
-    <footer><a href="index.html">Start here</a><a href="displaying.html">Displaying slides</a></footer>
+    <figure><a href="images/guide-settings-languages-display.png"><img loading="lazy" src="images/guide-settings-languages-display.png" alt="Display selection and ratio controls used to troubleshoot projector output."></a><figcaption>Only projector settings change the audience screen; preview ratio is local.</figcaption></figure>
+    <p id="updates">For upgrades and moving computers, use <a href="settings.html#updates">updates</a> and <a id="backups" href="settings.html#backups">backups</a>.</p>
+    <footer><a href="index.html">All guides</a><a href="customise.html">Next: edit a slide</a></footer>
   </main>
 </body>
 </html>
