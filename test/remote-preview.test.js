@@ -130,9 +130,30 @@ test('invalid images report an error without disabling slide controls', async ()
   const { context, get } = fixture(async url => url === '/api/state' ? json(snapshot) : {
     ok: true, headers: { get: () => 'text/html' }
   })
+
   await context.poll()
   assert.match(get('preview-status').textContent, /invalid preview/)
   assert.equal(get('blank').disabled, false)
+})
+
+test('slow image downloads do not block state polling or duplicate preview requests', async () => {
+    let states = 0
+    let previews = 0
+    let release
+    const { context, get } = fixture(async url => {
+      if (url === '/api/state') { states++; return json(snapshot) }
+      previews++
+      return new Promise(resolve => { release = () => resolve(jpeg()) })
+    })
+    const first = context.poll()
+    while (!release) await new Promise(resolve => setImmediate(resolve))
+    await context.poll()
+    assert.equal(states, 2)
+    assert.equal(previews, 1)
+    assert.equal(get('blank').disabled, false)
+    release()
+    await first
+    assert.equal(get('live-preview').src, 'blob:preview-1')
 })
 
 test('three unconditional unchanged previews request three image decodes', async () => {

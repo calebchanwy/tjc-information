@@ -21,6 +21,7 @@ let revision = 0
 let needsSnapshot = true
 let pollTimer
 let pollController
+let previewController
 let nextPollAt = 0
 let slideList = ''
 let previewURL = ''
@@ -130,6 +131,8 @@ function unpair(message) {
 }
 
 function clearPreview() {
+  previewController?.abort()
+  previewController = null
   livePreview.hidden = true
   livePreview.removeAttribute('src')
   if (previewURL) URL.revokeObjectURL(previewURL)
@@ -138,7 +141,10 @@ function clearPreview() {
   previewStatus.textContent = 'Loading live preview...'
 }
 
-async function refreshPreview(auth, controller, startedAtRevision) {
+async function refreshPreview(auth, startedAtRevision) {
+  if (previewController) return
+  const controller = new AbortController()
+  previewController = controller
   try {
     const requestedURL = previewURL
     const requestedTag = requestedURL && previewTag
@@ -159,6 +165,8 @@ async function refreshPreview(auth, controller, startedAtRevision) {
     if (controller.signal.aborted || auth !== token || revision !== startedAtRevision) return
     if (error.status === 401) unpair(error.message)
     else previewStatus.textContent = `Preview unavailable${previewURL ? ' — last image may be outdated' : ''}. ${error.message}`
+  } finally {
+    if (previewController === controller) previewController = null
   }
 }
 
@@ -182,7 +190,9 @@ async function poll() {
     needsSnapshot = false
     connectionError.textContent = ''
     render()
-    await refreshPreview(auth, controller, startedAtRevision)
+    pollController = null
+    schedulePoll()
+    await refreshPreview(auth, startedAtRevision)
   } catch (error) {
     if (controller.signal.aborted || auth !== token) return
     if (error.status === 401) unpair(error.message)
@@ -193,8 +203,10 @@ async function poll() {
       render()
     }
   } finally {
-    pollController = null
-    schedulePoll()
+    if (pollController === controller) {
+      pollController = null
+      schedulePoll()
+    }
   }
 }
 
@@ -205,6 +217,8 @@ async function command(body) {
   needsSnapshot = true
   revision++
   pollController?.abort()
+  previewController?.abort()
+  previewController = null
   previewStatus.textContent = 'Updating live preview...'
   errorMessage.textContent = ''
   render()
@@ -264,6 +278,8 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     clearTimeout(pollTimer)
     pollController?.abort()
+    previewController?.abort()
+    previewController = null
     needsSnapshot = true
     previewStatus.textContent = 'Preview paused while this page is hidden.'
     render()
