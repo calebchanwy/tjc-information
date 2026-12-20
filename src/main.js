@@ -4,6 +4,7 @@ const presentation = require('./presentation')
 const deviceSettings = require('./device-settings')
 const { createSettingsStore, readBackup } = require('./settings-store')
 const { checkForUpdate } = require('./app-updates')
+const { createPDFFiles } = require('./pdf-files')
 const i18n = require('./i18n/i18n')
 
 const iconFile = { darwin: 'tjcbird-mac.png', win32: 'tjcbird.ico' }
@@ -22,6 +23,7 @@ let projectorPreviewDirty = true
 let projectorPreviewRevision = 0
 let pendingProjectorCapture = null
 let settingsRevision = 0
+let slideUpdateRevision = 0
 let availableUpdate = null
 let checkingForUpdate = false
 let checkedUpdateOnLaunch = false
@@ -29,6 +31,15 @@ let language = i18n.defaultLanguage
 const settingsDirectory = process.platform === 'darwin' && app.isPackaged && !app.commandLine.hasSwitch('user-data-dir')
   ? path.join(app.getPath('appData'), 'tjc-information') : app.getPath('userData')
 const store = createSettingsStore(settingsDirectory)
+const pdfFiles = createPDFFiles({
+  dialog,
+  getAdminWindow: () => adminWindow,
+  isAdminFrame,
+  isReaderFrame: event => isAdminFrame(event) || Boolean(projectorWindow &&
+    !projectorWindow.isDestroyed() && event.sender === projectorWindow.webContents &&
+    event.senderFrame === projectorWindow.webContents.mainFrame),
+  translate: t
+})
 
 // Messages shown in the Control Center follow the language chosen there.
 function t(key, params) {
@@ -158,7 +169,16 @@ function createWindows() {
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
-      nodeIntegration: false
+      nodeIntegration: false,
+      backgroundThrottling: false
+    }
+  })
+  projectorWindow.webContents.on('did-frame-finish-load', (event, isMainFrame) => {
+    if (isMainFrame || !liveSlide.embedWebsite || !presentation.googleSlidesEmbedURL(liveSlide.websiteUrl)) return
+    projectorPreviewDirty = true
+    projectorPreviewRevision++
+    if (adminWindow && !adminWindow.isDestroyed()) {
+      adminWindow.webContents.send('projector:preview-ready')
     }
   })
   projectorWindow.webContents.session.webRequest.onBeforeSendHeaders({
@@ -208,13 +228,14 @@ function createWindows() {
   })
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   if (process.platform === 'darwin') app.dock.setIcon(iconPath)
   try {
     const saved = store.load()
     projectorDisplayId = saved.device.projectorDisplayId
     projectorAspectRatio = saved.device.projectorAspectRatio
     language = i18n.resolveLanguage(saved.controls?.language)
+    await pdfFiles.authorizePersistedReference(saved.controls?.drafts?.pdf?.pdfPath)
   } catch (error) {
     console.error('Unable to load saved settings', error)
     deviceSettingsError = 'main.deviceSettingsUnreadable'
@@ -234,8 +255,12 @@ app.whenReady().then(() => {
 ipcMain.handle('app:version', () => app.getVersion())
 
 function isAdminFrame(event) {
-  return adminWindow && event.sender === adminWindow.webContents && event.senderFrame === adminWindow.webContents.mainFrame
+  return adminWindow && !adminWindow.isDestroyed() &&
+    event.sender === adminWindow.webContents && event.senderFrame === adminWindow.webContents.mainFrame
 }
+
+ipcMain.handle('pdf:choose', event => pdfFiles.choosePDF(event))
+ipcMain.handle('pdf:read', (event, filePath) => pdfFiles.readPDF(event, filePath))
 
 // Saves must be acknowledged before the editor advances its saved baseline.
 ipcMain.on('settings:load', event => {
@@ -399,8 +424,8 @@ ipcMain.handle('app:open-github-project', async event => {
   await shell.openExternal('https://github.com/calebchanwy/tjc-information')
 })
 
-ipcMain.handle('verse:update', (event, data, options) => {
-  if (!adminWindow || event.sender !== adminWindow.webContents) {
+ipcMain.handle('verse:update', async (event, data, options) => {
+  if (!adminWindow || adminWindow.isDestroyed() || event.sender !== adminWindow.webContents) {
     return { ok: false, error: 'Only the admin window can update the projector.' }
   }
   if (!projectorWindow || projectorWindow.isDestroyed()) {
@@ -421,6 +446,20 @@ ipcMain.handle('verse:update', (event, data, options) => {
     } catch (error) {
       return { ok: false, error: error.message }
     }
+  }
+  const updateRevision = ++slideUpdateRevision
+  if (nextSlide.type === 'pdf') {
+    const result = await pdfFiles.validatePDF(event, nextSlide.pdfPath)
+    if (!result.ok) return result
+    if (!isAdminFrame(event)) return { ok: false, error: t('pdf.notAuthorized') }
+    if (!projectorWindow || projectorWindow.isDestroyed()) {
+      return { ok: false, error: t('main.projectorClosedRestart') }
+    }
+    if (updateRevision !== slideUpdateRevision || (options?.onlyIfLive && selectedType !== liveType)) {
+      return { ok: false, error: t('main.slideNoLongerLive') }
+    }
+    nextSlide.pdfPath = result.path
+    nextSlide.pdfName = result.name
   }
   liveSlide = nextSlide
   liveType = selectedType
@@ -482,7 +521,10 @@ ipcMain.handle('projector:step-google-slides', async (event, direction) => {
   if (!adminWindow || event.sender !== adminWindow.webContents || event.senderFrame !== adminWindow.webContents.mainFrame) {
     return { ok: false, error: 'Only the admin window can control the projected slides.' }
   }
-  if (direction !== 'previous' && direction !== 'next') return { ok: false, error: 'Invalid slide direction.' }
+  const slideNumber = Number.isSafeInteger(direction) && direction > 0 ? direction : null
+  if (direction !== 'previous' && direction !== 'next' && slideNumber === null) {
+    return { ok: false, error: 'Invalid slide direction.' }
+  }
   if (!projectorWindow || projectorWindow.isDestroyed()) {
     return { ok: false, error: t('main.projectorClosedRestart') }
   }
@@ -496,18 +538,23 @@ ipcMain.handle('projector:step-google-slides', async (event, direction) => {
   })
   const notReady = { ok: false, error: t('main.googleSlidesNotReady') }
   if (!frame) return notReady
-  const key = direction === 'previous' ? 'ArrowLeft' : 'ArrowRight'
-  const keyCode = direction === 'previous' ? 37 : 39
+  const shortcuts = slideNumber === null
+    ? [{ key: direction === 'previous' ? 'ArrowLeft' : 'ArrowRight',
+      code: direction === 'previous' ? 'ArrowLeft' : 'ArrowRight', keyCode: direction === 'previous' ? 37 : 39 }]
+    : [...String(slideNumber)].map(digit => ({ key: digit, code: `Digit${digit}`, keyCode: digit.charCodeAt(0) }))
+      .concat({ key: 'Enter', code: 'Enter', keyCode: 13 })
   try {
     // Send the player's shortcut inside its frame without taking focus from the admin window.
     const sent = await frame.executeJavaScript(`(() => {
       if (location.origin !== ${JSON.stringify(deck.origin)} ||
           location.pathname !== ${JSON.stringify(deck.pathname)} || document.readyState !== 'complete') return false
       const target = document.activeElement || document.body
-      for (const type of ['keydown', 'keyup']) {
-        target.dispatchEvent(new KeyboardEvent(type, {
-          key: '${key}', code: '${key}', keyCode: ${keyCode}, which: ${keyCode}, bubbles: true, cancelable: true
-        }))
+      for (const shortcut of ${JSON.stringify(shortcuts)}) {
+        for (const type of ['keydown', 'keyup']) {
+          target.dispatchEvent(new KeyboardEvent(type, {
+            ...shortcut, which: shortcut.keyCode, bubbles: true, cancelable: true
+          }))
+        }
       }
       return true
     })()`)

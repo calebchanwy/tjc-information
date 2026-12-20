@@ -25,6 +25,7 @@
     { id: 'wide-right', label: 'Two columns, wider right', columns: 2, className: 'text-columns-wide-right' }
   ]
   const isCustomSlide = type => typeof type === 'string' && /^custom-[1-9]\d{0,14}$/.test(type)
+  const supportsWebsite = type => websiteSlides.includes(type) || isCustomSlide(type)
   function normalizeOutputOrder(order, slideIds) {
     const remaining = new Set(slideIds)
     const result = []
@@ -103,7 +104,8 @@
     { id: 'communion', label: 'Holy Communion', fields: ['hymnNumbers', 'bread', 'cup'] },
     { id: 'prayer', label: 'How do I pray?', fields: ['bodyEn', 'bodyZh'] },
     { id: 'devices', label: 'Silence devices', fields: [] },
-    { id: 'times', label: 'Service times', fields: ['layout', 'bodyEn', 'bodyZh'] }
+    { id: 'times', label: 'Service times', fields: ['layout', 'bodyEn', 'bodyZh'] },
+    { id: 'pdf', label: 'PDF document', fields: [] }
   ]
   const headings = {
     hymnal: 'projection.hymnal', requests: 'projection.requests',
@@ -239,6 +241,7 @@
       welcomeEn: i18n.translate('en', 'projection.welcome'), welcomeZh: i18n.translate(slideLanguage, 'projection.welcome'),
       clock24: false, welcomeLayout: 'side', welcomeDisplay: 'time-date',
       ...(type === 'welcome' ? { serviceSchedule: [], scheduleEnabled: true } : {}),
+      ...(type === 'pdf' ? { pdfPath: '', pdfName: '', pdfPage: 1, pdfPages: 0, pdfRevision: 0 } : {}),
       reminderEn: i18n.translate('en', 'projection.reminder'), reminderZh: i18n.translate(slideLanguage, 'projection.reminder'),
       showReminder: !['communion', 'prayer'].includes(type), textSize: 100,
       ...(isCustomSlide(type) ? { customTitle: '', layout: 'one' } : optionalSlides.includes(type) ? { layout: 'two' } : {}),
@@ -345,6 +348,12 @@
       if (typeof data[key] === typeof result[key]) result[key] = data[key]
     }
     result.richText = normalizeRichText(result)
+    if (type === 'pdf') {
+      result.pdfPages = Number.isSafeInteger(result.pdfPages) && result.pdfPages >= 0 ? result.pdfPages : 0
+      result.pdfPage = Number.isSafeInteger(result.pdfPage) && result.pdfPage >= 1 ? result.pdfPage : 1
+      result.pdfRevision = Number.isSafeInteger(result.pdfRevision) && result.pdfRevision >= 0 ? result.pdfRevision : 0
+      if (result.pdfPages) result.pdfPage = Math.min(result.pdfPage, result.pdfPages)
+    }
     if (!['en', result.slideLanguage].includes(result.primaryLanguage)) result.primaryLanguage = 'en'
     localizeDefault(result, 'welcomeZh', 'projection.welcome')
     if (type === 'prayer') localizeDefault(result, 'bodyZh', 'projection.prayerBody')
@@ -379,7 +388,7 @@
       result[letterSpacingKey] = Number.isFinite(result[letterSpacingKey])
         ? Math.min(10, Math.max(-2, result[letterSpacingKey])) : 0
     }
-    if (!websiteSlides.includes(type)) result.embedWebsite = false
+    if (!supportsWebsite(type)) result.embedWebsite = false
     for (const part of Object.keys(communionParts)) {
       if (!fontFamilies.includes(result[`${part}Font`])) result[`${part}Font`] = communionStyles[`${part}Font`]
       if (!/^#[0-9a-f]{6}$/i.test(result[`${part}Color`])) result[`${part}Color`] = '#000000'
@@ -551,6 +560,12 @@
 
   function render(host, payload, now = new Date(), { autoplayVideo = false } = {}) {
     const data = normalize(payload)
+    if (data.type === 'pdf' && root.PDFPresenter) {
+      host.className = 'slide-canvas slide-pdf'
+      root.PDFPresenter.render(host, data)
+      return
+    }
+    root.PDFPresenter?.release(host)
     if (data.embedWebsite) {
       const existing = host.querySelector?.('.slide-website')
       if (existing && existing.dataset.url === data.websiteUrl && host.className === `slide-canvas slide-${data.type} slide-embedded`) return
@@ -676,7 +691,9 @@
         return
       }
       const frame = element('iframe', 'slide-website')
-      frame.title = `${slides.find(slide => slide.id === data.type).label} website`
+      frame.title = `${isCustomSlide(data.type)
+        ? data.customTitle.trim() || i18n.translate(data.slideLanguage, 'slides.customUnnamed')
+        : slides.find(slide => slide.id === data.type).label} website`
       frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-presentation')
       frame.setAttribute('referrerpolicy', 'no-referrer')
       frame.setAttribute('allow', youtube && autoplayVideo ? 'autoplay; fullscreen' : 'fullscreen')
@@ -971,6 +988,10 @@
     host.style.height = `${height}px`
     const scale = frame.clientWidth / 720
     host.style.transform = `translate(-50%, -50%) scale(${scale})`
+    if (host.className === 'slide-canvas slide-pdf') {
+      root.PDFPresenter?.resize(host)
+      return true
+    }
     const time = host.querySelector('.clock-time')
     const title = host.querySelector('.slide-title, .slide-heading, .service-title')
     const rule = host.querySelector('.slide-rule')
@@ -1039,7 +1060,7 @@
       !Array.from(host.querySelectorAll('.slide-content, .bilingual, .bible-numbers, .device-banner, .slide-reminder, .clock-date, .slide-service-label, .clock-time, .welcome-sidebar, .welcome-reminder, .welcome-clock, .welcome-next-service')).some(node => !node.hidden && overflows(node))
   }
 
-  const api = { slides, optionalSlides, projectorRatios, projectorFrameSize, layouts, isCustomSlide, normalizeOutputOrder, moveOutputSlide, reorderOutputSlide, textStyleFields, styleFieldsFor, defaults, defaultBodyZhColor, migrateLabelColors, normalize, slideForOutput, chineseText, setSlidePresets, hymnNumbers, setHymnTitles, hymnTitle, visibleHymns, communionParts, communionStyles, fontFamilies, websiteSlides, websiteURL, googleSlidesEmbedURL, clock, validServiceSchedule, nextService, render, updateWelcomeClock, fit, textSizes, textLimit, textAttributes, prayerRuns }
+  const api = { slides, optionalSlides, projectorRatios, projectorFrameSize, layouts, isCustomSlide, supportsWebsite, normalizeOutputOrder, moveOutputSlide, reorderOutputSlide, textStyleFields, styleFieldsFor, defaults, defaultBodyZhColor, migrateLabelColors, normalize, slideForOutput, chineseText, setSlidePresets, hymnNumbers, setHymnTitles, hymnTitle, visibleHymns, communionParts, communionStyles, fontFamilies, websiteSlides, websiteURL, googleSlidesEmbedURL, clock, validServiceSchedule, nextService, render, updateWelcomeClock, fit, textSizes, textLimit, textAttributes, prayerRuns }
   if (commonJS) module.exports = api
   else root.Presentation = api
 })(typeof window !== 'undefined' ? window : globalThis)

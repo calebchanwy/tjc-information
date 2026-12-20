@@ -98,9 +98,12 @@ window.initServiceControls = function () {
   let googleSlidesSteps = Promise.resolve()
   let readingGoogleSlidesPreview = false
   let previewRefreshPending = false
+  let previewRefreshForce = false
+  let previewNavigationPolls = 0
+  let previewNavigationRevision = 0
   let previewTimer
   let previewRetryAt = 0
-  const previewFallbackDelay = 30000
+  const previewFallbackDelay = 2000
   let revision = 0
   let scheduledSave = null
   let scheduledSaveTimer = null
@@ -113,6 +116,7 @@ window.initServiceControls = function () {
   const validatedSlides = new Map()
   let liveSlide = null
   let liveType = null
+  let pdfEditor = null
 
   function slideError(key = '', params) {
     const error = get('slide-status-error')
@@ -167,6 +171,8 @@ window.initServiceControls = function () {
     const deck = googleSlidesDeck(liveSlide)
     if (previousDeck?.href !== deck?.href) {
       googleSlidesSteps = Promise.resolve()
+      previewNavigationPolls = deck ? 20 : 0
+      previewNavigationRevision++
       const image = get('google-slides-preview')
       image.hidden = true
       image.removeAttribute('src')
@@ -176,7 +182,7 @@ window.initServiceControls = function () {
     updateGoogleSlidesPanel()
     paintLive()
     refreshDraftSaveStatus()
-    scheduleGoogleSlidesPreview()
+    scheduleGoogleSlidesPreview(0, Boolean(deck))
     if (liveType === 'welcome' && (liveSlide.scheduleEnabled !== settings.scheduleEnabled ||
         JSON.stringify(liveSlide.serviceSchedule) !== JSON.stringify(settings.serviceSchedule))) {
       updateLiveDraft({ ...liveSlide, serviceSchedule: settings.serviceSchedule, scheduleEnabled: settings.scheduleEnabled })
@@ -211,6 +217,7 @@ window.initServiceControls = function () {
     clearTimeout(previewTimer)
     if (readingGoogleSlidesPreview) {
       previewRefreshPending = true
+      previewRefreshForce ||= force
       return
     }
     if (!canPreviewGoogleSlides()) return
@@ -223,11 +230,12 @@ window.initServiceControls = function () {
   async function refreshGoogleSlidesPreview(force = false) {
     if (!canPreviewGoogleSlides()) return
     const slide = liveSlide
+    const navigationRevision = previewNavigationRevision
     readingGoogleSlidesPreview = true
     try {
       const image = get('google-slides-preview')
       const result = await window.electronAPI.getGoogleSlidesPreview(image.hasAttribute('src'), force)
-      if (slide !== liveSlide) return
+      if (slide !== liveSlide || navigationRevision !== previewNavigationRevision) return
       if (!result?.ok || (!result.image && !result.unchanged)) throw new Error(result?.error || t('google.noImage'))
       previewRetryAt = 0
       if (result.unchanged) {
@@ -239,19 +247,33 @@ window.initServiceControls = function () {
       image.hidden = false
       googleSlidesPreviewStatus('')
     } catch (error) {
-      if (slide !== liveSlide) return
-      get('google-slides-preview').hidden = true
-      googleSlidesPreviewStatus('google.previewUnavailable', { error: error.message })
-      previewRetryAt = Date.now() + 5000
+      if (slide !== liveSlide || navigationRevision !== previewNavigationRevision) return
+      const image = get('google-slides-preview')
+      if (!image.hasAttribute('src')) image.hidden = true
+      googleSlidesPreviewStatus(previewNavigationPolls > 0 && !image.hasAttribute('src')
+        ? 'google.waiting' : 'google.previewUnavailable', { error: error.message })
+      previewRetryAt = Date.now() + (previewNavigationPolls > 0 ? 150 : 5000)
     } finally {
       readingGoogleSlidesPreview = false
       if (previewRefreshPending) {
         previewRefreshPending = false
-        scheduleGoogleSlidesPreview()
+        const pendingForce = previewRefreshForce
+        previewRefreshForce = false
+        scheduleGoogleSlidesPreview(0, pendingForce)
+      } else if (previewNavigationPolls > 0 && slide === liveSlide) {
+        previewNavigationPolls--
+        scheduleGoogleSlidesPreview(150, true)
       } else if (previewRetryAt) scheduleGoogleSlidesPreview()
       else scheduleGoogleSlidesPreview(previewFallbackDelay, true)
     }
   }
+  window.electronAPI?.onGoogleSlidesPreviewReady?.(() => {
+    if (!googleSlidesDeck(liveSlide)) return
+    previewRetryAt = 0
+    previewNavigationRevision++
+    previewNavigationPolls = 6
+    scheduleGoogleSlidesPreview(0, true)
+  })
   function updateGoogleSlidesPanel() {
     const liveDeck = googleSlidesDeck(liveSlide)
     get('google-slides-controls').hidden = !liveDeck
@@ -260,38 +282,78 @@ window.initServiceControls = function () {
     }
     updateGoogleSlidesButtons()
   }
+  let googleSlideNumberTimer = null
   function updateGoogleSlidesButtons() {
     const disabled = Boolean(pendingOutput) || !googleSlidesDeck(liveSlide)
+    if (disabled) {
+      clearTimeout(googleSlideNumberTimer)
+      googleSlideNumberTimer = null
+    }
     for (const direction of ['previous', 'next']) {
       const button = get(`google-slides-${direction}`)
       if (button.disabled !== disabled) button.disabled = disabled
     }
+    get('google-slides-number').disabled = disabled
+    get('google-slides-go').disabled = disabled
   }
-  for (const direction of ['previous', 'next']) {
-    get(`google-slides-${direction}`).addEventListener('click', () => {
-      if (pendingOutput || !googleSlidesDeck(liveSlide)) return
-      const notice = get('google-slides-status')
-      if (!window.electronAPI?.stepGoogleSlides) {
-        i18n.setText(notice, 'google.needElectron')
-        return
+  function navigateGoogleSlides(direction) {
+    clearTimeout(googleSlideNumberTimer)
+    googleSlideNumberTimer = null
+    if (pendingOutput || !googleSlidesDeck(liveSlide)) return
+    const notice = get('google-slides-status')
+    if (!window.electronAPI?.stepGoogleSlides) {
+      i18n.setText(notice, 'google.needElectron')
+      return
+    }
+    // Keep keyboard focus and click order, but never forward old clicks to a new deck.
+    const slide = liveSlide
+    googleSlidesSteps = googleSlidesSteps.then(async () => {
+      if (pendingOutput || slide !== liveSlide) return
+      i18n.setText(notice, '')
+      try {
+        const result = await window.electronAPI.stepGoogleSlides(direction)
+        if (slide !== liveSlide) return
+        if (!result?.ok) throw new Error(result?.error || t('google.notAccepted'))
+        previewRetryAt = 0
+        previewNavigationRevision++
+        previewNavigationPolls = 6
+        scheduleGoogleSlidesPreview(80, true)
+      } catch (error) {
+        if (slide === liveSlide) i18n.setText(notice, 'google.navigateFailed', { error: error.message })
       }
-      // Keep keyboard focus and click order, but never forward old clicks to a new deck.
-      const slide = liveSlide
-      googleSlidesSteps = googleSlidesSteps.then(async () => {
-        if (pendingOutput || slide !== liveSlide) return
-        i18n.setText(notice, '')
-        try {
-          const result = await window.electronAPI.stepGoogleSlides(direction)
-          if (slide !== liveSlide) return
-          if (!result?.ok) throw new Error(result?.error || t('google.notAccepted'))
-          previewRetryAt = 0
-          scheduleGoogleSlidesPreview(250)
-        } catch (error) {
-          if (slide === liveSlide) i18n.setText(notice, 'google.navigateFailed', { error: error.message })
-        }
-      })
     })
   }
+  for (const direction of ['previous', 'next']) {
+    get(`google-slides-${direction}`).addEventListener('click', () => navigateGoogleSlides(direction))
+  }
+  function goToGoogleSlide() {
+    clearTimeout(googleSlideNumberTimer)
+    googleSlideNumberTimer = null
+    const input = get('google-slides-number')
+    if (input.disabled) return
+    const number = Number(input.value)
+    if (!Number.isSafeInteger(number) || number < 1) {
+      i18n.setText(get('google-slides-status'), 'google.invalidSlide')
+      input.setAttribute('aria-invalid', 'true')
+      return
+    }
+    input.removeAttribute('aria-invalid')
+    navigateGoogleSlides(number)
+  }
+  get('google-slides-go').addEventListener('click', goToGoogleSlide)
+  get('google-slides-number').addEventListener('input', () => {
+    clearTimeout(googleSlideNumberTimer)
+    const slide = liveSlide
+    googleSlideNumberTimer = setTimeout(() => {
+      googleSlideNumberTimer = null
+      if (slide === liveSlide && !pendingOutput) goToGoogleSlide()
+    }, 400)
+  })
+  get('google-slides-number').addEventListener('keydown', event => {
+    if (event.key !== 'Enter') return
+    event.preventDefault()
+    goToGoogleSlide()
+  })
   try {
     if (!profile.ok) throw new Error('Settings are unavailable')
     const saved = profile.controls
@@ -347,6 +409,7 @@ window.initServiceControls = function () {
   }
   if (currentType === 'service' || hiddenSlides.has(currentType)) currentType = 'bible'
   const slideIcons = {
+    pdf: ['M6 3h8l4 4v14H6z', 'M14 3v5h4M9 12h6M9 16h6'],
     welcome: ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18', 'M12 7v5l3 2'],
     service: ['M3 5h18v13H3z', 'M8 9h8M8 13h5M12 18v3M8 21h8'],
     hymns: ['M9 18V5l11-2v13', 'M9 9l11-2', 'M9 18a3 3 0 1 1-3-3h3M20 16a3 3 0 1 1-3-3h3'],
@@ -383,7 +446,7 @@ window.initServiceControls = function () {
   }
   function appendSlidePicker(slide, output) {
     const blank = slide.id === 'blank'
-    if (!blank) get('style-slide').add(new Option(labelFor(slide.id), slide.id))
+    if (!blank && slide.id !== 'pdf') get('style-slide').add(new Option(labelFor(slide.id), slide.id))
     const card = document.createElement('label')
     card.className = 'slide-picker-card'
     const radio = document.createElement('input')
@@ -900,7 +963,7 @@ window.initServiceControls = function () {
       data[key] = kind === 'checkbox' ? input.checked : kind === 'number' ? Number(input.value) : input.value
     }
     data.service = get('serviceType').value
-    data.embedWebsite = presentation.websiteSlides.includes(currentType) && get('embedWebsite').checked
+    data.embedWebsite = presentation.supportsWebsite(currentType) && get('embedWebsite').checked
     data.websiteUrl = get('websiteUrl').value
     data.selectedHymn = get('selectedHymn').value
     for (const [key, value] of Object.entries(presentation.communionStyles)) {
@@ -1141,7 +1204,7 @@ window.initServiceControls = function () {
     get('style-slide').value = type
     const data = presentation.normalize({ ...(drafts[type] || {}), type })
     get('textSize').value = data.textSize
-    get('textSize').closest('[data-field]').hidden = ['welcome', 'devices', 'service'].includes(type)
+    get('textSize').closest('[data-field]').hidden = ['welcome', 'devices', 'service', 'pdf'].includes(type)
     const elements = get('style-element')
     elements.replaceChildren()
     for (const { key } of presentation.styleFieldsFor(type)) elements.add(new Option(t(styleFieldPhrase(type, key)), `style${key}`))
@@ -1186,14 +1249,15 @@ window.initServiceControls = function () {
     return fits
   }
   function configureWebsite() {
-    const supported = presentation.websiteSlides.includes(currentType)
+    const supported = presentation.supportsWebsite(currentType)
     const embedded = supported && get('embedWebsite').checked
     get('schedule-section').hidden = currentType !== 'welcome'
-    get('slide-update-actions').hidden = embedded || savesAutomatically(currentType)
+    get('slide-update-actions').hidden = embedded || savesAutomatically(currentType) || currentType === 'pdf'
     get('website-controls').hidden = !supported
     get('website-options').hidden = !embedded
     get('websiteUrl').required = embedded
-    get('slide-fields').hidden = embedded
+    get('slide-fields').hidden = embedded || currentType === 'pdf'
+    get('pdf-controls').hidden = currentType !== 'pdf'
     get('hymn-plan-editor').hidden = embedded || !hymnLimits[currentType]
   }
   function readEditorDraft(updatePreview = true) {
@@ -1250,7 +1314,7 @@ window.initServiceControls = function () {
   function sharedChangesAffectSlide(type, keys) {
     if (keys.some(key => titleKeys.includes(key)) && ['service', 'hymns', 'bible'].includes(type)) return true
     return keys.includes('service') && !presentation.isCustomSlide(type) &&
-      !['blank', 'devices', 'requests', 'announcements', 'prayer', 'times', 'communion'].includes(type)
+      !['blank', 'pdf', 'devices', 'requests', 'announcements', 'prayer', 'times', 'communion'].includes(type)
   }
   function updateWebsite() {
     slideError(storageError)
@@ -1327,11 +1391,12 @@ window.initServiceControls = function () {
     slideError(storageError)
     if (persist) save()
     else refreshDraftSaveStatus()
-    selectStyleSlide(currentType)
+    if (currentType !== 'pdf') selectStyleSlide(currentType)
+    pdfEditor?.select()
     preview()
   }
   function fitsProjector(data) {
-    if (data.type === 'blank' || data.embedWebsite) return true
+    if (data.type === 'blank' || data.type === 'pdf' || data.embedWebsite) return true
     // Welcome content changes with the clock and schedule, even for an unchanged draft.
     const signature = data.type === 'welcome' ? null : JSON.stringify([projectorShape, window.devicePixelRatio, data])
     if (signature && document.fonts.status === 'loaded' && validatedSlides.get(data.type) === signature) return true
@@ -1354,7 +1419,7 @@ window.initServiceControls = function () {
   }
   async function broadcast(payload, fromEditor = false) {
     if (pendingOutput) {
-      queuedOutput = payload.type === pendingOutput.type ? null : payload
+      queuedOutput = payload.type === pendingOutput.type && payload.type !== 'pdf' ? null : payload
       return
     }
     const data = presentation.slideForOutput({ ...payload, slideLanguage: i18n.slideLanguage, primaryLanguage: i18n.primaryLanguage }, drafts.service)
@@ -1367,7 +1432,7 @@ window.initServiceControls = function () {
       else outputStatus(key, params, true)
     }
     const isGoogleSlides = Boolean(googleSlidesDeck(data))
-    if (data.embedWebsite && presentation.websiteSlides.includes(data.type)) {
+    if (data.embedWebsite && presentation.supportsWebsite(data.type)) {
       try {
         presentation.websiteURL(data.websiteUrl)
       } catch {
@@ -1389,6 +1454,12 @@ window.initServiceControls = function () {
     const sentRevision = revision
     get('output-slides').setAttribute('aria-busy', 'true')
     try {
+      if (data.type === 'pdf') {
+        if (!data.pdfPath) throw new Error(t('pdf.noFile'))
+        const metadata = await window.PDFPresenter.inspect(data.pdfPath, get('preview-slide'), data.pdfRevision)
+        if (data.pdfPage > metadata.pages) throw new Error(t('pdf.invalidPage', { pages: metadata.pages }))
+        data.pdfPages = metadata.pages
+      }
       const result = await window.electronAPI.sendVerse(data, { selectedType, onlyIfLive: fromEditor })
       if (!result?.ok) throw new Error(result?.error || t('output.notAccepted'))
       markLive(data, selectedType)
@@ -1443,7 +1514,7 @@ window.initServiceControls = function () {
     for (const input of document.querySelectorAll('#slide-fields input, #shared-fields input, #website-controls input')) {
       if (input.closest('#website-controls') && get('website-controls').hidden) continue
       if (input.id === 'websiteUrl' && !get('embedWebsite').checked) continue
-      if (get('embedWebsite').checked && presentation.websiteSlides.includes(currentType) && input.closest('#slide-fields')) continue
+      if (get('embedWebsite').checked && presentation.supportsWebsite(currentType) && input.closest('#slide-fields')) continue
       if (input.closest('[data-field]')?.hidden) continue
       if (!input.validity.valid) {
         const details = input.closest('details')
@@ -1720,8 +1791,30 @@ window.initServiceControls = function () {
     setPreviewShape()
     save()
   })
+  function updatePDFPage(draft) {
+    if (liveType !== 'pdf') return
+    const target = queuedLiveUpdate?.type === 'pdf' ? queuedLiveUpdate : pendingOutput ?? liveSlide
+    if (target?.type !== 'pdf') return
+    updateLiveDraft({ ...target, pdfPath: draft.pdfPath, pdfName: draft.pdfName,
+      pdfRevision: draft.pdfRevision, pdfPage: draft.pdfPage, pdfPages: draft.pdfPages })
+  }
   window.serviceController = { updateHymnPlan, refreshDraftSaveStatus, savePreferences: () => save() }
+  pdfEditor = window.initPDFControls({
+    getDraft: () => presentation.normalize(slideDraft('pdf')),
+    isSelected: () => currentType === 'pdf',
+    onPageChange: updatePDFPage,
+    setDraft: (fields, reload = false) => {
+      drafts.pdf = presentation.normalize({ ...slideDraft('pdf'), ...fields })
+      revision++
+      if (reload) window.PDFPresenter.release(get('preview-slide'))
+      if (currentType === 'pdf') preview()
+      scheduleDraftStatus()
+      scheduleSave({ ...latestDrafts(), pdf: drafts.pdf }, latestShared())
+      if (Object.hasOwn(fields, 'pdfPath')) updatePDFPage(drafts.pdf)
+    }
+  })
   window.addEventListener('beforeunload', () => {
+    clearTimeout(googleSlideNumberTimer)
     clearTimeout(scheduledSaveTimer)
     scheduledSaveTimer = null
     const nextDrafts = latestDrafts()

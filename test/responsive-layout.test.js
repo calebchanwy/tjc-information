@@ -35,3 +35,11 @@ test('Editor heading and slide chooser scroll together while save footer remains
   assert.match(html, /id="editor-slide-picker"[\s\S]*<div class="editor-content">/)
   assert.match(html, /<\/div>\s*<\/div>\s*<\/div>\s*<div class="editor-update">/)
 })
+
+test('Shared sermon titles and service type fill available width without auto-fit empty tracks', () => {
+  const styles = fs.readFileSync(path.join(__dirname, '../src/styles/presentation.css'), 'utf8')
+  assert.match(styles, /#shared-fields\s*\{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/)
+  assert.match(styles, /@container \(min-width: 600px\)\s*\{[^]*?#shared-fields\s*\{[^}]*grid-template-columns: repeat\(3, minmax\(0, 1fr\)\) auto;/)
+  assert.match(styles, /@container \(max-width: 359px\)\s*\{\s*#shared-fields\s*\{[^}]*grid-template-columns: minmax\(0, 1fr\);/)
+  assert.match(styles, /\.service-type-row\s*\{[^}]*grid-column: 1 \/ -1;/)
+})

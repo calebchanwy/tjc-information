@@ -12,6 +12,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   flushSettings: controls => ipcRenderer.sendSync('settings:flush', { revision: ++settingsRevision, controls }),
   backupSettings: () => ipcRenderer.invoke('settings:backup'),
   restoreSettings: () => ipcRenderer.invoke('settings:restore'),
+  choosePDF: () => ipcRenderer.invoke('pdf:choose'),
+  readPDF: path => ipcRenderer.invoke('pdf:read', path),
   setLanguage: (language, primary, secondary) => ipcRenderer.invoke('app:set-language', language, primary, secondary),
   checkForAppUpdate: () => ipcRenderer.invoke('app:check-for-update'),
   downloadAppUpdate: () => ipcRenderer.invoke('app:download-update'),
@@ -26,6 +28,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   stepGoogleSlides: (direction) => ipcRenderer.invoke('projector:step-google-slides', direction),
   getGoogleSlidesPreview: (hasImage, force = false) =>
     ipcRenderer.invoke('projector:google-slides-preview', hasImage === true, force === true),
+  onGoogleSlidesPreviewReady: cb => ipcRenderer.on('projector:preview-ready', () => cb()),
   onVerse: (cb) => {
     let receivedUpdate = false
     ipcRenderer.on('verse:update', (event, data) => {

@@ -1,0 +1,152 @@
+;(function (root) {
+  function createPDFPresenter({ loadLibrary, readPDF, translate, logger = console }) {
+    const hosts = new WeakMap()
+    function message(host, key, params) {
+      const node = host.ownerDocument.createElement('div')
+      node.className = 'pdf-render-status'
+      node.setAttribute('role', 'status')
+      node.textContent = translate(key, params)
+      host.replaceChildren(node)
+    }
+    async function load(path) {
+      const response = await readPDF(path)
+      if (!response?.ok) throw new Error(response?.error || translate('pdf.readFailed'))
+      const library = await loadLibrary()
+      return library.getDocument({
+        data: new Uint8Array(response.data), isEvalSupported: false, enableXfa: false,
+        ...library.resources
+      })
+    }
+    function release(host) {
+      const state = hosts.get(host)
+      if (!state) return
+      hosts.delete(host)
+      state.revision++
+      state.renderTask?.cancel()
+      state.loadingTask?.destroy().catch(error => logger.error('Unable to release PDF document', error))
+    }
+    async function inspect(path, host, fileRevision) {
+      const state = host && hosts.get(host)
+      if (state?.path === path && state.fileRevision === fileRevision) {
+        try {
+          const document = await state.document
+          if (document && hosts.get(host) === state) return { pages: document.numPages }
+        } catch (error) {
+          logger.error('Unable to inspect loaded PDF document', error)
+          throw new Error(error.name === 'PasswordException' ? translate('pdf.passwordUnsupported') : error.message)
+        }
+      }
+      let task
+      try {
+        task = await load(path)
+        const document = await task.promise
+        return { pages: document.numPages }
+      } catch (error) {
+        logger.error('Unable to open PDF document', error)
+        throw new Error(error.name === 'PasswordException' ? translate('pdf.passwordUnsupported') : error.message)
+      } finally {
+        if (task) await task.destroy()
+      }
+    }
+    function size(host) {
+      const frame = host.parentElement
+      const ratio = Math.min(root.devicePixelRatio || 1, 2)
+      return { width: Math.max(1, frame.clientWidth * ratio), height: Math.max(1, frame.clientHeight * ratio) }
+    }
+    function render(host, data) {
+      if (!data.pdfPath) {
+        release(host)
+        message(host, 'pdf.noFile')
+        return Promise.resolve({ ok: false })
+      }
+      let state = hosts.get(host)
+      if (state?.path !== data.pdfPath || state.fileRevision !== data.pdfRevision) {
+        release(host)
+        state = { path: data.pdfPath, fileRevision: data.pdfRevision, revision: 0 }
+        hosts.set(host, state)
+        message(host, 'pdf.loading')
+        state.document = load(state.path).then(task => {
+          if (hosts.get(host) !== state) {
+            task.destroy().catch(error => logger.error('Unable to release superseded PDF', error))
+            return null
+          }
+          state.loadingTask = task
+          return task.promise
+        })
+      }
+      state.data = data
+      const dimensions = size(host)
+      const key = JSON.stringify([data.pdfPage, dimensions.width, dimensions.height])
+      if (state.key === key && state.pending) return state.pending
+      state.key = key
+      const revision = ++state.revision
+      state.renderTask?.cancel()
+      state.pending = (async () => {
+        try {
+          const document = await state.document
+          if (hosts.get(host) !== state || revision !== state.revision) return { ok: false, stale: true }
+          if (!Number.isSafeInteger(data.pdfPage) || data.pdfPage < 1 || data.pdfPage > document.numPages) {
+            throw new Error(translate('pdf.invalidPage', { pages: document.numPages }))
+          }
+          const page = await document.getPage(data.pdfPage)
+          if (hosts.get(host) !== state || revision !== state.revision) return { ok: false, stale: true }
+          const original = page.getViewport({ scale: 1 })
+          let scale = Math.min(dimensions.width / original.width, dimensions.height / original.height)
+          scale = Math.min(scale, Math.sqrt(6_000_000 / (original.width * original.height)))
+          const viewport = page.getViewport({ scale })
+          const canvas = host.ownerDocument.createElement('canvas')
+          canvas.className = 'pdf-page-canvas'
+          canvas.width = Math.ceil(viewport.width)
+          canvas.height = Math.ceil(viewport.height)
+          canvas.setAttribute('role', 'img')
+          canvas.setAttribute('aria-label', translate('pdf.pageLabel', { page: data.pdfPage, pages: document.numPages }))
+          state.renderTask = page.render({ canvas, canvasContext: canvas.getContext('2d'), viewport })
+          await state.renderTask.promise
+          if (hosts.get(host) !== state || revision !== state.revision) return { ok: false, stale: true }
+          host.replaceChildren(canvas)
+          return { ok: true, pages: document.numPages }
+        } catch (error) {
+          if (hosts.get(host) !== state || revision !== state.revision) return { ok: false, stale: true }
+          logger.error('Unable to render PDF page', error)
+          state.key = null
+          const detail = error.name === 'PasswordException' ? translate('pdf.passwordUnsupported') : error.message
+          message(host, 'pdf.renderFailed', { error: detail })
+          return { ok: false, error: detail }
+        }
+      })()
+      return state.pending
+    }
+    function resize(host) {
+      const state = hosts.get(host)
+      if (state) render(host, state.data)
+    }
+    return { inspect, render, release, resize }
+  }
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { createPDFPresenter }
+    return
+  }
+  const scriptURL = document.currentScript.src
+  let library
+  root.PDFPresenter = createPDFPresenter({
+    loadLibrary: () => {
+      const base = new URL('../node_modules/pdfjs-dist/', scriptURL)
+      library ??= import(new URL('build/pdf.mjs', base).href).then(pdf => {
+        pdf.GlobalWorkerOptions.workerSrc = new URL('build/pdf.worker.mjs', base).href
+        return {
+          getDocument: pdf.getDocument,
+          resources: {
+            cMapUrl: new URL('cmaps/', base).href, cMapPacked: true,
+            standardFontDataUrl: new URL('standard_fonts/', base).href,
+            wasmUrl: new URL('wasm/', base).href
+          }
+        }
+      })
+      return library
+    },
+    readPDF: path => root.electronAPI?.readPDF
+      ? root.electronAPI.readPDF(path)
+      : Promise.reject(new Error(root.I18n.t('pdf.desktopOnly'))),
+    translate: (key, params) => root.I18n.t(key, params)
+  })
+})(typeof window !== 'undefined' ? window : globalThis)

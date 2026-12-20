@@ -5,9 +5,9 @@ const fs = require('node:fs')
 const path = require('node:path')
 const presentation = require('../src/presentation')
 
-test('all eleven reference slides have distinct editable fields and defaults', () => {
-  assert.equal(presentation.slides.length, 11)
-  assert.equal(new Set(presentation.slides.map(slide => slide.id)).size, 11)
+test('all twelve reference slides have distinct editable fields and defaults', () => {
+  assert.equal(presentation.slides.length, 12)
+  assert.equal(new Set(presentation.slides.map(slide => slide.id)).size, 12)
   for (const slide of presentation.slides) {
     const defaults = presentation.defaults(slide.id)
     assert.equal(defaults.type, slide.id)
@@ -611,7 +611,7 @@ test('the Bible service label sits with the reminder only when the footer is vis
 test('custom slides keep independent titles and both content blocks through normalization', () => {
   const data = presentation.normalize({
     type: 'custom-2', customTitle: 'Sunday gathering', englishTitle: 'Shared title',
-    bodyEn: 'Bring lunch', bodyZh: '12:30 PM', layout: 'one', embedWebsite: true
+    bodyEn: 'Bring lunch', bodyZh: '12:30 PM', layout: 'one', embedWebsite: false
   })
   assert.equal(data.type, 'custom-2')
   assert.equal(data.embedWebsite, false)
@@ -680,7 +680,7 @@ test('normalization guards field types and clamps text size', () => {
   assert.equal(presentation.normalize({ type: 'devices', showReminder: false }).reminderEn, presentation.defaults().reminderEn)
 })
 
-test('website embedding is limited to six slide types and retains normal content', () => {
+test('website embedding supports six built-in types plus custom slides and retains normal content', () => {
   for (const slide of presentation.slides) {
     const data = presentation.normalize({ type: slide.id, embedWebsite: true, websiteUrl: 'https://example.org/embed', bread: 'Saved bread' })
     assert.equal(data.embedWebsite, presentation.websiteSlides.includes(slide.id))
@@ -688,12 +688,73 @@ test('website embedding is limited to six slide types and retains normal content
     assert.equal(data.bread, 'Saved bread')
   }
   assert.equal(presentation.normalize({ type: 'blank', embedWebsite: true }).embedWebsite, false)
+  const custom = presentation.normalize({ type: 'custom-2', embedWebsite: true,
+    websiteUrl: 'https://example.org/embed', customTitle: 'My website', bodyEn: 'Saved text' })
+  assert.equal(custom.embedWebsite, true)
+  assert.equal(custom.bodyEn, 'Saved text')
+  assert.deepEqual(presentation.normalize(custom), custom)
+  assert.equal(presentation.supportsWebsite('custom-2'), true)
+  assert.equal(presentation.supportsWebsite('custom-0'), false)
+})
+
+test('custom website controls toggle text fields and preserve draft-only output behavior', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../src/tabs/service-controls.js'), 'utf8')
+  const elements = new Map()
+  const context = vm.createContext({
+    presentation, currentType: 'custom-2', hymnLimits: {},
+    savesAutomatically: () => false,
+    get: id => {
+      if (!elements.has(id)) elements.set(id, { checked: false })
+      return elements.get(id)
+    }
+  })
+  vm.runInContext(source.slice(source.indexOf('  function configureWebsite()'),
+    source.indexOf('  function readEditorDraft(')), context)
+  context.configureWebsite()
+  assert.equal(elements.get('website-controls').hidden, false)
+  assert.equal(elements.get('slide-fields').hidden, false)
+  assert.equal(elements.get('slide-update-actions').hidden, false)
+  elements.get('embedWebsite').checked = true
+  context.configureWebsite()
+  assert.equal(elements.get('website-options').hidden, false)
+  assert.equal(elements.get('slide-fields').hidden, true)
+  assert.equal(elements.get('websiteUrl').required, true)
+  assert.equal(elements.get('slide-update-actions').hidden, true)
+  const writes = []
+  Object.assign(context, {
+    slideError() {}, storageError: '', scheduleDraftPreview() {},
+    readEditorDraft: () => ({ data: { type: 'custom-2', embedWebsite: true, websiteUrl: 'https://example.org' } }),
+    latestDrafts: () => ({ 'custom-2': { bodyEn: 'Saved text', customTitle: 'My site' } }),
+    latestShared: () => ({}),
+    scheduleSave: data => writes.push(data)
+  })
+  vm.runInContext(source.slice(source.indexOf('  function updateWebsite()'),
+    source.indexOf('  function updateLiveDraft(')), context)
+  context.updateWebsite()
+  assert.equal(writes[0]['custom-2'].embedWebsite, true)
+  assert.equal(writes[0]['custom-2'].bodyEn, 'Saved text')
+  assert.equal(writes[0]['custom-2'].customTitle, 'My site')
 })
 
 test('website URL validation allows HTTPS embeds and rejects unsafe protocols and credentials', () => {
   assert.equal(presentation.websiteURL(' https://example.org/embed '), 'https://example.org/embed')
   for (const value of ['', 'invalid', 'javascript:alert(1)', 'file:///tmp/test', 'http://example.org', 'https://user:secret@example.org']) {
     assert.throws(() => presentation.websiteURL(value))
+  }
+})
+
+test('custom slides embed videos and Google Slides and return to saved text when disabled', () => {
+  for (const websiteUrl of ['https://youtu.be/abcdefghijk',
+    'https://example.org/video.mp4', 'https://docs.google.com/presentation/d/e/example/pub']) {
+    const { host } = makeHost()
+    const data = { type: 'custom-3', customTitle: 'Custom media', bodyEn: 'Saved content',
+      embedWebsite: true, websiteUrl }
+    presentation.render(host, data)
+    assert.ok(host.querySelector('.slide-website'))
+    assert.equal(presentation.slideForOutput(data).type, 'custom-3')
+    presentation.render(host, { ...data, embedWebsite: false })
+    assert.equal(host.children.some(node => node.className.includes('slide-website')), false)
+    assert.ok(host.querySelector('.text-columns'))
   }
 })
 
@@ -729,6 +790,14 @@ test('embedded websites render sandboxed full-slide iframes and preserve them on
   assert.equal(nodes[0], frame)
   presentation.render(host, { ...data, websiteUrl: 'file:///bad' })
   assert.match(nodes[0].textContent, /Unable to embed website/)
+  presentation.render(host, { ...data, type: 'custom-2', customTitle: 'My website' })
+  assert.equal(nodes[0].src, data.websiteUrl)
+  assert.equal(nodes[0].title, 'My website website')
+  const customFrame = nodes[0]
+  presentation.render(host, { ...data, type: 'custom-2', customTitle: 'My website' })
+  assert.equal(nodes[0], customFrame)
+  presentation.render(host, { ...data, type: 'custom-2', customTitle: '' })
+  assert.ok(nodes[0].title)
 })
 
 test('YouTube links use an embedded player and autoplay only on the projector', () => {
@@ -893,6 +962,7 @@ test('the projector starts in the live script and keeps it when hymn titles arri
   const context = vm.createContext({ window, document, fetch, setInterval() {}, console })
   const page = fs.readFileSync(path.join(src, 'projector.html'), 'utf8')
   for (const [, file] of page.matchAll(/<script src="([^"]+)"/g)) {
+    document.currentScript = { src: `file://${path.join(src, file)}` }
     vm.runInContext(fs.readFileSync(path.join(src, file), 'utf8'), context)
   }
   assert.equal(host.children.length, 0)
@@ -1498,6 +1568,10 @@ test('preload receives latest live slide without overwriting a newer update', as
   resolveCurrent({ type: 'blank' })
   await Promise.resolve()
   assert.deepEqual(updates, [{ type: 'announcements' }])
+  let previewReady = 0
+  api.onGoogleSlidesPreviewReady(() => { previewReady++ })
+  listener({})
+  assert.equal(previewReady, 1)
   const options = { selectedType: 'hymnal', onlyIfLive: true }
   await api.sendVerse({ type: 'hymnal' }, options)
   assert.deepEqual(invokes.at(-1), ['verse:update', { type: 'hymnal' }, options])
@@ -1554,8 +1628,9 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
       this.events = {}
       this.sent = []
       this.loadHandlers = []
+      this.frameEvents = {}
       this.webContents = {
-        send: (...args) => this.sent.push(args), on: () => {}, mainFrame: { frames: [] },
+        send: (...args) => this.sent.push(args), on: (name, callback) => { this.frameEvents[name] = callback }, mainFrame: { frames: [] },
         id: windows.length + 1,
         session: { webRequest: { onBeforeSendHeaders: (filter, callback) => { beforeHeaders = callback } } },
         once: (name, callback) => { if (name === 'did-finish-load') this.loadHandlers.push(callback) }
@@ -1602,6 +1677,7 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
     require: name => name === 'electron' ? electron : name === './presentation' ? presentation
       : name === './i18n/i18n' ? require('../src/i18n/i18n')
       : name === './device-settings' ? require('../src/device-settings')
+      : name === './pdf-files' ? require('../src/pdf-files')
       : name === './settings-store' ? {
         createSettingsStore: () => ({
           get controls() { return storedControls },
@@ -1629,6 +1705,7 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
     __dirname: path.join(__dirname, '../src'), process: { platform: 'darwin', arch: 'x64' }, setTimeout, clearTimeout, URL,
     console: { log: () => {}, error: console.error }
   })
+  await new Promise(resolve => setImmediate(resolve))
   assert.equal(handlers['app:version'](), '1.2.3-rc.1')
   assert.equal(handlers['verse:current']().type, 'welcome')
   assert.equal(handlers['verse:current']().welcomeZh, '欢迎光临真耶稣教会')
@@ -1641,8 +1718,9 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
   assert.equal(initialWelcome.showReminder, false)
   assert.equal(initialWelcome.scheduleEnabled, false)
   assert.deepEqual(initialWelcome.serviceSchedule, storedControls.settings.serviceSchedule)
-  assert.equal(handlers['verse:update']({ sender: {} }, { type: 'hymnal' }).ok, false)
+  assert.equal((await handlers['verse:update']({ sender: {} }, { type: 'hymnal' })).ok, false)
   const [admin, projector] = windows
+  assert.equal(projector.options.webPreferences.backgroundThrottling, false)
   assert.equal(sessionsCleared, 1)
   assert.notEqual(projector.options.alwaysOnTop, true)
   assert.equal(projector.options.fullscreenable, true)
@@ -1704,7 +1782,7 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
   assert.ok(admin.options.height >= admin.options.minHeight)
   assert.equal(projector.bounds.x, 1024)
   assert.equal(handlers['projector:monitors']().savedDisplayId, 2)
-  const result = handlers['verse:update']({ sender: admin.webContents }, {
+  const result = await handlers['verse:update']({ sender: admin.webContents }, {
     type: 'hymnal', hymnNumbers: '184', styleHymnNumbersSize: 140, styleHymnNumbersColor: '#334455'
   })
   assert.equal(result.ok, true)
@@ -1715,12 +1793,12 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
   const send = handlers['verse:update']
   const sendEvent = { sender: admin.webContents }
   const countBeforeUpdate = projector.sent.length
-  assert.match(send(sendEvent, { type: 'bible', verse: '16' }, { onlyIfLive: true }).error, /no longer live/)
+  assert.match((await send(sendEvent, { type: 'bible', verse: '16' }, { onlyIfLive: true })).error, /no longer live/)
   assert.equal(projector.sent.length, countBeforeUpdate)
   assert.equal(handlers['verse:current']().type, 'hymnal')
-  assert.equal(send(sendEvent, { type: 'hymnal', hymnNumbers: '93' }, { onlyIfLive: true }).ok, true)
+  assert.equal((await send(sendEvent, { type: 'hymnal', hymnNumbers: '93' }, { onlyIfLive: true })).ok, true)
   assert.equal(projector.sent.at(-1)[1].hymnNumbers, '93')
-  const rejectedWebsite = handlers['verse:update']({ sender: admin.webContents },
+  const rejectedWebsite = await handlers['verse:update']({ sender: admin.webContents },
     { type: 'announcements', embedWebsite: true, websiteUrl: 'file:///bad' })
   assert.equal(rejectedWebsite.ok, false)
   assert.match(rejectedWebsite.error, /HTTPS/)
@@ -1777,8 +1855,8 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
   setLanguage(adminEvent, 'en')
   assert.equal(projector.sent.length, simplifiedCount)
   assert.equal(handlers['verse:current']().slideLanguage, 'zh-Hans')
-  assert.equal(send(sendEvent, { type: 'bible', slideLanguage: 'zh-Hant', chineseBook: '約翰福音',
-    service: 'Sabbath Service 安息日聚會', chineseTitle: '我的標題' }).ok, true)
+  assert.equal((await send(sendEvent, { type: 'bible', slideLanguage: 'zh-Hant', chineseBook: '約翰福音',
+    service: 'Sabbath Service 安息日聚會', chineseTitle: '我的標題' })).ok, true)
   const bible = projector.sent.at(-1)[1]
   assert.equal(bible.chineseBook, '约翰福音')
   assert.equal(bible.service, 'Sabbath Service 安息日聚会')
@@ -1786,7 +1864,12 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
   setLanguage(adminEvent, 'unknown')
   assert.match((await capture(adminEvent)).error, /No Google Slides/)
   const deckURL = 'https://docs.google.com/presentation/d/e/example/pub'
-  assert.equal(handlers['verse:update'](adminEvent, { type: 'announcements', embedWebsite: true, websiteUrl: deckURL }).ok, true)
+  assert.equal((await handlers['verse:update'](adminEvent, { type: 'announcements', embedWebsite: true, websiteUrl: deckURL })).ok, true)
+  const previewReadyCount = admin.sent.length
+  projector.frameEvents['did-frame-finish-load']({}, true)
+  assert.equal(admin.sent.length, previewReadyCount)
+  projector.frameEvents['did-frame-finish-load']({}, false)
+  assert.equal(admin.sent.at(-1)[0], 'projector:preview-ready')
   assert.match((await step({ ...adminEvent, senderFrame: {} }, 'next')).error, /Only the admin/)
   assert.match((await step(adminEvent, 'jump')).error, /Invalid slide direction/)
   const keys = []
@@ -1809,6 +1892,17 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
     ['keydown', 'ArrowRight', 39], ['keyup', 'ArrowRight', 39],
     ['keydown', 'ArrowLeft', 37], ['keyup', 'ArrowLeft', 37]
   ])
+  keys.length = 0
+  for (const invalid of [0, -1, 1.5, '12', NaN, Infinity, Number.MAX_SAFE_INTEGER + 1, {}]) {
+    assert.equal((await step(adminEvent, invalid)).ok, false)
+  }
+  assert.equal(keys.length, 0)
+  assert.equal((await step(adminEvent, 12)).ok, true)
+  assert.deepEqual(keys.map(({ type, key, code, keyCode }) => [type, key, code, keyCode]), [
+    ['keydown', '1', 'Digit1', 49], ['keyup', '1', 'Digit1', 49],
+    ['keydown', '2', 'Digit2', 50], ['keyup', '2', 'Digit2', 50],
+    ['keydown', 'Enter', 'Enter', 13], ['keyup', 'Enter', 'Enter', 13]
+  ])
   assert.equal(projector.sent.length, messageCount)
   assert.equal(handlers['verse:current']().websiteUrl, deckURL)
   let captures = 0
@@ -1830,9 +1924,9 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
   assert.equal((await capture(adminEvent, false)).image, 'data:image/jpeg;base64,cHJldmlldw==')
   assert.equal((await capture(adminEvent, true)).unchanged, true)
   assert.equal(captures, 1)
-  assert.equal(handlers['verse:update'](adminEvent, {
+  assert.equal((await handlers['verse:update'](adminEvent, {
     type: 'announcements', embedWebsite: true, websiteUrl: deckURL
-  }).ok, true)
+  })).ok, true)
   assert.equal((await capture(adminEvent, true)).image, 'data:image/jpeg;base64,cHJldmlldw==')
   assert.equal(captures, 2)
   projector.webContents.capturePage = async () => {
@@ -1882,11 +1976,11 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
   assert.equal((await stale).ok, false)
 
   // The empty Bible card renders the service title, but only that card can update it.
-  assert.equal(send(sendEvent, { type: 'service' }, { selectedType: 'bible' }).ok, true)
+  assert.equal((await send(sendEvent, { type: 'service' }, { selectedType: 'bible' })).ok, true)
   assert.equal(handlers['verse:current']().type, 'service')
   assert.equal(handlers['verse:current']().selectedType, 'bible')
-  assert.match(send(sendEvent, { type: 'service' }, { onlyIfLive: true }).error, /no longer live/)
-  assert.equal(send(sendEvent, { type: 'bible', verse: '16' }, { onlyIfLive: true }).ok, true)
+  assert.match((await send(sendEvent, { type: 'service' }, { onlyIfLive: true })).error, /no longer live/)
+  assert.equal((await send(sendEvent, { type: 'bible', verse: '16' }, { onlyIfLive: true })).ok, true)
   assert.equal(projector.sent.at(-1)[1].verse, '16')
   assert.equal(handlers['verse:current']().selectedType, 'bible')
 
@@ -1894,7 +1988,7 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
   projector.events.closed()
   assert.equal(sessionsCleared, 1)
   assert.deepEqual(admin.sent.at(-1), ['verse:update', null])
-  assert.equal(handlers['verse:update']({ sender: admin.webContents }, { type: 'blank' }).ok, false)
+  assert.equal((await handlers['verse:update']({ sender: admin.webContents }, { type: 'blank' })).ok, false)
   assert.equal(handlers['verse:current'](), null)
   admin.close()
   assert.equal(sessionsCleared, 1)

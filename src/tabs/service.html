@@ -52,6 +52,31 @@
 
         <div class="editor-content">
           <div class="editor-form">
+            <section id="pdf-controls" hidden aria-labelledby="pdf-title">
+              <h3 id="pdf-title" data-i18n="slides.pdf">PDF document</h3>
+              <div class="control-actions">
+                <button id="choose-pdf" type="button" data-i18n="pdf.choose">Choose PDF</button>
+                <button id="reload-pdf" type="button" data-i18n="pdf.reload" disabled>Reload file</button>
+              </div>
+              <p id="pdf-file" class="control-help"></p>
+              <div class="pdf-navigation" role="group" aria-labelledby="pdf-page-label">
+                <button id="pdf-previous" type="button" disabled>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m15 18-6-6 6-6" /></svg>
+                  <span data-i18n="pdf.previous">Previous</span>
+                </button>
+                <div class="pdf-page-picker">
+                  <label id="pdf-page-label" for="pdf-page" data-i18n="pdf.page">Page</label>
+                  <input id="pdf-page" type="number" min="1" step="1" value="1" aria-describedby="pdf-pages" disabled />
+                  <span id="pdf-pages"></span>
+                </div>
+                <button id="pdf-next" type="button" disabled>
+                  <span data-i18n="pdf.next">Next</span>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m9 6 6 6-6 6" /></svg>
+                </button>
+              </div>
+              <p class="control-help" data-i18n="pdf.pageHelp">While PDF is live, loading a file or changing pages updates the projector automatically. Otherwise, choose PDF under Projector output to show it.</p>
+              <p id="pdf-status" class="control-status" role="status" aria-live="polite"></p>
+            </section>
             <div class="editor-fields">
               <section id="website-controls" class="website-controls" aria-label="Website embedding" data-i18n-aria-label="website.group" hidden>
                 <label class="control-field website-toggle" for="embedWebsite">
@@ -117,13 +142,18 @@
               <p id="google-slides-help" class="control-help"></p>
               <img id="google-slides-preview" decoding="async" alt="Live projector output" data-i18n-alt="google.previewAlt" hidden />
               <p id="google-slides-preview-status" class="control-status" role="status" hidden></p>
-              <div class="control-actions google-slides-navigation" role="group" aria-label="Live Google Slides navigation" data-i18n-aria-label="google.navigation">
+              <div class="pdf-navigation google-slides-navigation" role="group" aria-label="Live Google Slides navigation" data-i18n-aria-label="google.navigation">
                 <button id="google-slides-previous" type="button" disabled>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m15 18-6-6 6-6" /></svg>
-                  <span data-i18n="google.previous">Previous slide</span>
+                  <span data-i18n="google.previous">Previous</span>
                 </button>
+                <div class="pdf-page-picker google-slide-picker">
+                  <label for="google-slides-number" data-i18n="google.slideNumber">Slide</label>
+                  <input id="google-slides-number" type="number" min="1" step="1" placeholder="1" aria-describedby="google-slides-status" disabled />
+                  <button id="google-slides-go" type="button" data-i18n="google.go" disabled>Go</button>
+                </div>
                 <button id="google-slides-next" type="button" disabled>
-                  <span data-i18n="google.next">Next slide</span>
+                  <span data-i18n="google.next">Next</span>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m9 6 6 6-6 6" /></svg>
                 </button>
               </div>
