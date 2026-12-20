@@ -290,20 +290,11 @@ window.initServiceControls = function () {
     if (!action) return
     const projectedTime = youtubeTime(projector, now)
     const previewTime = youtubeTime(preview, now, youtubePreviewRate)
-    const drift = projectedTime !== null && previewTime !== null ? projectedTime - previewTime : null
-    const rates = youtubePreview.availableRates()
-    const candidates = rates.filter(value => drift > 0 ? value > 1 && value <= 1.25 : value < 1 && value >= 0.75)
-    const seekThreshold = action === 'pause' ? 0.15 : candidates.length ? 0.6 : 0.25
-    const seekNeeded = projectedTime !== null && (drift === null || Math.abs(drift) > seekThreshold)
-    if (seekNeeded && now - youtubeLastSeek > 800) {
+    const correction = window.youtubeSyncCorrection(projectedTime, previewTime, action, youtubePreviewRate, youtubePreview.availableRates())
+    if (correction.seek && now - youtubeLastSeek > 800) {
       if (youtubePreview.command('seek', youtubeGeneration, projectedTime)) youtubeLastSeek = now
     }
-    let rate = 1
-    if (action === 'play' && !seekNeeded && drift !== null &&
-        Math.abs(drift) > (youtubePreviewRate === 1 ? 0.2 : 0.08)) {
-      if (candidates.length) rate = candidates.sort((a, b) => Math.abs(a - 1) - Math.abs(b - 1))[0]
-    }
-    if (rate !== youtubePreviewRate && youtubePreview.command('rate', youtubeGeneration, rate)) youtubePreviewRate = rate
+    if (correction.rate !== youtubePreviewRate && youtubePreview.command('rate', youtubeGeneration, correction.rate)) youtubePreviewRate = correction.rate
     const desiredState = action === 'play' ? 1 : 2
     if (preview.state === desiredState && (!youtubePreviewCommand || youtubePreviewCommand.action === action)) youtubePreviewCommand = null
     else if (!youtubePreviewCommand || youtubePreviewCommand.action !== action || now > youtubePreviewCommand.until) {

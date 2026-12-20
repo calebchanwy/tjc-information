@@ -50,9 +50,21 @@ let remoteControl = null
 function getRemoteControl() {
   // Load networking only after the user explicitly enables the LAN remote.
   remoteControl ??= require('./remote-control-server').createRemoteControlServer({
-    getState: () => remoteBridge.request('state'),
+    getState: async () => {
+      const state = await remoteBridge.request('state')
+      if (state.live?.type === liveType && projectorWindow && !projectorWindow.isDestroyed() &&
+          matchesLiveYouTube(liveType, liveSlide.websiteUrl)) {
+        state.live.youtube = {
+          url: presentation.youtubeURL(liveSlide.websiteUrl), generation: projectorGeneration,
+          player: youtubeState ?? { ready: false, state: -1, error: null, currentTime: null, timestamp: null }
+        }
+      }
+      return state
+    },
     getPreview: async () => (await captureProjectorImage()).jpeg,
-    execute: command => remoteBridge.request('command', command)
+    execute: command => command.action === 'youtube'
+      ? controlLiveYouTube(liveType, liveSlide.websiteUrl, command.playback, command.generation)
+      : remoteBridge.request('command', command)
   })
   return remoteControl
 }
@@ -632,6 +644,9 @@ ipcMain.handle('projector:youtube-get-state', (event, type, url) => {
 })
 ipcMain.handle('projector:youtube-control', async (event, type, url, action, expectedGeneration) => {
   if (!isAdminFrame(event)) return { ok: false, error: 'Only the admin window can control the projector player.' }
+  return controlLiveYouTube(type, url, action, expectedGeneration)
+})
+async function controlLiveYouTube(type, url, action, expectedGeneration) {
   if (!['play', 'pause'].includes(action)) return { ok: false, error: 'Invalid YouTube command.' }
   if (!projectorWindow || projectorWindow.isDestroyed()) return { ok: false, error: t('main.projectorClosed') }
   if (!matchesLiveYouTube(type, url)) return { ok: false, error: t('main.youtubeNotLive') }
@@ -649,7 +664,7 @@ ipcMain.handle('projector:youtube-control', async (event, type, url, action, exp
     youtubeCommands.set(id, { resolve, timer, generation, projector })
     projector.webContents.send('projector:youtube-command', { id, action, generation })
   })
-})
+}
 ipcMain.handle('projector:step-google-slides', async (event, direction) => {
   if (!adminWindow || event.sender !== adminWindow.webContents || event.senderFrame !== adminWindow.webContents.mainFrame) {
     return { ok: false, error: 'Only the admin window can control the projected slides.' }

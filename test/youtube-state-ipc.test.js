@@ -7,6 +7,7 @@ const vm = require('node:vm')
 function harness() {
   const handlers = new Map()
   const listeners = new Map()
+  let remoteOptions
   const dependencies = {
     electron: {
       app: { isPackaged: false, getPath: () => '/test', on() {}, whenReady: () => ({ then() {} }) },
@@ -18,7 +19,8 @@ function harness() {
     path, './presentation': require('../src/presentation'),
     './settings-store': { createSettingsStore: () => ({}) },
     './device-settings': {}, './app-updates': {}, './pdf-files': { createPDFFiles: () => ({}) },
-    './remote-control-bridge': { createRemoteControlBridge: () => ({}) },
+    './remote-control-bridge': { createRemoteControlBridge: () => ({ request: async () => ({ slides: [], live: { type: 'announcements' }, busy: false }) }) },
+    './remote-control-server': { createRemoteControlServer: options => { remoteOptions = options; return {} } },
     './i18n/i18n': { defaultLanguage: 'en', translate: (language, key) => key }
   }
   const context = vm.createContext({
@@ -40,8 +42,34 @@ function harness() {
   context.projector = projector
   vm.runInContext('adminWindow = admin; projectorWindow = projector', context)
   const event = window => ({ sender: window.webContents, senderFrame: window.webContents.mainFrame })
-  return { handlers, listeners, admin, projector, event, updates, captures: () => captures }
+  return { handlers, listeners, admin, projector, event, updates, captures: () => captures,
+    remote: () => { vm.runInContext('getRemoteControl()', context); return remoteOptions } }
 }
+
+test('remote YouTube uses authoritative state and rejects commands for a superseded output', async () => {
+  const h = harness()
+  const update = h.handlers.get('verse:update')
+  await update(h.event(h.admin), { type: 'announcements', embedWebsite: true, websiteUrl: 'https://youtu.be/abcdefghijk' })
+  h.listeners.get('projector:youtube-state')(h.event(h.projector), {
+    generation: 1, ready: true, state: 1, error: null, currentTime: 12, timestamp: 1000
+  })
+  const remote = h.remote()
+  const state = await remote.getState()
+  assert.equal(state.live.youtube.generation, 1)
+  assert.equal(state.live.youtube.player.currentTime, 12)
+  const sent = []
+  h.projector.webContents.send = (channel, data) => sent.push([channel, data])
+  const pending = remote.execute({ action: 'youtube', playback: 'pause', generation: 1 })
+  assert.equal(sent[0][0], 'projector:youtube-command')
+  h.listeners.get('projector:youtube-command-result')(h.event(h.projector), {
+    ...sent[0][1], ok: true
+  })
+  assert.equal((await pending).ok, true)
+  await update(h.event(h.admin), { type: 'blank' })
+  assert.equal((await remote.execute({ action: 'youtube', playback: 'play', generation: 1 })).ok, false)
+  assert.equal((await remote.getState()).live.youtube, undefined)
+  assert.equal(h.captures(), 0)
+})
 
 test('YouTube state IPC is frame and live slide scoped, validates timing, and never captures', async () => {
   const h = harness()

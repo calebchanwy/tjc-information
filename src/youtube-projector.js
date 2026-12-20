@@ -1,4 +1,15 @@
 (function (root) {
+  function youtubeSyncCorrection(projectedTime, previewTime, action, rate, rates) {
+    const drift = projectedTime !== null && previewTime !== null ? projectedTime - previewTime : null
+    const candidates = rates.filter(value => drift > 0 ? value > 1 && value <= 1.25 : value < 1 && value >= 0.75)
+    const threshold = action === 'pause' ? 0.15 : candidates.length ? 0.6 : 0.25
+    const seek = projectedTime !== null && (drift === null || Math.abs(drift) > threshold)
+    let targetRate = 1
+    if (action === 'play' && !seek && drift !== null && Math.abs(drift) > (rate === 1 ? 0.2 : 0.08) && candidates.length) {
+      targetRate = candidates.sort((a, b) => Math.abs(a - 1) - Math.abs(b - 1))[0]
+    }
+    return { seek, rate: targetRate }
+  }
   function createYouTubeProjector({ window, report, setTimeout, clearTimeout }) {
     let frame = null
     let origin = ''
@@ -111,6 +122,9 @@
     }
     return { select, command, availableRates: () => playbackRates.slice() }
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { createYouTubeProjector }
-  else root.createYouTubeProjector = createYouTubeProjector
+  if (typeof module !== 'undefined' && module.exports) module.exports = { createYouTubeProjector, youtubeSyncCorrection }
+  else {
+    root.createYouTubeProjector = createYouTubeProjector
+    root.youtubeSyncCorrection = youtubeSyncCorrection
+  }
 })(typeof window !== 'undefined' ? window : globalThis)

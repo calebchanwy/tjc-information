@@ -41,7 +41,7 @@ function harness() {
     command: (...args) => { previewCommands.push(args); return true }
   }
   const context = vm.createContext({
-    get, presentation, document: { hidden: false }, window: { electronAPI: api },
+    get, presentation, document: { hidden: false }, window: { electronAPI: api, youtubeSyncCorrection: require('../src/youtube-projector').youtubeSyncCorrection },
     i18n: { setText: (node, key, params) => { node.text = key; node.params = params } },
     t: key => key, liveSlide: { type: 'announcements', embedWebsite: true, websiteUrl: url },
     liveType: 'announcements', pendingOutput: null,

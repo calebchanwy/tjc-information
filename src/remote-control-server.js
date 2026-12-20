@@ -13,6 +13,7 @@ const endpoints = new Map([
   ['/', ['remote/index.html', 'text/html; charset=utf-8']],
   ['/index.html', ['remote/index.html', 'text/html; charset=utf-8']],
   ['/remote.js', ['remote/remote.js', 'text/javascript; charset=utf-8']],
+  ['/youtube-projector.js', ['youtube-projector.js', 'text/javascript; charset=utf-8']],
   ['/remote.css', ['remote/remote.css', 'text/css; charset=utf-8']]
 ])
 
@@ -90,6 +91,10 @@ const isPositiveInteger = value => Number.isSafeInteger(value) && value > 0
 const sessionExpired = session => !session || Date.now() >= session.wall || performance.now() >= session.monotonic
 
 function validateCommand(body) {
+  if (isRecord(body) && Object.keys(body).length === 3 && body.action === 'youtube' &&
+      ['play', 'pause'].includes(body.playback) && Number.isSafeInteger(body.generation) && body.generation >= 0) {
+    return { action: 'youtube', playback: body.playback, generation: body.generation }
+  }
   if (isRecord(body) && Object.keys(body).length === 2) {
     if (body.action === 'show' && isSlideId(body.slide)) return { action: 'show', slide: body.slide }
     if (body.action === 'pdf' && isPositiveInteger(body.page)) return { action: 'pdf', page: body.page }
@@ -103,6 +108,13 @@ function validateCommand(body) {
 
 function projectState(state) {
   const live = state.live
+  const youtube = live?.youtube
+  const url = youtube && URL.canParse(youtube.url) ? new URL(youtube.url) : null
+  const player = youtube?.player
+  const validYouTube = url?.protocol === 'https:' &&
+    ['www.youtube.com', 'www.youtube-nocookie.com'].includes(url.hostname) && /^\/embed\/[\w-]{11}$/.test(url.pathname) &&
+    Number.isSafeInteger(youtube.generation) && youtube.generation >= 0 && typeof player?.ready === 'boolean' &&
+    [-1, 0, 1, 2, 3, 5].includes(player.state) && [null, 'timeout', 2, 5, 100, 101, 150, 153].includes(player.error)
   return {
     slides: state.slides.map(({ id, label }) => ({ id, label })),
     live: live ? {
@@ -110,9 +122,16 @@ function projectState(state) {
       label: live.label,
       ...(isPositiveInteger(live.pdfPage) && { pdfPage: live.pdfPage }),
       ...(isPositiveInteger(live.pdfPages) && { pdfPages: live.pdfPages }),
-      googleSlides: live.googleSlides === true
+      googleSlides: live.googleSlides === true,
+      ...(validYouTube && { youtube: {
+        url: url.href, generation: youtube.generation,
+        player: { ready: player.ready, state: player.state, error: player.error,
+          currentTime: Number.isFinite(player.currentTime) && player.currentTime >= 0 ? player.currentTime : null,
+          timestamp: Number.isFinite(player.timestamp) && player.timestamp >= 0 ? player.timestamp : null }
+      } })
     } : null,
-    busy: state.busy === true
+    busy: state.busy === true,
+    ...(validYouTube && { serverTime: Date.now() })
   }
 }
 
@@ -150,8 +169,8 @@ function createRemoteControlServer({ getState, getPreview, execute, logger = con
   async function handle(context, req, res) {
     res.setHeader('Cache-Control', 'no-store')
     res.setHeader('X-Content-Type-Options', 'nosniff')
-    res.setHeader('Referrer-Policy', 'no-referrer')
-    res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; img-src blob:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin')
+    res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; img-src blob:; connect-src 'self'; frame-src https://www.youtube.com https://www.youtube-nocookie.com; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
     if (active !== context) throw new RequestError(503, 'Remote control is disabled.')
     const peer = req.socket.remoteAddress
     if (!isLanPeer(peer)) throw new RequestError(403, 'Remote control is available only on the local network.')

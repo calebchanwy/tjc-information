@@ -66,6 +66,39 @@ async function pairedToken(started) {
   return result.body.token
 }
 
+test('YouTube state and commands are paired, allowlisted and generation scoped', async t => {
+  const calls = []
+  const server = fixture(t, {
+    getState: async () => ({ ...state, live: { type: 'custom-1', label: 'Video', youtube: {
+      url: 'https://www.youtube.com/embed/abcdefghijk', generation: 3, secret: 'omit',
+      player: { ready: true, state: 1, error: null, currentTime: 12, timestamp: 1234, secret: 'omit' }
+    } } }),
+    execute: async body => { calls.push(body); return { ok: true } }
+  })
+  const started = await server.start()
+  assert.equal((await command(started, '', { action: 'youtube', playback: 'pause', generation: 3 })).status, 401)
+  const token = await pairedToken(started)
+  const result = await request(started, '/api/state', { token })
+  assert.equal(result.body.live.youtube.generation, 3)
+  assert.equal(result.body.live.youtube.player.currentTime, 12)
+  assert.equal(result.body.live.youtube.secret, undefined)
+  assert.equal(result.body.live.youtube.player.secret, undefined)
+  assert.ok(Number.isFinite(result.body.serverTime))
+  for (const body of [
+    { action: 'youtube', playback: 'seek', generation: 3 },
+    { action: 'youtube', playback: 'play' },
+    { action: 'youtube', playback: 'play', generation: -1 },
+    { action: 'youtube', playback: 'play', generation: 3, url: 'arbitrary' }
+  ]) assert.equal((await command(started, token, body)).status, 400)
+  assert.equal((await command(started, token, { action: 'youtube', playback: 'pause', generation: 3 })).status, 200)
+  assert.deepEqual(calls, [{ action: 'youtube', playback: 'pause', generation: 3 }])
+  const script = await request(started, '/youtube-projector.js')
+  assert.equal(script.status, 200)
+  assert.equal(script.headers['referrer-policy'], 'strict-origin-when-cross-origin')
+  assert.match(script.body, /youtubeSyncCorrection/)
+  assert.match(script.headers['content-security-policy'], /frame-src https:\/\/www.youtube.com https:\/\/www.youtube-nocookie.com;/)
+})
+
 test('listener is opt-in, lists LAN IPv4 URLs, and closes and invalidates sessions on stop', async t => {
   const server = fixture(t)
   assert.deepEqual(server.status(), { enabled: false })

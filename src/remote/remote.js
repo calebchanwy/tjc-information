@@ -13,6 +13,109 @@ const googleControls = byId('google-controls')
 const googleSlide = byId('google-slide')
 const livePreview = byId('live-preview')
 const previewStatus = byId('preview-status')
+const youtubeFrame = byId('youtube-preview')
+const youtubeControls = byId('youtube-controls')
+const youtubeStatus = byId('youtube-status')
+let youtubeState = null
+let youtubeTarget = null
+let youtubeMuted = false
+let youtubeRate = 1
+let youtubeLastSeek = 0
+let youtubeCommand = null
+let youtubePending = null
+const youtubePlayer = window.createYouTubeProjector({
+  window, setTimeout, clearTimeout,
+  report: player => {
+    if (!youtubeTarget || player.generation !== youtubeTarget.generation || !token || document.hidden) return
+    youtubeState = player
+    if (!player.ready) youtubeMuted = false
+    if (player.ready && !player.error && !youtubeMuted) youtubeMuted = youtubePlayer.command('mute', player.generation)
+    syncYouTube()
+    updateYouTubePreviewStatus()
+  }
+})
+
+function updateYouTubePreviewStatus() {
+  if (!youtubeTarget) return
+  previewStatus.textContent = youtubeState?.error === 153
+    ? 'YouTube could not identify this remote page (error 153). Reload the remote using the desktop link and allow referrers for YouTube in your browser.'
+    : youtubeState?.error ? `YouTube preview error: ${youtubeState.error}. Projector playback controls still work.`
+      : !youtubeState?.ready ? 'Loading YouTube preview...' : ''
+}
+
+function releaseYouTube() {
+  youtubePlayer.select(null, null, null)
+  youtubeFrame.removeAttribute('src')
+  youtubeFrame.hidden = true
+  youtubeTarget = null
+  youtubeState = null
+  youtubeMuted = false
+  youtubeRate = 1
+  youtubeLastSeek = 0
+  youtubeCommand = null
+  youtubePending = null
+}
+
+function playerTime(player, rate = 1) {
+  if (!Number.isFinite(player?.currentTime) || player.currentTime < 0 || !Number.isFinite(player.timestamp)) return null
+  const elapsed = Math.max(0, Date.now() - player.timestamp)
+  if (player.state === 1 && elapsed > 5000) return null
+  return player.currentTime + (player.state === 1 ? elapsed / 1000 * rate : 0)
+}
+
+function syncYouTube(override = null) {
+  const target = state?.live?.youtube
+  const projector = target?.player
+  if (!token || document.hidden || (!override && needsSnapshot) || !youtubeTarget ||
+      target?.generation !== youtubeTarget.generation || !projector?.ready || projector.error ||
+      (!override && projector.state === 3) || !youtubeState?.ready || youtubeState.error ||
+      youtubeState.state === 3 || youtubeState.generation !== target.generation) return
+  const now = Date.now()
+  if (youtubePending && (now > youtubePending.until || projector.state === (youtubePending.action === 'play' ? 1 : 2))) youtubePending = null
+  const action = override || youtubePending?.action || (projector.state === 1 ? 'play' : [0, 2].includes(projector.state) ? 'pause' : null)
+  if (!action) return
+  const time = playerTime(projector)
+  const correction = window.youtubeSyncCorrection(time, playerTime(youtubeState, youtubeRate), action, youtubeRate, youtubePlayer.availableRates())
+  if (correction.seek && now - youtubeLastSeek > 800 && youtubePlayer.command('seek', target.generation, time)) youtubeLastSeek = now
+  if (correction.rate !== youtubeRate && youtubePlayer.command('rate', target.generation, correction.rate)) youtubeRate = correction.rate
+  if (youtubeState.state === (action === 'play' ? 1 : 2) && (!youtubeCommand || youtubeCommand.action === action)) youtubeCommand = null
+  else if (!youtubeCommand || youtubeCommand.action !== action || now > youtubeCommand.until) {
+    if (youtubePlayer.command(action, target.generation)) youtubeCommand = { action, until: now + 2000 }
+  }
+}
+
+function renderYouTube(ready) {
+  const target = state?.live?.youtube
+  youtubeControls.hidden = !target
+  if (!target || !token || document.hidden) {
+    if (youtubeTarget && !target) previewStatus.textContent = 'Loading live preview...'
+    releaseYouTube()
+    return
+  }
+  if (youtubeTarget?.generation !== target.generation || youtubeTarget.url !== target.url) {
+    releaseYouTube()
+    clearPreview()
+    const url = new URL(target.url)
+    url.searchParams.set('mute', '1')
+    url.searchParams.set('controls', '0')
+    url.searchParams.set('autoplay', '0')
+    url.searchParams.set('cc_load_policy', '0')
+    url.searchParams.set('enablejsapi', '1')
+    url.searchParams.set('origin', window.location.origin)
+    youtubeTarget = target
+    youtubeFrame.src = url.href
+    youtubeFrame.hidden = false
+    youtubePlayer.select(youtubeFrame, url.href, target.generation)
+  }
+  const player = target.player
+  const enabled = ready && player.ready && !player.error
+  byId('youtube-play').disabled = !enabled || player.state === 1
+  byId('youtube-pause').disabled = !enabled || ![1, 3].includes(player.state)
+  youtubeStatus.textContent = player.error ? `Player error: ${player.error}` : !player.ready ? 'Waiting for projector...'
+    : ({ 1: 'Playing', 2: 'Paused', 3: 'Buffering', 0: 'Ended' }[player.state] || 'Ready')
+  syncYouTube()
+  updateYouTubePreviewStatus()
+}
 
 let token = ''
 let state
@@ -115,6 +218,7 @@ function render() {
   for (const field of byId('pdf-form').elements) field.disabled = !ready || !pdfReady
   googleControls.hidden = !live?.googleSlides
   for (const field of googleControls.querySelectorAll('button, input')) field.disabled = !ready || googleControls.hidden
+  renderYouTube(ready)
 }
 
 function unpair(message) {
@@ -126,6 +230,7 @@ function unpair(message) {
   connectionError.textContent = ''
   errorMessage.textContent = message
   clearPreview()
+  releaseYouTube()
   render()
   byId('pair-code').focus()
 }
@@ -149,7 +254,7 @@ async function refreshPreview(auth, startedAtRevision) {
     const requestedURL = previewURL
     const requestedTag = requestedURL && previewTag
     const image = await api('/api/preview', { auth, signal: controller.signal, image: true, etag: requestedTag })
-    if (controller.signal.aborted || auth !== token || revision !== startedAtRevision || sending) return
+    if (controller.signal.aborted || auth !== token || revision !== startedAtRevision || sending || state?.live?.youtube) return
     if (image.notModified) {
       if (previewURL === requestedURL && previewTag === requestedTag) previewStatus.textContent = ''
       return
@@ -162,7 +267,7 @@ async function refreshPreview(auth, startedAtRevision) {
     previewStatus.textContent = ''
     if (previousURL) URL.revokeObjectURL(previousURL)
   } catch (error) {
-    if (controller.signal.aborted || auth !== token || revision !== startedAtRevision) return
+    if (controller.signal.aborted || auth !== token || revision !== startedAtRevision || state?.live?.youtube) return
     if (error.status === 401) unpair(error.message)
     else previewStatus.textContent = `Preview unavailable${previewURL ? ' — last image may be outdated' : ''}. ${error.message}`
   } finally {
@@ -182,17 +287,24 @@ async function poll() {
   pollController = controller
   const auth = token
   const startedAtRevision = revision
-  nextPollAt = performance.now() + 1000
+  const requestedAt = Date.now()
+  nextPollAt = performance.now() + (state?.live?.youtube ? 500 : 1000)
   try {
     const snapshot = await api('/api/state', { auth, signal: controller.signal })
     if (controller.signal.aborted || auth !== token || revision !== startedAtRevision || sending) return
+    if (snapshot.live?.youtube && Number.isFinite(snapshot.serverTime)) {
+      // Align clocks using the request midpoint; LAN round-trip uncertainty remains.
+      const offset = (requestedAt + Date.now()) / 2 - snapshot.serverTime
+      const player = snapshot.live.youtube.player
+      if (Number.isFinite(player.timestamp)) player.timestamp += offset
+    }
     state = snapshot
     needsSnapshot = false
     connectionError.textContent = ''
     render()
     pollController = null
     schedulePoll()
-    await refreshPreview(auth, startedAtRevision)
+    if (!state.live?.youtube) await refreshPreview(auth, startedAtRevision)
   } catch (error) {
     if (controller.signal.aborted || auth !== token) return
     if (error.status === 401) unpair(error.message)
@@ -213,13 +325,18 @@ async function poll() {
 async function command(body) {
   if (!token || !state || state.busy || sending || needsSnapshot) return
   const auth = token
+  if (body.action === 'youtube') {
+    youtubePending = { action: body.playback, until: Date.now() + 2500 }
+    syncYouTube(body.playback)
+  }
   sending = true
   needsSnapshot = true
   revision++
   pollController?.abort()
   previewController?.abort()
   previewController = null
-  previewStatus.textContent = 'Updating live preview...'
+  if (state?.live?.youtube) updateYouTubePreviewStatus()
+  else previewStatus.textContent = 'Updating live preview...'
   errorMessage.textContent = ''
   render()
   try {
@@ -228,6 +345,11 @@ async function command(body) {
     if (auth === token) {
       if (error.status === 401) unpair(error.message)
       else errorMessage.textContent = error.message
+      if (body.action === 'youtube') {
+        youtubePending = null
+        youtubeCommand = { action: body.playback, until: 0 }
+        syncYouTube(state?.live?.youtube?.player.state === 1 ? 'play' : 'pause')
+      }
     }
   } finally {
     sending = false
@@ -270,6 +392,11 @@ byId('pdf-form').addEventListener('submit', event => {
 })
 byId('google-prev').addEventListener('click', () => command({ action: 'google', direction: 'previous' }))
 byId('google-next').addEventListener('click', () => command({ action: 'google', direction: 'next' }))
+for (const playback of ['play', 'pause']) {
+  byId(`youtube-${playback}`).addEventListener('click', () => {
+    if (state?.live?.youtube) command({ action: 'youtube', playback, generation: state.live.youtube.generation })
+  })
+}
 byId('google-form').addEventListener('submit', event => {
   event.preventDefault()
   command({ action: 'google', direction: googleSlide.valueAsNumber })
@@ -280,6 +407,7 @@ document.addEventListener('visibilitychange', () => {
     pollController?.abort()
     previewController?.abort()
     previewController = null
+    releaseYouTube()
     needsSnapshot = true
     previewStatus.textContent = 'Preview paused while this page is hidden.'
     render()
@@ -296,6 +424,7 @@ window.addEventListener('pagehide', () => {
   clearTimeout(pollTimer)
   pollController?.abort()
   clearPreview()
+  releaseYouTube()
 })
 window.addEventListener('pageshow', schedulePoll)
 setToken(token)

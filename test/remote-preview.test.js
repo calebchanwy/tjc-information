@@ -29,23 +29,30 @@ function fixture(fetch) {
   }
   const revoked = []
   let images = 0
+  const youtubeCommands = []
+  let youtubeReport
   const events = {}
   const context = vm.createContext({
     document: {
       hidden: false, getElementById: get, createElement: () => ({ dataset: {} }),
       addEventListener: (name, handler) => { events[name] = handler }
     },
-    window: { addEventListener: (name, handler) => { events[name] = handler } },
+    window: { location: { origin: 'http://192.168.1.10:1234' }, addEventListener: (name, handler) => { events[name] = handler },
+      createYouTubeProjector: ({ report }) => {
+        youtubeReport = report
+        return { select() {}, command: (...args) => { youtubeCommands.push(args); return true }, availableRates: () => [0.75, 1, 1.25] }
+      },
+      youtubeSyncCorrection: require('../src/youtube-projector').youtubeSyncCorrection },
     sessionStorage: { getItem: () => 'paired-token', setItem() {}, removeItem() {} },
-    URL: {
-      createObjectURL: () => `blob:preview-${++images}`,
-      revokeObjectURL: url => revoked.push(url)
+    URL: class extends URL {
+      static createObjectURL() { return `blob:preview-${++images}` }
+      static revokeObjectURL(url) { revoked.push(url) }
     },
     fetch, AbortController, performance,
     setTimeout: () => 1, clearTimeout() {}
   })
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/remote/remote.js'), 'utf8'), context)
-  return { context, get, revoked, events, decodeRequests: () => decodeRequests }
+  return { context, get, revoked, events, youtubeCommands, youtubeReport: player => youtubeReport(player), decodeRequests: () => decodeRequests }
 }
 
 const snapshot = { slides: [], live: { type: 'blank', label: 'Blank screen' }, busy: false }
@@ -53,6 +60,93 @@ const json = (data, status = 200) => ({ ok: status === 200, status, json: async 
 const jpeg = () => ({
   ok: true, headers: { get: () => 'image/jpeg' },
   blob: async () => new Blob(['jpeg'], { type: 'image/jpeg' })
+})
+
+test('remote YouTube uses a muted synchronized embed, adjusts clock skew and skips JPEG requests', async () => {
+  let imageRequests = 0
+  let youtubeLive = true
+  const target = { url: 'https://www.youtube.com/embed/abcdefghijk', generation: 7,
+    player: { ready: true, state: 2, error: null, currentTime: 20, timestamp: 2000 } }
+  const h = fixture(async url => {
+    if (url === '/api/state') return json(youtubeLive
+      ? { ...snapshot, live: { type: 'custom-1', label: 'Video', youtube: structuredClone(target) }, serverTime: 2000 } : snapshot)
+    imageRequests++
+    return jpeg()
+  })
+  await h.context.poll()
+  const url = new URL(h.get('youtube-preview').src)
+  assert.equal(url.searchParams.get('origin'), 'http://192.168.1.10:1234')
+  for (const [key, value] of [['mute', '1'], ['controls', '0'], ['cc_load_policy', '0'], ['enablejsapi', '1']]) {
+    assert.equal(url.searchParams.get(key), value)
+  }
+  assert.equal(h.get('youtube-controls').hidden, false)
+  assert.equal(h.get('youtube-play').disabled, false)
+  assert.equal(h.get('youtube-pause').disabled, true)
+  h.youtubeReport({ generation: 7, ready: true, state: 2, error: 153, currentTime: 10, timestamp: Date.now() })
+  assert.match(h.get('preview-status').textContent, /error 153.*Reload/)
+  h.context.render()
+  assert.match(h.get('preview-status').textContent, /error 153/)
+  h.youtubeReport({ generation: 7, ready: true, state: 2, error: null, currentTime: 10, timestamp: Date.now() })
+  assert.deepEqual(h.youtubeCommands, [['mute', 7], ['seek', 7, 20]])
+  assert.equal(imageRequests, 0)
+  assert.ok(h.context.playerTime({ ready: true, state: 1, currentTime: 10, timestamp: Date.now() - 1000 }) >= 11)
+  h.context.document.hidden = true
+  h.events.visibilitychange()
+  assert.equal(h.get('youtube-preview').src, undefined)
+  h.context.document.hidden = false
+  await h.context.poll()
+  assert.equal(h.get('youtube-preview').hidden, false)
+  youtubeLive = false
+  await h.context.poll()
+  assert.equal(h.get('youtube-preview').src, undefined)
+  assert.equal(h.get('youtube-controls').hidden, true)
+  assert.equal(imageRequests, 1)
+  assert.equal(h.get('live-preview').hidden, false)
+  h.context.unpair('Pair again')
+  assert.equal(h.get('youtube-preview').src, undefined)
+})
+
+test('remote sends generation-scoped Play/Pause immediately and rejects obsolete player reports', async () => {
+  const requests = []
+  let release
+  let generation = 1
+  const h = fixture(async (url, options) => {
+    if (url === '/api/state') return json({ ...snapshot, live: { type: 'custom-1', youtube: {
+      url: 'https://www.youtube.com/embed/abcdefghijk', generation,
+      player: { ready: true, state: 1, error: null, currentTime: 20, timestamp: Date.now() }
+    } }, serverTime: Date.now() })
+    requests.push(JSON.parse(options.body))
+    return new Promise(resolve => { release = () => resolve(json({ error: 'Stale generation' }, 409)) })
+  })
+
+  test('YouTube preview errors persist while projector playback commands remain available', async () => {
+    const h = fixture(async url => json(url === '/api/state' ? {
+      ...snapshot, live: { type: 'video', youtube: {
+        url: 'https://www.youtube.com/embed/abcdefghijk', generation: 1,
+        player: { ready: true, state: 2, error: null, currentTime: 0, timestamp: Date.now() }
+      } }, serverTime: Date.now()
+    } : { ok: true }))
+    await h.context.poll()
+    h.youtubeReport({ generation: 1, ready: true, state: 2, error: 153, currentTime: null, timestamp: null })
+    assert.equal(h.get('youtube-play').disabled, false)
+    await h.context.command({ action: 'youtube', playback: 'play', generation: 1 })
+    assert.match(h.get('preview-status').textContent, /error 153/)
+    assert.doesNotMatch(h.get('preview-status').textContent, /Updating live preview/)
+  })
+  await h.context.poll()
+  h.youtubeReport({ generation: 1, ready: true, state: 1, error: null, currentTime: 20, timestamp: Date.now() })
+  const pending = h.context.command({ action: 'youtube', playback: 'pause', generation: 1 })
+  assert.deepEqual(h.youtubeCommands.at(-1), ['pause', 1])
+  assert.deepEqual(requests[0], { action: 'youtube', playback: 'pause', generation: 1 })
+  release()
+  await pending
+  assert.deepEqual(h.youtubeCommands.at(-1), ['play', 1])
+  assert.equal(h.get('error').textContent, 'Stale generation')
+  generation = 2
+  await h.context.poll()
+  const count = h.youtubeCommands.length
+  h.youtubeReport({ generation: 1, ready: true, state: 2, error: null, currentTime: 1, timestamp: Date.now() })
+  assert.equal(h.youtubeCommands.length, count)
 })
 
 test('remote polls authenticated projector images, replaces URLs, and clears them when disconnected', async () => {
