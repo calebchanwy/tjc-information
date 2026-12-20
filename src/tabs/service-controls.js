@@ -115,6 +115,7 @@ window.initServiceControls = function () {
   let pendingSave = null
   let saveRevision = 0
   let draftPreviewTimer = null
+  let draftPreviewDirty = false
   let appearancePreviewFrame = null
   let statusFrame = null
   let projectorShape = '16/9'
@@ -994,6 +995,7 @@ window.initServiceControls = function () {
     scheduleDraftStatus()
   }
   function scheduleDraftPreview() {
+    draftPreviewDirty = true
     if (draftPreviewTimer !== null) return
     draftPreviewTimer = setTimeout(() => {
       draftPreviewTimer = null
@@ -1223,9 +1225,18 @@ window.initServiceControls = function () {
         previewSection.after(get('google-slides-controls'))
       }
     }
-    if (deck) return true
+    if (deck) {
+      draftPreviewDirty = false
+      return true
+    }
+
+    if (!previewSection.getClientRects().length) {
+      draftPreviewDirty = true
+      return true
+    }
 
     presentation.render(canvas, data)
+    draftPreviewDirty = false
     const fits = presentation.fit(canvas)
     i18n.setText(get('layout-warning'), fits ? '' : 'preview.overflow')
     return fits
@@ -1599,6 +1610,7 @@ window.initServiceControls = function () {
   }
   slideToggle.addEventListener('click', () => {
     setSlideListExpanded(slideToggle.getAttribute('aria-expanded') !== 'true')
+    if (slideToggle.getAttribute('aria-expanded') === 'true' && draftPreviewDirty) scheduleDraftPreview()
     save()
   })
   const editorSlideOrder = window.createEditorSlideOrder({
@@ -1968,8 +1980,14 @@ window.initServiceControls = function () {
     updateGoogleSlidesPanel()
     i18n.setText(get('editor-title'), 'editor.titleFor', { label: labelFor(currentType) })
   })
-  document.addEventListener('visibilitychange', () => scheduleGoogleSlidesPreview())
-  document.addEventListener('admin-tab-change', () => scheduleGoogleSlidesPreview())
+  document.addEventListener('visibilitychange', () => {
+    scheduleGoogleSlidesPreview()
+    if (!document.hidden && draftPreviewDirty) scheduleDraftPreview()
+  })
+  document.addEventListener('admin-tab-change', () => {
+    scheduleGoogleSlidesPreview()
+    if (draftPreviewDirty) scheduleDraftPreview()
+  })
   document.fonts.ready.then(() => {
     refitDraftPreview()
     refitAppearancePreview()

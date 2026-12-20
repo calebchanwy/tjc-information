@@ -68,6 +68,100 @@ test('resize and font bursts fit existing preview content once without rebuildin
   assert.equal(fitted.length, 2)
 })
 
+test('hidden draft previews stay dirty and render the latest draft after the admin tab is revealed', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../src/tabs/service-controls.js'), 'utf8')
+  const timers = []
+  const events = {}
+  const rendered = []
+  let visible = false
+  let draft = { type: 'bible', bodyEn: 'older draft' }
+  const previewSection = {
+    hidden: false,
+    getClientRects: () => visible ? [{}] : [],
+    after() {}
+  }
+  const canvas = { replaceChildren() {} }
+  const elements = {
+    'draft-preview': previewSection,
+    'preview-slide': canvas,
+    'google-slides-controls': { after() {} },
+    'editor-slide-picker': { after() {} },
+    'layout-warning': {}
+  }
+  const start = source.indexOf('  function scheduleDraftPreview()')
+  const end = source.indexOf('  function scheduleAppearancePreview()', start)
+  const previewStart = source.indexOf('  function preview()', end)
+  const previewEnd = source.indexOf('  function configureWebsite()', previewStart)
+  const eventsStart = source.indexOf("  document.addEventListener('visibilitychange'", previewEnd)
+  const eventsEnd = source.indexOf('  document.fonts.ready.then', eventsStart)
+  const context = vm.createContext({
+    draftPreviewTimer: null,
+    draftPreviewDirty: false,
+    setTimeout: callback => { timers.push(callback); return timers.length },
+    requestAnimationFrame() {},
+    get: id => elements[id],
+    currentType: 'bible',
+    drafts: {},
+    slideDraft: () => draft,
+    googleSlidesDeck: () => false,
+    presentation: {
+      slideForOutput: data => data,
+      render: (node, data) => rendered.push({ node, bodyEn: data.bodyEn }),
+      fit: () => true
+    },
+    i18n: { setText() {} },
+    scheduleGoogleSlidesPreview() {},
+    document: {
+      hidden: false,
+      addEventListener: (name, callback) => { events[name] = callback }
+    }
+  })
+  vm.runInContext(source.slice(start, end), context)
+  vm.runInContext(source.slice(previewStart, previewEnd), context)
+  vm.runInContext(source.slice(eventsStart, eventsEnd), context)
+
+  context.preview()
+  assert.equal(rendered.length, 0)
+  assert.equal(context.draftPreviewDirty, true)
+  events['admin-tab-change']()
+  timers.shift()()
+  assert.equal(rendered.length, 0)
+
+  draft = { type: 'bible', bodyEn: 'newest draft' }
+  visible = true
+  events['admin-tab-change']()
+  timers.shift()()
+  assert.deepEqual(rendered, [{ node: canvas, bodyEn: 'newest draft' }])
+  assert.equal(context.draftPreviewDirty, false)
+})
+
+test('editor expansion refreshes only a dirty draft preview', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../src/tabs/service-controls.js'), 'utf8')
+  let expanded = false
+  let refreshes = 0
+  const slideToggle = {
+    getAttribute: () => String(expanded),
+    setAttribute: (name, value) => { if (name === 'aria-expanded') expanded = value === 'true' },
+    addEventListener(name, callback) { this.click = callback }
+  }
+  const start = source.indexOf("  slideToggle.addEventListener('click'")
+  const end = source.indexOf('  const editorSlideOrder', start)
+  const context = vm.createContext({
+    slideToggle,
+    draftPreviewDirty: true,
+    setSlideListExpanded: value => { expanded = value },
+    scheduleDraftPreview() { refreshes++; context.draftPreviewDirty = true },
+    save() {}
+  })
+  vm.runInContext(source.slice(start, end), context)
+  slideToggle.click()
+  assert.equal(refreshes, 1)
+  context.draftPreviewDirty = false
+  slideToggle.click()
+  slideToggle.click()
+  assert.equal(refreshes, 1)
+})
+
 test('drag reordering reuses final bounds and never queries or moves individual cards', () => {
   let boundsReads = 0
   let animations = 0

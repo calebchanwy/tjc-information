@@ -25,6 +25,36 @@
       state.renderTask?.cancel()
       state.loadingTask?.destroy().catch(error => logger.error('Unable to release PDF document', error))
     }
+    function stateFor(host, path, fileRevision) {
+      let state = hosts.get(host)
+      if (state?.path === path && state.fileRevision === fileRevision) return state
+      release(host)
+      state = { path, fileRevision, revision: 0 }
+      hosts.set(host, state)
+      state.document = load(path).then(task => {
+        if (hosts.get(host) !== state) {
+          task.destroy().catch(error => logger.error('Unable to release superseded PDF', error))
+          return null
+        }
+        state.loadingTask = task
+        return task.promise
+      })
+      return state
+    }
+    async function prepare(path, host, fileRevision) {
+      const state = stateFor(host, path, fileRevision)
+      try {
+        const document = await state.document
+        if (!document || hosts.get(host) !== state) throw Object.assign(new Error('PDF preparation was superseded'), { name: 'AbortError' })
+        return { pages: document.numPages }
+      } catch (error) {
+        if (hosts.get(host) !== state) throw error
+        release(host)
+        if (error.name === 'AbortError') throw error
+        logger.error('Unable to prepare PDF document', error)
+        throw new Error(error.name === 'PasswordException' ? translate('pdf.passwordUnsupported') : error.message)
+      }
+    }
     async function inspect(path, host, fileRevision) {
       const state = host && hosts.get(host)
       if (state?.path === path && state.fileRevision === fileRevision) {
@@ -59,20 +89,10 @@
         message(host, 'pdf.noFile')
         return Promise.resolve({ ok: false })
       }
-      let state = hosts.get(host)
-      if (state?.path !== data.pdfPath || state.fileRevision !== data.pdfRevision) {
-        release(host)
-        state = { path: data.pdfPath, fileRevision: data.pdfRevision, revision: 0 }
-        hosts.set(host, state)
+      const state = stateFor(host, data.pdfPath, data.pdfRevision)
+      if (!state.loadingMessageShown) {
         message(host, 'pdf.loading')
-        state.document = load(state.path).then(task => {
-          if (hosts.get(host) !== state) {
-            task.destroy().catch(error => logger.error('Unable to release superseded PDF', error))
-            return null
-          }
-          state.loadingTask = task
-          return task.promise
-        })
+        state.loadingMessageShown = true
       }
       state.data = data
       const dimensions = size(host)
@@ -118,9 +138,9 @@
     }
     function resize(host) {
       const state = hosts.get(host)
-      if (state) render(host, state.data)
+      if (state?.data) render(host, state.data)
     }
-    return { inspect, render, release, resize }
+    return { inspect, prepare, render, release, resize }
   }
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = { createPDFPresenter }

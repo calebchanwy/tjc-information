@@ -22,7 +22,7 @@ window.initPDFControls = function ({ getDraft, setDraft, isSelected, onPageChang
     get('pdf-next').disabled = !ready || draft.pdfPage >= pages
     i18n.setText(get('pdf-pages'), pages && verifiedPath === draft.pdfPath ? 'pdf.pageCount' : '', { pages })
   }
-  async function open(choose = false) {
+  async function open(choose = false, forceReload = false) {
     const token = ++generation
     const original = getDraft()
     busy = true
@@ -42,21 +42,35 @@ window.initPDFControls = function ({ getDraft, setDraft, isSelected, onPageChang
       }
       if (token !== generation || !isSelected()) return
       if (!file.path) return
-      const metadata = await window.PDFPresenter.inspect(file.path)
+      const host = get('preview-slide')
+      let current = getDraft()
+      const nextRevision = data => choose || forceReload ? (data.pdfRevision || 0) + 1 : data.pdfRevision
+      let pdfRevision = nextRevision(current)
+      let metadata = await window.PDFPresenter.prepare(file.path, host, pdfRevision)
       if (token !== generation || !isSelected()) return
       verifiedPath = file.path
       pages = metadata.pages
-      const current = getDraft()
+      current = getDraft()
+      if (pdfRevision !== nextRevision(current)) {
+        pdfRevision = nextRevision(current)
+        metadata = await window.PDFPresenter.prepare(file.path, host, pdfRevision)
+        if (token !== generation || !isSelected()) return
+        pages = metadata.pages
+      }
       const page = choose ? 1 : Math.min(current.pdfPage, pages)
       setDraft({
         pdfPath: file.path, pdfName: file.name, pdfPage: page, pdfPages: pages,
-        pdfRevision: (current.pdfRevision || 0) + 1
-      }, !choose)
+        pdfRevision
+      })
       status()
     } catch (error) {
       if (token !== generation) return
       verifiedPath = ''
       pages = 0
+      if (error.name === 'AbortError') {
+        status()
+        return
+      }
       console.error('Unable to prepare PDF', error)
       status('pdf.renderFailed', { error: error.message }, true)
     } finally {
@@ -82,7 +96,7 @@ window.initPDFControls = function ({ getDraft, setDraft, isSelected, onPageChang
   get('reload-pdf').addEventListener('click', () => {
     window.PDFPresenter.release(get('preview-slide'))
     get('preview-slide').replaceChildren()
-    open()
+    open(false, true)
   })
   get('pdf-page').addEventListener('change', event => changePage(event.target.value))
   get('pdf-previous').addEventListener('click', () => changePage(getDraft().pdfPage - 1))

@@ -129,6 +129,36 @@ test('PDF page preflight reuses the preview document without rereading or destro
   h.presenter.release(h.host)
 })
 
+test('PDF metadata preflight hands its prepared document to preview without rereading', async () => {
+  const h = harness()
+  const data = { pdfPath: '/one.pdf', pdfPage: 1, pdfRevision: 1 }
+  const inspection = h.presenter.prepare(data.pdfPath, h.host, data.pdfRevision)
+  const rendering = h.presenter.render(h.host, data)
+  await h.tick()
+  assert.equal(h.reads.length, 1)
+  h.renders[0].resolve()
+  assert.deepEqual(await inspection, { pages: 3 })
+  assert.deepEqual(await rendering, { ok: true, pages: 3 })
+  h.presenter.release(h.host)
+  assert.equal(h.getDestroyed(), 1)
+})
+
+test('resize during PDF preparation preserves the handoff without rendering missing page data', async () => {
+  const h = harness()
+  const data = { pdfPath: '/one.pdf', pdfPage: 2, pdfRevision: 1 }
+  const preparing = h.presenter.prepare(data.pdfPath, h.host, data.pdfRevision)
+  assert.doesNotThrow(() => h.presenter.resize(h.host))
+  assert.deepEqual(await preparing, { pages: 3 })
+  h.presenter.resize(h.host)
+  assert.equal(h.renders.length, 0)
+  const rendering = h.presenter.render(h.host, data)
+  await h.tick()
+  h.renders[0].resolve()
+  assert.equal((await rendering).ok, true)
+  assert.equal(h.reads.length, 1)
+  h.presenter.release(h.host)
+})
+
 test('PDF invalid pages and read failures are explicit and retryable', async () => {
   const h = harness()
   const result = await h.presenter.render(h.host, { pdfPath: '/one.pdf', pdfPage: 4 })
