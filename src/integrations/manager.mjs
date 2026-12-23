@@ -44,6 +44,8 @@ function manage(entry, card, tab) {
   let changing = false
   let busy = false
   let reading = false
+  let revision = 0
+  let pollFailed = false
 
   function showStatus(connected) {
     status.dataset.connected = String(connected)
@@ -51,13 +53,18 @@ function manage(entry, card, tab) {
   }
   function failure(error) {
     console.error(`Unable to manage ${entry.id}`, error)
+    status.dataset.connected = 'false'
+    i18n.setText(status, 'integrations.unavailable')
     i18n.setText(errorText, 'integrations.failed', { error: error.message })
   }
   function onBusy(value) {
+    revision++
     busy = value
     toggle.disabled = changing || busy
   }
   async function change(requested) {
+    revision++
+    pollFailed = false
     changing = true
     toggle.disabled = configure.disabled = true
     i18n.setText(errorText, '')
@@ -76,8 +83,6 @@ function manage(entry, card, tab) {
       }
       showStatus(state.connected)
     } catch (error) {
-      status.dataset.connected = 'false'
-      i18n.setText(status, 'integrations.unavailable')
       failure(error)
     } finally {
       changing = false
@@ -94,11 +99,17 @@ function manage(entry, card, tab) {
   change()
   return async function refreshStatus() {
     if (tab.hidden || changing || busy || reading) return
+    const requested = revision
     reading = true
     try {
       const { connected } = await api.getState()
-      if (!changing && !busy && enabled) showStatus(connected)
+      if (requested !== revision) return
+      showStatus(connected)
+      if (pollFailed) i18n.setText(errorText, '')
+      pollFailed = false
     } catch (error) {
+      if (requested !== revision) return
+      pollFailed = true
       failure(error)
     } finally {
       reading = false
