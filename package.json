@@ -10,8 +10,7 @@
     "start": "node scripts/start.cjs",
     "lint": "eslint src test scripts",
     "test": "node --test",
-    "package": "npm run build:sidecar && npm run build:css && electron-builder --publish never",
-    "build:sidecar": "node scripts/build-sidecar.cjs",
+    "package": "npm run build:css && electron-builder --publish never",
     "build:css": "tailwindcss -i src/styles/tailwind.css -o src/styles/output.css --minify",
     "watch:css": "tailwindcss -i src/styles/tailwind.css -o src/styles/output.css --watch"
   },
@@ -45,18 +44,11 @@
         "src/**/*",
         "assets/**/*",
         "package.json"
-      ],
-      "extraResources": [
-        {
-          "from": "build/control4-sidecar/dist/control4-sidecar",
-          "to": "."
-        }
       ]
     },
     "directories": {
       "output": "dist"
     },
-    "beforePack": "./scripts/verify-sidecar.cjs",
     "mac": {
       "target": [
         "dmg",

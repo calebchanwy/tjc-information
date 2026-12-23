@@ -66,13 +66,12 @@ The GitHub Pages workflow publishes the static guides from `docs/` on pushes to
 - Optional pairing-code-protected local-network remote for live slide selection,
   live projector previews, PDF pages, Google Slides navigation and blank screen.
   Enable in Settings; scan a locally generated QR code and enter the pairing code.
-- Optional Control4 sign-in and lighting scenes through the unofficial
-  `pyControl4` integration. Enable it in Settings and independently verify the
-  controller's certificate before signing in. OS 2.9 support is experimental
-  and has not been verified against a controller. Playable room-source discovery on
-  Control4 OS 2 is not yet supported. Account credentials can be saved using
-  the operating system's protected storage and removed from the Control4 tab;
-  they are not included in settings backups.
+- Optional Control4 control over the controller's local network protocol,
+  tested with Control4 OS 2.9. Enable it in Settings, then connect to the
+  controller's address (port 5020) from the Control4 tab; no Control4 account
+  is needed. Run the touch screens' custom buttons and choose a room's video
+  and audio sources. The local protocol is not encrypted or password
+  protected, so only use it on a trusted network.
 
 ## Updates and backups
 
@@ -92,14 +91,6 @@ npm test
 npm run build:css
 npm start
 ```
-
-Install the pinned dependencies in `requirements-control4.txt` using Python
-3.11 or later before running `npm run package`; the package builds and bundles
-the Control4 helper for the current operating system and architecture. Set
-`SIDECAR_PYTHON` to that interpreter when it is not the default `python`.
-Development runs also use this variable to launch the source helper; without it,
-run `npm run build:sidecar` before using Control4. The integration uses an
-unofficial library and requires the Control4 account used by the mobile app.
 
 Run `npm run package` to create local installers in `dist/`. Translations are
 in `src/i18n/`; `npm test` checks that language files stay in sync.
