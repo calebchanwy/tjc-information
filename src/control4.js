@@ -40,7 +40,16 @@ function createControl4({ createConnection = createSoapConnection, wait = ms => 
   }
 
   async function status(roomId) {
-    return readRoomStatus(await active().connection.call('GetVariablesByDevice', [number('iddevice', roomId)]))
+    const current = active()
+    const state = readRoomStatus(await current.connection.call('GetVariablesByDevice', [number('iddevice', roomId)]))
+    if (!state.discreteMute && state.volumeDeviceId) {
+      // The OS 2.9 room MUTE_TOGGLE command has no effect. Use a real TV key
+      // only when that TV is the room's current volume endpoint.
+      const remote = current.remotes.find(entry => entry.roomId === roomId && entry.proxyId === state.volumeDeviceId)
+      const toggle = remote?.keys.find(key => /^mute[ _]toggle$/i.test(key.name))
+      if (toggle) state.muteKey = { remoteId: remote.id, keyId: toggle.id }
+    }
+    return state
   }
 
   async function sources(roomId) {
@@ -80,11 +89,35 @@ function createControl4({ createConnection = createSoapConnection, wait = ms => 
 
   async function getRoom(roomId) {
     const found = room(roomId)
-    return { ...found, ...await sources(roomId), status: await status(roomId) }
+    const choices = await sources(roomId)
+    const available = [...choices.video, ...choices.audio]
+    const remotes = active().remotes
+      .filter(remote => remote.roomId ? remote.roomId === roomId : available.some(source => source.id === remote.id))
+      .map(({ id, name, keys, roomId: owner }) => ({ id, name, keys, source: !owner }))
+    return { ...found, ...choices, remotes, status: await status(roomId) }
   }
 
   async function getRoomStatuses() {
     return Promise.all(active().rooms.map(async ({ id }) => ({ id, status: await status(id) })))
+  }
+
+  async function pressKey({ roomId, remoteId, keyId }) {
+    room(roomId)
+    const current = active()
+    const remote = current.remotes.find(entry => entry.id === remoteId)
+    const key = remote?.keys.find(entry => entry.id === keyId)
+    if (!key || (remote.roomId && remote.roomId !== roomId)) throw new Error('That remote key is not available in this room.')
+    if (!remote.roomId) {
+      // A player may be shared between rooms, or switched by another remote.
+      const choices = await sources(roomId)
+      const state = await status(roomId)
+      if (!state.on || !['video', 'audio'].some(kind => state[`${kind}Id`] === remoteId && choices[kind].some(source => source.id === remoteId))) {
+        throw new Error('That source is no longer active in this room. Refresh the room controls.')
+      }
+    }
+    if (remote.ir) await current.connection.sendToDevice(remote.id, 'EMIT_CODE', [['ID', 'INTEGER', key.id]])
+    else await current.connection.sendToDevice(remote.id, key.name)
+    return status(roomId)
   }
 
   async function selectSource({ roomId, kind, sourceId }) {
@@ -144,7 +177,7 @@ function createControl4({ createConnection = createSoapConnection, wait = ms => 
     session = null
   }
 
-  return { connect, disconnect, getRoom, getRoomStatuses, selectSource, pressButton, roomOff, setMuted, setVolume, stepVolume }
+  return { connect, disconnect, getRoom, getRoomStatuses, selectSource, pressKey, pressButton, roomOff, setMuted, setVolume, stepVolume }
 }
 
 module.exports = { createControl4, validateAddress }

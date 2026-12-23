@@ -1,10 +1,18 @@
 const { parseXML, serializeXML, children, child, childText, textOf, descendants } = require('./control4-xml')
 
+const ITEM_DRIVER = '6'
+const ITEM_PROXY = '7'
 const ITEM_ROOM = '8'
 const ITEM_AGENT = '9'
 const CUSTOM_BUTTONS_AGENT = 'control4_agent_custombuttons'
 const DELAY_DEVICE = 100000
 const MAX_DELAY = 5 * 60 * 1000
+const AV_PROXIES = new Set(['tv', 'projector', 'avswitch', 'receiver', 'tuner', 'dvd', 'cd', 'cable', 'satellite', 'media_player'])
+const SOURCE_KEYS = new Set([
+  'PLAY', 'PAUSE', 'STOP', 'SKIP_FWD', 'SKIP_REV', 'SCAN_FWD', 'SCAN_REV', 'FAST_FWD', 'FAST_REV', 'OPEN_CLOSE',
+  'MENU', 'UP', 'DOWN', 'LEFT', 'RIGHT', 'ENTER', 'SELECT', 'CANCEL', 'BACK', 'HOME', 'GUIDE', 'INFO', 'RECALL',
+  'PULSE_CH_UP', 'PULSE_CH_DOWN', 'CHANNEL_UP', 'CHANNEL_DOWN', 'DASH', 'HYPHEN', 'STAR', 'POUND'
+])
 
 function positiveId(text) {
   const value = Number(text)
@@ -31,10 +39,60 @@ function controlOf(item) {
   return data ? childText(data, 'control') : undefined
 }
 
+function namedKeys(data, allowed) {
+  const commands = data && child(data, 'commands')
+  if (!commands) return []
+  const keys = []
+  for (const command of children(commands, 'command')) {
+    const name = childText(command, 'name')
+    if (name && !child(command, 'params') && allowed(name)) keys.push({ id: keys.length + 1, name })
+  }
+  return keys
+}
+
+function readRemotes(room, roomId) {
+  const remotes = []
+  for (const device of children(child(room, 'subitems') ?? room, 'item')) {
+    const id = positiveId(childText(device, 'id'))
+    const data = child(device, 'devicedata')
+    if (!id || !data) continue
+    const proxies = childText(device, 'type') === ITEM_DRIVER ? children(child(device, 'subitems') ?? device, 'item') : [device]
+    const av = proxies.filter(item => childText(item, 'type') === ITEM_PROXY && AV_PROXIES.has(controlOf(item)))
+    if (!av.length) continue
+    const name = childText(av[0], 'name') || childText(device, 'name') || `#${id}`
+    const config = child(data, 'config')
+    const ir = config && child(config, 'irsection')
+    if (ir) {
+      // Passive inputs also use CD/DVD proxies. Their empty IR tables override
+      // the generic proxy's apparent transport controls.
+      const keys = []
+      const codes = child(ir, 'ircodes')
+      for (const code of codes ? children(codes, 'ircode') : []) {
+        const keyId = positiveId(childText(code, 'id'))
+        const label = childText(code, 'name')
+        if (keyId && label && childText(code, 'pattern')) keys.push({ id: keyId, name: label })
+      }
+      if (keys.length) remotes.push({ id, name, keys, roomId, ir: true, proxyId: positiveId(childText(av[0], 'id')) })
+      continue
+    }
+    if (av.some(item => controlOf(item) === 'receiver')) {
+      const keys = namedKeys(config, key => /^(?:SCENE [\w /-]+|(?:HDMI OUT \d+|ENHANCER|PURE DIRECT|CINEMA DSP 3D) (?:ON|OFF))$/.test(key))
+      if (keys.length) remotes.push({ id, name, keys, roomId })
+    }
+    for (const proxy of av) {
+      const proxyId = positiveId(childText(proxy, 'id'))
+      const keys = namedKeys(child(proxy, 'devicedata'), key => SOURCE_KEYS.has(key) || /^NUMBER_\d$/.test(key))
+      if (proxyId && keys.length) remotes.push({ id: proxyId, name: childText(proxy, 'name') || name, keys, roomId: null })
+    }
+  }
+  return remotes
+}
+
 // GetItems (filter 0) → visible rooms, item names and the Custom Buttons agent's buttons.
 function readProject(root) {
   const names = new Map()
   const rooms = []
+  const remotes = []
   let buttonsAgent = null
   for (const item of descendants(root, 'item')) {
     const id = positiveId(childText(item, 'id'))
@@ -46,6 +104,7 @@ function readProject(root) {
       const state = stateOf(item)
       if (state && childText(state, 'RoomHidden') === 'True') continue
       rooms.push({ id, name })
+      remotes.push(...readRemotes(item, id))
     } else if (type === ITEM_AGENT && controlOf(item) === CUSTOM_BUTTONS_AGENT) {
       buttonsAgent = { id, state: stateOf(item) }
     }
@@ -62,7 +121,7 @@ function readProject(root) {
       if (id) buttons.push({ id, name: childText(button, 'name') || `#${id}`, ...group })
     }
   }
-  return { rooms, buttons, buttonsAgentId: buttonsAgent?.id ?? null, names }
+  return { rooms, remotes, buttons, buttonsAgentId: buttonsAgent?.id ?? null, names }
 }
 
 // GET_WATCH_DEVICES / GET_LISTEN_DEVICES → the sources a room offers, as Navigator lists them.
@@ -85,6 +144,7 @@ function readRoomStatus(reply) {
     on: values.POWER_STATE === '1',
     videoId: positiveId(values.CURRENT_VIDEO_DEVICE),
     audioId: positiveId(values.CURRENT_AUDIO_DEVICE),
+    volumeDeviceId: positiveId(values.CURRENT_VOLUME_DEVICE_ID),
     volume: Number.isFinite(volume) && volume >= 0 && volume <= 100 ? volume : null,
     muted: values.IS_MUTED === '1',
     discreteVolume: values.HAS_DISCRETE_VOLUME === '1',

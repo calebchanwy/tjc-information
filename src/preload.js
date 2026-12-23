@@ -11,6 +11,7 @@ if (process.argv.includes('--control4-admin') && process.isMainFrame) {
     getRoomStatuses: () => ipcRenderer.invoke('control4:get-room-statuses'),
     selectSource: options => ipcRenderer.invoke('control4:select-source', options),
     pressButton: buttonId => ipcRenderer.invoke('control4:press-button', buttonId),
+    pressKey: options => ipcRenderer.invoke('control4:press-key', options),
     roomOff: roomId => ipcRenderer.invoke('control4:room-off', roomId),
     setMuted: options => ipcRenderer.invoke('control4:set-muted', options),
     setVolume: options => ipcRenderer.invoke('control4:set-volume', options),

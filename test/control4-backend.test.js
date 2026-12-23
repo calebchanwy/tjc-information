@@ -118,6 +118,56 @@ test('the volume overview reads only visible rooms without loading or changing s
   assert.deepEqual(director.log, [['GetVariablesByDevice', 17], ['GetVariablesByDevice', 22]])
 })
 
+test('a configured IR key is scoped to its room and toggle mute follows the current volume endpoint', async () => {
+  const data = {
+    ...replies,
+    GetItems: `<items><item><id>17</id><type>8</type></item><item><id>22</id><type>8</type><subitems>
+      <item><id>52</id><type>6</type><devicedata><config><irsection><ircodes>
+        <ircode><id>139</id><name>Mute Toggle</name><pattern>pulse</pattern></ircode>
+      </ircodes></irsection></config></devicedata><subitems>
+        <item><id>53</id><type>7</type><name>TV</name><devicedata><control>tv</control></devicedata></item>
+      </subitems></item></subitems></item></items>`,
+    GetVariablesByDevice: '<variables><variable name="CURRENT_VOLUME_DEVICE_ID">53</variable></variables>'
+  }
+  const director = fakeDirector(data)
+  const control = createControl4({ createConnection: director.createConnection })
+  await control.connect({ host: 'director.local' })
+  assert.deepEqual((await control.getRoom(17)).remotes, [])
+  const { remotes, status } = await control.getRoom(22)
+  assert.deepEqual(remotes, [{ id: 52, name: 'TV', source: false, keys: [{ id: 139, name: 'Mute Toggle' }] }])
+  assert.deepEqual(status.muteKey, { remoteId: 52, keyId: 139 })
+  director.log.length = 0
+  await assert.rejects(control.pressKey({ roomId: 17, ...status.muteKey }), /not available/)
+  await assert.rejects(control.pressKey({ roomId: 22, remoteId: 52, keyId: 99 }), /not available/)
+  assert.deepEqual(director.log, [])
+  await control.pressKey({ roomId: 22, ...status.muteKey })
+  assert.deepEqual(director.log[0], ['SendToDevice', 52, 'EMIT_CODE', 'ID', 'INTEGER', 139])
+  data.GetVariablesByDevice = data.GetVariablesByDevice.replace('53', '99')
+  assert.equal((await control.getRoom(22)).status.muteKey, undefined)
+})
+
+test('a shared player accepts only its advertised keys while active on the requested room path', async () => {
+  const data = {
+    ...replies,
+    GetItems: replies.GetItems.replace('<name>Apple TV</name>', `<name>Player</name><devicedata><control>dvd</control><commands>
+      <command><name>PLAY</name></command><command><name>NUMBER_1</name></command><command><name>START_CH_UP</name></command>
+      <command><name>ROOM_OFF</name></command></commands></devicedata>`)
+  }
+  const director = fakeDirector(data)
+  const control = createControl4({ createConnection: director.createConnection })
+  await control.connect({ host: 'director.local' })
+  const { remotes } = await control.getRoom(22)
+  assert.deepEqual(remotes[0].keys.map(key => key.name), ['PLAY', 'NUMBER_1'])
+  const request = { roomId: 22, remoteId: remotes[0].id, keyId: remotes[0].keys[0].id }
+  director.log.length = 0
+  await assert.rejects(control.pressKey(request), /no longer active/)
+  data.GetVariablesByDevice = '<variables><variable name="POWER_STATE">1</variable><variable name="CURRENT_VIDEO_DEVICE">40</variable></variables>'
+  await control.pressKey(request)
+  data.GetVariablesByDevice = data.GetVariablesByDevice.replace('>1<', '>0<')
+  await assert.rejects(control.pressKey(request), /no longer active/)
+  assert.deepEqual(director.log.filter(([method]) => method === 'SendToDevice'), [['SendToDevice', 40, 'PLAY']])
+})
+
 test('disconnecting closes the session and reconnecting replaces it', async () => {
   const director = fakeDirector()
   const control = createControl4({ createConnection: director.createConnection })

@@ -31,7 +31,26 @@ test('reads visible rooms and custom buttons from the project', () => {
     <source><id>298</id><type>HDMI</type></source><source><id>4294966298</id><type>SPECIAL_AUDIO</type></source>
     <source><id>284</id><type>STEREO</type></source><source><id>298</id><type>HDMI</type></source></sources></c4soap>`)
   assert.deepEqual(readSources(sources, project.names), [{ id: 298, name: 'Chapel PC' }, { id: 284, name: 'Chapel Microphones' }])
-  assert.deepEqual(readProject(parseXML('<c4soap name="GetItems" result="1"/>')), { rooms: [], buttons: [], buttonsAgentId: null, names: new Map() })
+  assert.deepEqual(readProject(parseXML('<c4soap name="GetItems" result="1"/>')), { rooms: [], remotes: [], buttons: [], buttonsAgentId: null, names: new Map() })
+})
+
+test('only configured AV remotes are offered, not generic keys for passive or hidden inputs', () => {
+  const driver = (id, proxy, config) => `<item><id>${id}</id><type>6</type><devicedata><config>${config}</config></devicedata>
+    <subitems><item><id>${id + 1}</id><type>7</type><name>${proxy}</name><devicedata><control>${proxy}</control>
+      <commands><command><name>PLAY</name></command></commands></devicedata></item></subitems></item>`
+  const ir = '<irsection><ircodes><ircode><id>30</id><name>Input</name><pattern>pulse</pattern></ircode></ircodes></irsection>'
+  const receiver = `<commands><command><name>ENHANCER OFF</name></command>
+    <command><name>SCENE TV</name><params><param/></params></command><command><name>RESET</name></command></commands>`
+  const project = readProject(parseXML(`<items>
+    <item><id>17</id><type>8</type><subitems>
+      ${driver(30, 'tv', ir)}${driver(32, 'dvd', '<irsection><ircodes/></irsection>')}
+      ${driver(34, 'receiver', receiver)}${driver(36, 'controller', ir)}
+    </subitems></item>
+    <item><id>20</id><type>8</type><state>${roomState('True')}</state><subitems>${driver(40, 'tv', ir)}</subitems></item>
+  </items>`))
+  assert.deepEqual(project.remotes.map(remote => [remote.id, remote.keys.map(key => key.name)]), [
+    [30, ['Input']], [34, ['ENHANCER OFF']], [35, ['PLAY']]
+  ])
 })
 
 test('reads room status and the Director version', () => {
@@ -40,7 +59,7 @@ test('reads room status and the Director version', () => {
     variable('POWER_STATE', 1), variable('CURRENT_VIDEO_DEVICE', 298), variable('CURRENT_AUDIO_DEVICE', 0),
     variable('CURRENT_VOLUME', 35), variable('IS_MUTED', 1), variable('HAS_DISCRETE_VOLUME', 1), variable('HAS_DISCRETE_MUTE', 0)
   ].join('')}</variables></c4soap>`)
-  assert.deepEqual(readRoomStatus(status), { on: true, videoId: 298, audioId: null, volume: 35, muted: true, discreteVolume: true, discreteMute: false, linked: false })
+  assert.deepEqual(readRoomStatus(status), { on: true, videoId: 298, audioId: null, volumeDeviceId: null, volume: 35, muted: true, discreteVolume: true, discreteMute: false, linked: false })
   const linked = readRoomStatus(parseXML(`<variables>${variable('CURRENT_VOLUME', -1)}${variable('MUTE_IS_LINKED', 1)}</variables>`))
   assert.equal(linked.volume, null)
   assert.equal(linked.linked, true)

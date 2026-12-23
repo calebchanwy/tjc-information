@@ -70,6 +70,10 @@ function createControl4IPC({ ipcMain, isAdminFrame, backend, getEnabled, setEnab
     return { roomId: id(value.roomId), kind: value.kind, sourceId: id(value.sourceId) }
   }, options => backend.selectSource(options))
   register('press-button', id, buttonId => backend.pressButton(buttonId))
+  register('press-key', value => {
+    object(value, ['roomId', 'remoteId', 'keyId'])
+    return { roomId: id(value.roomId), remoteId: id(value.remoteId), keyId: id(value.keyId) }
+  }, options => backend.pressKey(options))
   register('room-off', id, roomId => backend.roomOff(roomId))
   register('set-muted', value => {
     object(value, ['roomId', 'muted'])

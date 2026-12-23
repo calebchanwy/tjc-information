@@ -10,7 +10,7 @@ function setup(onSetEnabled = () => {}) {
   let enabled = false
   const saved = { controller: undefined }
   const backend = Object.fromEntries([
-    'getRoom', 'getRoomStatuses', 'selectSource', 'pressButton', 'roomOff', 'setMuted', 'setVolume', 'stepVolume', 'disconnect'
+    'getRoom', 'getRoomStatuses', 'selectSource', 'pressButton', 'pressKey', 'roomOff', 'setMuted', 'setVolume', 'stepVolume', 'disconnect'
   ].map(name => [name, async value => { calls.push([name, value]); return name }]))
   backend.connect = async value => { calls.push(['connect', value]); return { ...value, version: '2.9.0' } }
   createControl4IPC({
@@ -90,6 +90,18 @@ test('Control4 IPC serializes disconnect with in-flight operations', async () =>
   await disabling
   assert.equal(disconnected, true)
   assert.equal(await invoke('get-enabled'), false)
+})
+
+test('remote requests take room, device and key IDs, never commands from the renderer', async () => {
+  const { invoke, calls } = setup()
+  const request = { roomId: 22, remoteId: 52, keyId: 139 }
+  await assert.rejects(invoke('press-key', request), /disabled/)
+  await invoke('set-enabled', true)
+  await assert.rejects(invoke('press-key', request, {}), /Control Center/)
+  await assert.rejects(invoke('press-key', { ...request, command: 'anything' }), /Invalid/)
+  await assert.rejects(invoke('press-key', { ...request, keyId: 'PLAY' }), /ID/)
+  await invoke('press-key', request)
+  assert.deepEqual(calls, [['pressKey', request]])
 })
 
 test('Control4 IPC rechecks the sender before queued work begins', async () => {
