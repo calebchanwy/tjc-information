@@ -65,6 +65,9 @@ window.initControl4 = function () {
       get(id).setAttribute('aria-pressed', String(panel === kind))
       get(panel).hidden = panel !== kind
     }
+    get('remote').setAttribute('aria-pressed', String(kind === 'remotes'))
+    get('remotes').hidden = kind !== 'remotes'
+    get('shortcuts').hidden = get('room-help').hidden = kind === 'remotes'
   }
 
   function roomAction(room, perform) {
@@ -160,6 +163,7 @@ window.initControl4 = function () {
     }
     const hasSources = room.video.length || room.audio.length
     i18n.setText(get('room-help'), !hasSources ? 'control4.noChoices' : state.on ? 'control4.switchHelp' : 'control4.roomHelp')
+    updateRemotes(room)
   }
   async function refreshStatuses() {
     const snapshot = await api.getRoomStatuses()
@@ -183,11 +187,13 @@ window.initControl4 = function () {
     })
   }
   async function openRoom(room) {
-    const { video, audio, status: state } = await api.getRoom(room.id)
+    const { video, audio, remotes, status: state } = await api.getRoom(room.id)
     for (const entry of rooms.values()) entry.choice.setAttribute('aria-pressed', String(entry === room))
     current = room
     room.video = video
     room.audio = audio
+    room.remotes = remotes
+    room.available = null
     get('room-name').textContent = room.name
     updateRoomVolume = volumeControls(get('room-volume'), room)
     for (const [, kind] of activities) {
@@ -197,7 +203,7 @@ window.initControl4 = function () {
         return option
       }))
     }
-    showActivity(audio.length && (!video.length || (state.on && state.audioId && !state.videoId)) ? 'audio' : 'video')
+    showActivity(defaultActivity(room, state))
     showButtons(get('shortcuts'), session.buttons.filter(item => item.roomId === room.id), true)
     showStatus(room, state)
     get('detail').hidden = false
@@ -224,6 +230,126 @@ window.initControl4 = function () {
       get('mixer').append(row)
     }
     get('show-rooms').disabled = get('show-volumes').disabled = !rooms.size
+  }
+
+  function defaultActivity(room, state) {
+    if (!room.video.length && !room.audio.length && room.remotes.some(remote => !remote.source)) return 'remotes'
+    if (room.audio.length && (!room.video.length || (state.on && state.audioId && !state.videoId))) return 'audio'
+    return 'video'
+  }
+  function updateRemotes(room) {
+    const { on, videoId, audioId } = room.status
+    const available = room.remotes.filter(remote => !remote.source || (on && (remote.id === videoId || remote.id === audioId)))
+    if (room.available?.length === available.length && available.every((remote, i) => room.available[i] === remote)) return
+    room.available = available
+    get('remote').hidden = !available.length
+    const picker = get('devices')
+    picker.hidden = available.length < 2
+    picker.replaceChildren()
+    get('keys').replaceChildren()
+    if (!available.length) {
+      if (!get('remotes').hidden) showActivity(defaultActivity(room, room.status))
+      return
+    }
+    function choose(device) {
+      room.device = device
+      for (const option of picker.children) option.setAttribute('aria-pressed', String(Number(option.dataset.id) === device.id))
+      get('remote-name').textContent = device.name
+      showKeys(room, device)
+    }
+    for (const remote of available) {
+      const option = button(remote.name, () => choose(remote))
+      option.dataset.id = String(remote.id)
+      picker.append(option)
+    }
+    if (!get('remotes').hidden && available.includes(room.device)) choose(room.device)
+    else choose(available.find(remote => remote.source) ?? available[0])
+  }
+
+  const pad = {
+    MENU: 'control4.menu', UP: 'control4.up', INFO: 'control4.info',
+    LEFT: 'control4.left', ENTER: 'control4.ok', RIGHT: 'control4.right',
+    CANCEL: 'control4.back', DOWN: 'control4.down', GUIDE: 'control4.guide'
+  }
+  const arrows = { UP: '↑', DOWN: '↓', LEFT: '←', RIGHT: '→' }
+  const transport = {
+    SKIP_REV: 'control4.previous', SCAN_REV: 'control4.rewind', PLAY: 'control4.play', PAUSE: 'control4.pause',
+    STOP: 'control4.stop', SCAN_FWD: 'control4.fastForward', SKIP_FWD: 'control4.next'
+  }
+  const channels = { CHANNEL_DOWN: 'control4.channelDown', CHANNEL_UP: 'control4.channelUp', RECALL: 'control4.recall' }
+  const sound = { VOLUME_DOWN: 'control4.volumeDown', VOLUME_UP: 'control4.volumeUp', MUTE_TOGGLE: 'control4.toggleMute', MUTE: 'control4.mute' }
+  const power = {
+    POWER_ON: 'control4.powerOn', POWER_OFF: 'control4.powerOff', POWER_TOGGLE: 'control4.togglePower',
+    TOGGLE_INPUT: 'control4.toggleInput'
+  }
+  const aliases = {
+    PULSE_CH_UP: 'CHANNEL_UP', PULSE_CH_DOWN: 'CHANNEL_DOWN', FAST_FWD: 'SCAN_FWD', FAST_REV: 'SCAN_REV',
+    SELECT: 'ENTER', BACK: 'CANCEL', INPUT_TOGGLE: 'TOGGLE_INPUT'
+  }
+  function showKeys(room, device) {
+    const keys = get('keys')
+    keys.replaceChildren()
+    const remaining = new Map()
+    const more = element('div', 'control-actions control4-tiles')
+    for (const key of device.keys) {
+      const code = key.name.toUpperCase().replace(/[ _]+/g, '_')
+      const name = aliases[code] ?? code
+      const node = button(key.name.replaceAll('_', ' '), () => {
+        if (/POWER|INPUT|HDMI|^SCENE_/.test(name) &&
+            !window.confirm(i18n.t('control4.confirmKey', { key: node.textContent, device: device.name }))) return
+        return roomAction(room, () => api.pressKey({ roomId: room.id, remoteId: device.id, keyId: key.id }))
+      })
+      node.dataset.key = name
+      if (remaining.has(name)) more.append(node)
+      else remaining.set(name, node)
+    }
+    function row(parent, labels) {
+      const group = element('div', 'control-actions')
+      for (const [code, phrase] of Object.entries(labels)) {
+        const node = remaining.get(code)
+        if (!node) continue
+        remaining.delete(code)
+        if (arrows[code]) {
+          node.textContent = arrows[code]
+          i18n.setAttribute(node, 'aria-label', phrase)
+        } else i18n.setText(node, phrase)
+        group.append(node)
+      }
+      if (group.children.length) parent.append(group)
+    }
+    const main = element('div', 'control4-key-groups')
+    const controls = element('div', 'control4-key-rows')
+    row(main, pad)
+    for (const labels of [transport, channels, sound, power]) row(controls, labels)
+    if (controls.children.length) main.append(controls)
+    if (main.children.length) keys.append(main)
+    const numbers = element('div', 'control-actions control4-numbers')
+    for (const digit of '1234567890') {
+      const code = `NUMBER_${digit}`
+      const node = remaining.get(code)
+      if (!node) continue
+      node.textContent = digit
+      numbers.append(node)
+      remaining.delete(code)
+    }
+    function expandable(phrase, content) {
+      const section = element('details')
+      const title = element('summary')
+      i18n.setText(title, phrase)
+      section.append(title, content)
+      keys.append(section)
+    }
+    const inputs = element('div', 'control-actions control4-tiles')
+    for (const [name, node] of remaining) {
+      if (/INPUT|^HDMI_\d+$/.test(name)) inputs.append(node)
+      else more.append(node)
+    }
+    if (inputs.children.length) expandable('control4.inputs', inputs)
+    if (numbers.children.length) expandable('control4.numbers', numbers)
+    if (more.children.length) {
+      if (main.children.length) expandable('control4.moreKeys', more)
+      else keys.append(more)
+    }
   }
 
   function press(item, macro = false) {
@@ -264,7 +390,7 @@ window.initControl4 = function () {
     current = null
     updateRoomVolume = null
     rooms.clear()
-    for (const id of ['room', 'mixer', 'video', 'audio', 'room-volume', 'buttons', 'shortcuts', 'macro-list']) get(id).replaceChildren()
+    for (const id of ['room', 'mixer', 'video', 'audio', 'room-volume', 'devices', 'keys', 'buttons', 'shortcuts', 'macro-list']) get(id).replaceChildren()
     get('detail').hidden = true
     get('macros').open = false
     i18n.setText(get('connection'), '')
@@ -327,6 +453,7 @@ window.initControl4 = function () {
   get('off').addEventListener('click', () => roomAction(current, () => api.roomOff(current.id)))
   for (const page of pages) get(`show-${page}`).addEventListener('click', () => showPage(page))
   for (const [id, kind] of activities) get(id).addEventListener('click', () => showActivity(kind))
+  get('remote').addEventListener('click', () => showActivity('remotes'))
   api.getEnabled().then(async value => {
     showEnabled(value)
     setBusy(false)

@@ -169,6 +169,7 @@ test('Watch and Listen expose choices without changing the room until a source i
   await settle()
   await element('connect').fire('click')
   assert.equal(element('room-status').textContent, 'control4.roomOff')
+  assert.equal(element('remote').hidden, true)
   assert.equal(element('video').hidden, false)
   assert.equal(element('audio').hidden, true)
   await element('listen').fire('click')
@@ -289,4 +290,41 @@ test('the mixer targets each room, including audio-only and relative-volume room
   assert.equal(element('rooms').hidden, false)
   assert.equal(element('room-name').textContent, other.name)
   assert.equal(element('shortcuts').children[1].children[0].textContent, 'Projector On')
+})
+
+test('remotes follow the active source, retain room devices and confirm direct power changes', async () => {
+  const calls = []
+  const player = { id: 40, name: 'Player', source: true, keys: [{ id: 1, name: 'PLAY' }, { id: 2, name: 'NUMBER_1' }] }
+  const tv = { id: 52, name: 'TV', source: false, keys: [{ id: 101, name: 'Power On' }, { id: 113, name: 'Up' }] }
+  const on = { ...room22.status, on: true, videoId: 40 }
+  const api = {
+    getEnabled: async () => true,
+    connect: async () => session,
+    getRoom: async () => ({ ...room22, remotes: [tv, player] }),
+    selectSource: async () => on,
+    pressKey: async options => { calls.push(options); return on }
+  }
+  const { element } = setup(api, { confirm: () => false })
+  const key = name => element('keys').querySelectorAll('button').find(node => node.dataset.key === name)
+  await settle()
+  await element('connect').fire('click')
+  await element('remote').fire('click')
+  assert.equal(element('remote-name').textContent, 'TV')
+  assert.equal(key('PLAY'), undefined)
+  await key('POWER_ON').fire('click')
+  assert.equal(calls.length, 0)
+  await element('watch').fire('click')
+  await element('video').children[0].fire('click')
+  await element('remote').fire('click')
+  assert.equal(element('remote-name').textContent, 'Player')
+  assert.equal(key('NUMBER_1').textContent, '1')
+  await key('PLAY').fire('click')
+  await element('devices').children[0].fire('click')
+  await key('UP').fire('click')
+  assert.deepEqual(plain(calls), [
+    { roomId: 22, remoteId: 40, keyId: 1 }, { roomId: 22, remoteId: 52, keyId: 113 }
+  ])
+  await element('refresh').fire('click')
+  assert.equal(element('devices').hidden, true)
+  assert.equal(key('PLAY'), undefined)
 })

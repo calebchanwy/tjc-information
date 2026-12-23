@@ -52,10 +52,20 @@
             <strong data-i18n="control4.listen">Listen</strong>
             <span id="control4-audio-name"></span>
           </button>
+          <button id="control4-remote" type="button" aria-controls="control4-remotes" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="3"/><circle cx="12" cy="9" r="3"/><path d="M10 15h.1m3.9 0h.1M10 18h.1m3.9 0h.1"/></svg>
+            <strong data-i18n="control4.remotes">Remotes</strong>
+            <span id="control4-remote-name"></span>
+          </button>
         </div>
         <p id="control4-room-help" class="control-help"></p>
         <div class="control-actions control4-tiles" id="control4-video" role="group" aria-labelledby="control4-watch"></div>
         <div class="control-actions control4-tiles" id="control4-audio" role="group" aria-labelledby="control4-listen" hidden></div>
+        <div id="control4-remotes" hidden>
+          <div id="control4-devices" class="control-actions"></div>
+          <p class="control-help" data-i18n="control4.remoteHelp">These keys control the device directly. A shared player may be heard in other rooms.</p>
+          <div id="control4-keys" role="group" aria-labelledby="control4-remote-name"></div>
+        </div>
         <div id="control4-shortcuts"></div>
       </section>
     </div>
