@@ -10,22 +10,17 @@ window.initControl4 = function () {
   const status = get('status')
   const tab = document.querySelector('[data-tab="Control4"]')
   const host = get('host')
-  const password = get('password')
-  const username = get('username')
-  const remember = get('remember')
-  const trust = get('trust')
-  const fingerprint = get('fingerprint')
+  const port = get('port')
   const room = get('room')
-  const scene = get('scene')
   const video = get('video')
   const audio = get('audio')
+  const roomStatus = get('room-status')
+  const buttonList = get('buttons')
   let enabled = false
   let busy = false
-  let checkedHost = ''
-  let inventory = { scenes: [], rooms: [] }
-  let sources = { video: [], audio: [] }
-  let sourceRequest = 0
-  let savedAccount = null
+  let session = null
+  let current = null
+  let roomRequest = 0
 
   function message(key, error = false, params) {
     i18n.setText(status, key, params)
@@ -34,33 +29,85 @@ window.initControl4 = function () {
   function failure(error) {
     message('control4.failed', true, { error: error.message })
   }
-  function options(select, choices) {
+  function options(select, choices, selected) {
     select.replaceChildren()
     select.add(new Option(i18n.t(choices.length ? 'control4.choose' : 'control4.noChoices'), ''))
     for (const choice of choices) select.add(new Option(choice.name, String(choice.id)))
-    select.value = ''
+    select.value = choices.some(choice => choice.id === selected) ? String(selected) : ''
   }
   function refreshButtons() {
-    get('inspect').disabled = busy
-    get('connect').disabled = busy || !trust.checked || !fingerprint.textContent || checkedHost !== host.value.trim()
+    get('connect').disabled = busy
     get('disconnect').disabled = busy
-    get('forget').disabled = busy
-    get('activate').disabled = busy || !scene.value
-    get('apply').disabled = busy || !room.value || (!video.value && !audio.value)
+    get('watch').disabled = busy || !current || !video.value
+    get('listen').disabled = busy || !current || !audio.value
+    for (const button of buttonList.querySelectorAll('button')) button.disabled = busy
     setting.disabled = busy || !api
   }
+  function sourceName(list, id) {
+    if (!id) return i18n.t('control4.none')
+    return list.find(source => source.id === id)?.name ?? `#${id}`
+  }
+  function showRoomStatus() {
+    if (!current) {
+      i18n.setText(roomStatus, '')
+      return
+    }
+    const { status: state, video: videoSources, audio: audioSources } = current
+    if (!state.on) {
+      i18n.setText(roomStatus, 'control4.roomOff')
+      return
+    }
+    i18n.setText(roomStatus, 'control4.roomOn', {
+      video: sourceName(videoSources, state.videoId),
+      audio: sourceName(audioSources, state.audioId),
+      volume: state.muted ? i18n.t('control4.muted') : String(state.volume ?? '–')
+    })
+  }
+  function showRoom(details) {
+    current = details
+    options(video, details?.video ?? [], details?.status.on ? details.status.videoId : null)
+    options(audio, details?.audio ?? [], details?.status.on ? details.status.audioId : null)
+    showRoomStatus()
+  }
+  function showButtons(buttons) {
+    const groups = new Map()
+    for (const button of buttons) {
+      const key = `${button.room ?? ''}\n${button.screen}`
+      if (!groups.has(key)) groups.set(key, { room: button.room, screen: button.screen, buttons: [] })
+      groups.get(key).buttons.push(button)
+    }
+    buttonList.replaceChildren()
+    if (!groups.size) {
+      const empty = document.createElement('p')
+      empty.className = 'control-help'
+      i18n.setText(empty, 'control4.noButtons')
+      buttonList.append(empty)
+    }
+    for (const group of groups.values()) {
+      const heading = document.createElement('h4')
+      if (group.room) i18n.setText(heading, 'control4.roomScreen', { room: group.room, screen: group.screen })
+      else i18n.setPlainText(heading, group.screen)
+      const actions = document.createElement('div')
+      actions.className = 'control-actions'
+      for (const button of group.buttons) {
+        const element = document.createElement('button')
+        element.type = 'button'
+        element.textContent = button.name
+        element.addEventListener('click', () => press(button))
+        actions.append(element)
+      }
+      buttonList.append(heading, actions)
+    }
+  }
   function reset() {
-    sourceRequest++
-    inventory = { scenes: [], rooms: [] }
-    sources = { video: [], audio: [] }
-    password.value = ''
-    trust.checked = false
-    checkedHost = ''
-    fingerprint.textContent = ''
-    get('certificate').hidden = true
+    roomRequest++
+    session = null
+    showRoom(null)
+    options(room, [])
+    buttonList.replaceChildren()
+    i18n.setText(get('connection'), '')
     get('login').hidden = false
     get('controls').hidden = true
-    for (const select of [scene, room, video, audio]) options(select, [])
     refreshButtons()
   }
   function showEnabled(value) {
@@ -82,16 +129,23 @@ window.initControl4 = function () {
       refreshButtons()
     }
   }
-  async function loadSavedAccount() {
-    savedAccount = await api.getSavedAccount()
-    if (savedAccount && !username.value) username.value = savedAccount.username
+  function press(button) {
+    if (!window.confirm(i18n.t('control4.confirmPress', { name: button.name }))) return
+    return run(async () => {
+      await api.pressButton(button.id)
+      message('control4.pressed', false, { name: button.name })
+      if (current) await loadRoom()
+    })
   }
-  async function restoreSavedAccount() {
-    try {
-      await loadSavedAccount()
-    } catch (error) {
-      failure(error)
+  async function loadRoom() {
+    const request = ++roomRequest
+    const roomId = Number(room.value)
+    if (!roomId) {
+      showRoom(null)
+      return
     }
+    const details = await api.getRoom(roomId)
+    if (request === roomRequest) showRoom(details)
   }
   if (!api) {
     i18n.setText(settingStatus, 'control4.desktopOnly')
@@ -107,125 +161,54 @@ window.initControl4 = function () {
       setting.checked = previous
       i18n.setText(settingStatus, 'control4.failed', { error: error.message })
       settingStatus.classList.add('error')
-      return
     }
-    if (enabled) await restoreSavedAccount()
-  }))
-  host.addEventListener('input', () => {
-    checkedHost = ''
-    fingerprint.textContent = ''
-    trust.checked = false
-    get('certificate').hidden = true
-    refreshButtons()
-  })
-  trust.addEventListener('change', refreshButtons)
-  get('inspect').addEventListener('click', () => run(async () => {
-    checkedHost = ''
-    trust.checked = false
-    fingerprint.textContent = ''
-    get('certificate').hidden = true
-    const address = host.value.trim()
-    const certificate = await api.inspectCertificate(address)
-    if (address !== host.value.trim()) return
-    checkedHost = address
-    fingerprint.textContent = certificate.fingerprint
-    get('certificate').hidden = false
-    message('')
   }))
   get('connect').addEventListener('click', () => run(async () => {
     message('control4.working')
-    const accountName = username.value.trim()
-    const enteredPassword = password.value
-    try {
-      inventory = await api.connect({
-        host: checkedHost,
-        username: accountName,
-        password: enteredPassword,
-        fingerprint: fingerprint.textContent,
-        remember: remember.checked,
-        useSaved: remember.checked && !enteredPassword && savedAccount?.username === accountName
-      })
-      if (remember.checked && enteredPassword) savedAccount = { username: accountName }
-    } catch (error) {
-      if (remember.checked && enteredPassword) {
-        try {
-          await loadSavedAccount()
-        } catch (storageError) {
-          throw new Error(`${error.message} ${storageError.message}`)
-        }
-      }
-      throw error
-    } finally {
-      password.value = ''
-    }
-    options(scene, inventory.scenes)
-    options(room, inventory.rooms)
-    options(video, [])
-    options(audio, [])
+    session = await api.connect({ host: host.value.trim(), port: Number(port.value) })
+    options(room, session.rooms)
+    showRoom(null)
+    showButtons(session.buttons)
+    i18n.setText(get('connection'), 'control4.connected', { host: session.host, version: session.version ?? '?' })
     get('login').hidden = true
     get('controls').hidden = false
-    message('control4.connected')
-  }))
-  get('forget').addEventListener('click', () => run(async () => {
-    await api.forgetAccount()
-    savedAccount = null
-    username.value = ''
-    password.value = ''
-    message('control4.forgotten')
+    message('')
   }))
   get('disconnect').addEventListener('click', () => run(async () => {
     await api.disconnect()
     reset()
     message('control4.disconnected')
   }))
-  scene.addEventListener('change', refreshButtons)
-  get('activate').addEventListener('click', () => run(async () => {
-    const selected = inventory.scenes.find(item => String(item.id) === scene.value)
-    if (!selected) return
-    await api.activateScene(selected.id)
-    message('control4.sceneDone')
-  }))
-  room.addEventListener('change', async () => {
-    const request = ++sourceRequest
-    sources = { video: [], audio: [] }
-    options(video, [])
-    options(audio, [])
+  room.addEventListener('change', () => {
+    showRoom(null)
     refreshButtons()
-    const selected = inventory.rooms.find(item => String(item.id) === room.value)
-    if (!selected) return
-    try {
-      const result = await api.getRoomSources(selected.id)
-      if (request !== sourceRequest) return
-      sources = result
-      options(video, sources.video)
-      options(audio, sources.audio)
-      message('control4.connected')
-    } catch (error) {
-      if (request === sourceRequest) failure(error)
-    } finally {
-      refreshButtons()
-    }
+    loadRoom().catch(failure).finally(refreshButtons)
   })
   video.addEventListener('change', refreshButtons)
   audio.addEventListener('change', refreshButtons)
+  for (const [id, kind, select] of [['watch', 'video', video], ['listen', 'audio', audio]]) {
+    get(id).addEventListener('click', () => run(async () => {
+      if (!current || !select.value) return
+      const details = current
+      roomRequest++
+      const state = await api.selectSource({ roomId: details.id, kind, sourceId: Number(select.value) })
+      if (current === details) {
+        current = { ...details, status: state }
+        showRoomStatus()
+      }
+      message('')
+    }))
+  }
   document.addEventListener('language-change', () => {
-    for (const select of [scene, room, video, audio]) {
+    for (const select of [room, video, audio]) {
       if (select.options.length) {
         select.options[0].textContent = i18n.t(select.options.length > 1 ? 'control4.choose' : 'control4.noChoices')
       }
     }
+    showRoomStatus()
   })
-  get('apply').addEventListener('click', () => run(async () => {
-    const selectedRoom = inventory.rooms.find(item => String(item.id) === room.value)
-    const selectedVideo = sources.video.find(item => String(item.id) === video.value)
-    const selectedAudio = sources.audio.find(item => String(item.id) === audio.value)
-    if (!selectedRoom || (!selectedVideo && !selectedAudio)) return
-    await api.setRoomSources({ roomId: selectedRoom.id, videoId: selectedVideo?.id, audioId: selectedAudio?.id })
-    message('control4.roomDone')
-  }))
-  api.getEnabled().then(async value => {
+  api.getEnabled().then(value => {
     showEnabled(value)
-    if (value) await restoreSavedAccount()
     refreshButtons()
   }).catch(error => {
     i18n.setText(settingStatus, 'control4.failed', { error: error.message })

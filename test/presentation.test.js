@@ -1798,8 +1798,6 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
       : name === './remote-control-bridge' ? require('../src/remote-control-bridge')
       : name === './control4' ? { createControl4: () => ({ disconnect() {} }) }
       : name === './control4-ipc' ? { createControl4IPC() {} }
-      : name === './control4-sidecar-client' ? { createSidecarClient() {} }
-      : name === './control4-credentials' ? { createControl4Credentials: () => ({}) }
       : name === './settings-store' ? {
         createSettingsStore: () => ({
           get controls() { return storedControls },

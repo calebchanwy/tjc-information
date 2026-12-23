@@ -1,4 +1,4 @@
-const { app, BrowserWindow, screen, ipcMain, shell, dialog, safeStorage } = require('electron')
+const { app, BrowserWindow, screen, ipcMain, shell, dialog } = require('electron')
 const path = require('path')
 const presentation = require('./presentation')
 const deviceSettings = require('./device-settings')
@@ -9,8 +9,6 @@ const { createRemoteControlBridge } = require('./remote-control-bridge')
 const { pathToFileURL } = require('node:url')
 const { createControl4 } = require('./control4')
 const { createControl4IPC } = require('./control4-ipc')
-const { createSidecarClient } = require('./control4-sidecar-client')
-const { createControl4Credentials } = require('./control4-credentials')
 const i18n = require('./i18n/i18n')
 
 const iconFile = { darwin: 'tjcbird-mac.png', win32: 'tjcbird.ico' }
@@ -41,25 +39,12 @@ let language = i18n.defaultLanguage
 const settingsDirectory = process.platform === 'darwin' && app.isPackaged && !app.commandLine.hasSwitch('user-data-dir')
   ? path.join(app.getPath('appData'), 'tjc-information') : app.getPath('userData')
 const store = createSettingsStore(settingsDirectory)
-const control4 = createControl4({
-  createClient: () => {
-    const binary = process.platform === 'win32' ? 'control4-sidecar.exe' : 'control4-sidecar'
-    if (!app.isPackaged && process.env.SIDECAR_PYTHON) {
-      return createSidecarClient({ executable: process.env.SIDECAR_PYTHON, args: [path.join(__dirname, 'control4-sidecar.py')] })
-    }
-    return createSidecarClient({
-      executable: app.isPackaged
-        ? path.join(process.resourcesPath, binary)
-        : path.join(__dirname, '..', 'build', 'control4-sidecar', 'dist', 'control4-sidecar', binary)
-    })
-  }
-})
+const control4 = createControl4()
 createControl4IPC({
   ipcMain,
   isAdminFrame: event => isAdminFrame(event) &&
     event.senderFrame.url === pathToFileURL(path.join(__dirname, 'admin.html')).href,
   backend: control4,
-  credentials: createControl4Credentials({ directory: settingsDirectory, safeStorage }),
   getEnabled: () => store.device?.control4Enabled === true,
   setEnabled: enabled => store.setControl4Enabled(enabled)
 })

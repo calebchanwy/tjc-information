@@ -1,85 +1,111 @@
-const tls = require('node:tls')
 const net = require('node:net')
-const { createHash } = require('node:crypto')
+const { createSoapConnection, DEFAULT_PORT } = require('./control4-soap')
+const { readProject, readSources, readRoomStatus, readVersion, readButtonProgram } = require('./control4-project')
 
-function validateHost(host) {
-  if (typeof host !== 'string' || !net.isIP(host)) throw new Error('Director address must be a valid IPv4 or IPv6 address.')
-  return host
+const SOURCE_KINDS = { video: 'SELECT_VIDEO_DEVICE', audio: 'SELECT_AUDIO_DEVICE' }
+
+function validateAddress({ host, port = DEFAULT_PORT } = {}) {
+  if (typeof host !== 'string' || !(net.isIP(host) || /^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*$/.test(host))) {
+    throw new Error('Enter the controller IP address or host name.')
+  }
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Enter a controller port between 1 and 65535.')
+  return { host, port }
 }
 
-function createControl4({ connectTLS = tls.connect, createClient } = {}) {
+const number = (name, value) => ({ name, type: 'number', value })
+
+function createControl4({ createConnection = createSoapConnection, wait = ms => new Promise(resolve => setTimeout(resolve, ms)) } = {}) {
+  let session = null
   let generation = 0
-  let trusted = null
-  let client = null
-  async function inspectCertificate(host) {
-    validateHost(host)
-    const request = ++generation
-    trusted = null
-    return new Promise((resolve, reject) => {
-      let done = false
-      let socket
-      function finish(error, certificate) {
-        if (done) return
-        done = true
-        if (socket) socket.destroy()
-        if (error) reject(error)
-        else if (request !== generation) reject(new Error('Certificate inspection was cancelled.'))
-        else {
-          trusted = { host, fingerprint: certificate.fingerprint }
-          resolve(certificate)
-        }
-      }
-      try {
-        socket = connectTLS({ host, port: 443, rejectUnauthorized: false }, () => {
-          const cert = socket.getPeerCertificate()
-          if (!cert?.raw?.length) return finish(new Error('Director did not provide a certificate.'))
-          const fingerprint = createHash('sha256').update(cert.raw).digest('hex').toUpperCase().match(/../g).join(':')
-          finish(null, { fingerprint })
-        })
-        socket.setTimeout(10000, () => finish(new Error('Director certificate inspection timed out.')))
-        socket.once('error', () => finish(new Error('Unable to inspect the director certificate.')))
-      } catch {
-        finish(new Error('Unable to inspect the director certificate.'))
-      }
-    })
-  }
-  async function connect({ host, username, password, fingerprint }) {
-    validateHost(host)
-    const normalized = value => value.replaceAll(':', '').toUpperCase()
-    if (!trusted || host !== trusted.host || normalized(fingerprint) !== normalized(trusted.fingerprint)) {
-      throw new Error('Inspect and confirm this director certificate before connecting.')
+
+  function active() {
+    if (!session?.connection.isOpen) {
+      session = null
+      throw new Error('Control4 is not connected. Connect to the controller again.')
     }
-    if (!createClient) throw new Error('The Control4 helper is unavailable.')
-    client?.close()
-    const active = createClient()
-    client = active
-    const request = generation
+    return session
+  }
+
+  function room(roomId) {
+    const found = active().rooms.find(entry => entry.id === roomId)
+    if (!found) throw new Error('That room is not in this Control4 project.')
+    return found
+  }
+
+  async function status(roomId) {
+    return readRoomStatus(await active().connection.call('GetVariablesByDevice', [number('iddevice', roomId)]))
+  }
+
+  async function sources(roomId) {
+    const current = active()
+    const cached = current.sources.get(roomId)
+    if (cached) return cached
+    const [video, audio] = [
+      readSources(await current.connection.sendToDevice(roomId, 'GET_WATCH_DEVICES'), current.names),
+      readSources(await current.connection.sendToDevice(roomId, 'GET_LISTEN_DEVICES'), current.names)
+    ]
+    const result = { video, audio }
+    if (session === current) current.sources.set(roomId, result)
+    return result
+  }
+
+  async function connect(address) {
+    const { host, port } = validateAddress(address)
+    disconnect()
+    const request = ++generation
+    const connection = createConnection({ host, port })
     try {
-      const inventory = await active.request('connect', { host, username, password, fingerprint })
-      if (request !== generation || client !== active) throw new Error('Control4 sign-in was cancelled.')
-      return inventory
+      await connection.open()
+      const version = readVersion(await connection.call('GetVersionInfo'))
+      const project = readProject(await connection.call('GetItems', [number('filter', 0)], { timeout: 60000 }))
+      if (request !== generation) throw new Error('Control4 connection was cancelled.')
+      session = { connection, ...project, sources: new Map() }
+      return {
+        host, port, version,
+        rooms: project.rooms,
+        buttons: project.buttons.map(({ id, name, screen, room: roomName }) => ({ id, name, screen, room: roomName }))
+      }
     } catch (error) {
-      active.close()
-      if (client === active) client = null
+      connection.close()
       throw error
     }
   }
-  function perform(method, params) {
-    if (!client) throw new Error('Control4 is not connected.')
-    return client.request(method, params)
+
+  async function getRoom(roomId) {
+    const found = room(roomId)
+    return { ...found, ...await sources(roomId), status: await status(roomId) }
   }
+
+  async function selectSource({ roomId, kind, sourceId }) {
+    room(roomId)
+    if (!SOURCE_KINDS[kind]) throw new Error('Unknown Control4 source type.')
+    if (!(await sources(roomId))[kind].some(source => source.id === sourceId)) {
+      throw new Error('That source is not available in this room.')
+    }
+    await active().connection.sendToDevice(roomId, SOURCE_KINDS[kind], [['deviceid', 'INT', sourceId]])
+    return status(roomId)
+  }
+
+  async function pressButton(buttonId) {
+    const current = active()
+    if (!current.buttons.some(button => button.id === buttonId)) throw new Error('That button is not in this Control4 project.')
+    const program = readButtonProgram(await current.connection.call('GetCodeItems', [
+      number('iddevice', current.buttonsAgentId), number('idevent', buttonId)
+    ]))
+    for (const step of program) {
+      if (step.delay !== undefined) await wait(step.delay)
+      else await active().connection.call('SendToDevice', [number('iddevice', step.deviceId), { name: 'data', type: 'xml', value: step.data }])
+    }
+    return { steps: program.length }
+  }
+
   function disconnect() {
     generation++
-    trusted = null
-    client?.close()
-    client = null
+    session?.connection.close()
+    session = null
   }
-  return {
-    inspectCertificate, connect, disconnect,
-    activateScene: sceneId => perform('activateScene', { sceneId }),
-    getRoomSources: roomId => perform('getRoomSources', { roomId }),
-    setRoomSources: options => perform('setRoomSources', options)
-  }
+
+  return { connect, disconnect, getRoom, selectSource, pressButton }
 }
 
-module.exports = { createControl4 }
+module.exports = { createControl4, validateAddress }

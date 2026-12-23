@@ -2,23 +2,19 @@ const test = require('node:test')
 const assert = require('node:assert/strict')
 const { createControl4IPC } = require('../src/control4-ipc')
 
+const address = { host: '192.168.1.20', port: 5020 }
+
 function setup(onSetEnabled = () => {}) {
   const handlers = new Map()
   const calls = []
   let enabled = false
-  let saved = null
   const backend = Object.fromEntries([
-    'inspectCertificate', 'connect', 'activateScene', 'getRoomSources', 'setRoomSources', 'disconnect'
+    'connect', 'getRoom', 'selectSource', 'pressButton', 'disconnect'
   ].map(name => [name, async value => { calls.push([name, value]); return name }]))
   createControl4IPC({
     ipcMain: { handle: (name, handler) => handlers.set(name, handler) },
     isAdminFrame: event => event.admin === true,
     backend,
-    credentials: {
-      load: async () => saved,
-      save: async value => { saved = value },
-      forget: () => { saved = null }
-    },
     getEnabled: () => enabled,
     setEnabled: value => { onSetEnabled(value); enabled = value }
   })
@@ -26,57 +22,38 @@ function setup(onSetEnabled = () => {}) {
   return { invoke, calls, backend }
 }
 
-test('saved credentials stay in the main process and survive failed connections', async () => {
-  const { invoke, backend } = setup()
-  await assert.rejects(invoke('saved-account'), /disabled/)
-  await invoke('set-enabled', true)
-  backend.connect = async () => { throw new Error('inventory failed') }
-  const input = {
-    host: '192.168.1.20', username: 'name', password: 'secret',
-    fingerprint: 'a'.repeat(64), remember: true
-  }
-  await assert.rejects(invoke('connect', input), /inventory failed/)
-  assert.deepEqual(await invoke('saved-account'), { username: 'name' })
-  let received
-  backend.connect = async options => { received = options; return true }
-  await invoke('connect', { ...input, password: '', useSaved: true })
-  assert.equal(received.password, 'secret')
-  await assert.rejects(invoke('connect', { ...input, username: 'other', password: '', useSaved: true }), /match/)
-  await invoke('forget-account')
-  assert.equal(await invoke('saved-account'), null)
-  await assert.rejects(invoke('connect', { ...input, password: '', useSaved: true }), /match/)
-})
-
 test('Control4 IPC only accepts the trusted admin frame and requires enabling', async () => {
   const { invoke, calls } = setup()
   await assert.rejects(invoke('get-enabled', undefined, {}), /Control Center/)
   await assert.rejects(invoke('set-enabled', true, {}), /Control Center/)
-  await assert.rejects(invoke('inspect-certificate', '192.168.1.20'), /disabled/)
+  await assert.rejects(invoke('connect', address), /disabled/)
   assert.equal(await invoke('get-enabled'), false)
   assert.equal(await invoke('set-enabled', true), true)
-  assert.equal(await invoke('inspect-certificate', '192.168.1.20'), 'inspectCertificate')
+  assert.equal(await invoke('connect', address), 'connect')
   assert.equal(await invoke('set-enabled', false), false)
-  await assert.rejects(invoke('activate-scene', 9), /disabled/)
-  assert.deepEqual(calls.map(call => call[0]), ['inspectCertificate', 'disconnect'])
+  await assert.rejects(invoke('press-button', 9), /disabled/)
+  assert.deepEqual(calls.map(call => call[0]), ['connect', 'disconnect'])
 })
 
 test('Control4 IPC accepts only narrow request shapes and valid IDs', async () => {
   const { invoke, calls } = setup()
   await invoke('set-enabled', true)
-  const fingerprint = 'AB:'.repeat(31) + 'AB'
-  const credentials = { host: '192.168.1.20', username: 'name', password: 'secret', fingerprint }
-  await assert.rejects(invoke('connect', { ...credentials, command: 'arbitrary' }), /Invalid/)
-  await assert.rejects(invoke('connect', { ...credentials, fingerprint: 'bad' }), /fingerprint/)
-  await assert.rejects(invoke('activate-scene', '../3'), /ID/)
-  await assert.rejects(invoke('get-room-sources', -1), /ID/)
-  await assert.rejects(invoke('set-room-sources', { roomId: 3 }), /source/)
-  await assert.rejects(invoke('set-room-sources', { roomId: 3, audioId: 1, command: 'arbitrary' }), /Invalid/)
+  await assert.rejects(invoke('connect', { ...address, command: 'arbitrary' }), /Invalid/)
+  await assert.rejects(invoke('connect', { host: '192.168.1.20\n', port: 5020 }), /address/)
+  await assert.rejects(invoke('connect', { host: '192.168.1.20', port: 70000 }), /port/)
+  await assert.rejects(invoke('connect', { host: '192.168.1.20' }), /port/)
+  await assert.rejects(invoke('press-button', '../3'), /ID/)
+  await assert.rejects(invoke('get-room', -1), /ID/)
+  await assert.rejects(invoke('select-source', { roomId: 3, kind: 'lights', sourceId: 4 }), /source type/)
+  await assert.rejects(invoke('select-source', { roomId: 3, kind: 'video', sourceId: 4, command: 'x' }), /Invalid/)
   assert.equal(calls.length, 0)
-  await invoke('connect', credentials)
-  await invoke('activate-scene', 5)
-  await invoke('get-room-sources', 3)
-  await invoke('set-room-sources', { roomId: 3, videoId: 4, audioId: 6 })
-  assert.deepEqual(calls.map(call => call[0]), ['connect', 'activateScene', 'getRoomSources', 'setRoomSources'])
+  await invoke('connect', address)
+  await invoke('press-button', 102)
+  await invoke('get-room', 22)
+  await invoke('select-source', { roomId: 22, kind: 'audio', sourceId: 95 })
+  assert.deepEqual(calls, [
+    ['connect', address], ['pressButton', 102], ['getRoom', 22], ['selectSource', { roomId: 22, kind: 'audio', sourceId: 95 }]
+  ])
 })
 
 test('Control4 IPC serializes disconnect with in-flight operations', async () => {
@@ -86,9 +63,7 @@ test('Control4 IPC serializes disconnect with in-flight operations', async () =>
   let disconnected = false
   backend.connect = () => new Promise(resolve => { finish = resolve })
   backend.disconnect = async () => { disconnected = true }
-  const connecting = invoke('connect', {
-    host: '192.168.1.20', username: 'name', password: 'secret', fingerprint: 'a'.repeat(64)
-  })
+  const connecting = invoke('connect', address)
   await Promise.resolve()
   const disabling = invoke('set-enabled', false)
   await Promise.resolve()
@@ -106,11 +81,11 @@ test('Control4 IPC rechecks the sender before queued work begins', async () => {
   let finish
   let markStarted
   const started = new Promise(resolve => { markStarted = resolve })
-  backend.inspectCertificate = () => new Promise(resolve => { finish = resolve; markStarted() })
-  const first = invoke('inspect-certificate', '192.168.1.20')
+  backend.connect = () => new Promise(resolve => { finish = resolve; markStarted() })
+  const first = invoke('connect', address)
   await started
   const sender = { admin: true }
-  const second = invoke('activate-scene', 5, sender)
+  const second = invoke('press-button', 5, sender)
   sender.admin = false
   finish()
   await first
@@ -126,7 +101,5 @@ test('disabling destroys the session before persisting the disabled flag', async
   assert.equal(await invoke('set-enabled', false), false)
   assert.deepEqual(events, ['persist:true', 'disconnect', 'persist:false'])
   assert.equal(await invoke('get-enabled'), false)
-  await assert.rejects(invoke('connect', {
-    host: '192.168.1.20', username: 'name', password: 'secret', fingerprint: 'a'.repeat(64)
-  }), /disabled/)
+  await assert.rejects(invoke('connect', address), /disabled/)
 })

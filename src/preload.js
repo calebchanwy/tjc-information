@@ -5,13 +5,10 @@ if (process.argv.includes('--control4-admin') && process.isMainFrame) {
   contextBridge.exposeInMainWorld('control4', {
     getEnabled: () => ipcRenderer.invoke('control4:get-enabled'),
     setEnabled: enabled => ipcRenderer.invoke('control4:set-enabled', enabled),
-    inspectCertificate: host => ipcRenderer.invoke('control4:inspect-certificate', host),
-    getSavedAccount: () => ipcRenderer.invoke('control4:saved-account'),
-    forgetAccount: () => ipcRenderer.invoke('control4:forget-account'),
-    connect: options => ipcRenderer.invoke('control4:connect', options),
-    getRoomSources: roomId => ipcRenderer.invoke('control4:get-room-sources', roomId),
-    activateScene: sceneId => ipcRenderer.invoke('control4:activate-scene', sceneId),
-    setRoomSources: options => ipcRenderer.invoke('control4:set-room-sources', options),
+    connect: address => ipcRenderer.invoke('control4:connect', address),
+    getRoom: roomId => ipcRenderer.invoke('control4:get-room', roomId),
+    selectSource: options => ipcRenderer.invoke('control4:select-source', options),
+    pressButton: buttonId => ipcRenderer.invoke('control4:press-button', buttonId),
     disconnect: () => ipcRenderer.invoke('control4:disconnect')
   })
 }

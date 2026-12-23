@@ -33,8 +33,6 @@ function mainHarness(t) {
     'node:url': require('node:url'),
     './control4': { createControl4: () => ({ disconnect() {} }) },
     './control4-ipc': { createControl4IPC() {} },
-    './control4-sidecar-client': { createSidecarClient() {} },
-    './control4-credentials': { createControl4Credentials: () => ({}) },
     './presentation': { defaults: () => ({ type: 'welcome' }), normalize: data => ({ ...data }) },
     './device-settings': {},
     './settings-store': { createSettingsStore: () => store },

@@ -2,38 +2,35 @@
   <div class="settings-workspace">
     <section class="control-card" aria-labelledby="control4-title">
       <h2 id="control4-title" data-i18n="control4.title">Control4</h2>
-      <p class="control-help" data-i18n="control4.help">Sign in with your Control4 account to control this system. Sign-in uses Control4's online service; commands are sent to the local controller.</p>
-      <p class="control-help" data-i18n="control4.os29">Control4 OS 2.9 support is experimental and may not work with your controller.</p>
+      <p class="control-help" data-i18n="control4.help">Connects directly to the Control4 controller on this network. No Control4 account is needed.</p>
+      <p class="control-help" data-i18n="control4.securityHelp">The controller's local connection is not encrypted or password protected. Only use it on a trusted network.</p>
       <div id="control4-login">
         <div class="control-fields">
-          <label class="control-field" for="control4-host"><span data-i18n="control4.host">Controller IP address</span><input id="control4-host" type="text" value="192.168.1.20" autocomplete="off" /></label>
-          <label class="control-field" for="control4-username"><span data-i18n="control4.username">Control4 account email</span><input id="control4-username" type="email" autocomplete="username" /></label>
-          <label class="control-field" for="control4-password"><span data-i18n="control4.password">Password</span><input id="control4-password" type="password" autocomplete="current-password" /></label>
+          <label class="control-field" for="control4-host"><span data-i18n="control4.host">Controller address</span><input id="control4-host" type="text" value="192.168.1.20" autocomplete="off" spellcheck="false" /></label>
+          <label class="control-field" for="control4-port"><span data-i18n="control4.port">Port</span><input id="control4-port" type="number" min="1" max="65535" value="5020" /></label>
         </div>
-        <label class="control-field checkbox-field"><input id="control4-remember" type="checkbox" checked /><span data-i18n="control4.remember">Remember account securely on this device</span></label>
-        <p class="control-help" data-i18n="control4.sessionHelp">Credentials are saved when you attempt to sign in, even if connection fails. Leave the password blank to use the saved account. Disabling the integration does not delete it.</p>
-        <div class="control-actions"><button id="control4-forget" type="button" data-i18n="control4.forget">Forget saved account</button></div>
-        <div class="control-actions"><button id="control4-inspect" type="button" class="primary" data-i18n="control4.inspect">Check controller certificate</button></div>
-        <div id="control4-certificate" hidden>
-          <p class="control-help" data-i18n="control4.certHelp">Compare this SHA-256 fingerprint with the controller certificate using an independent trusted source. Do not continue if it differs.</p>
-          <p><strong id="control4-fingerprint"></strong></p>
-          <label class="control-field checkbox-field"><input id="control4-trust" type="checkbox" /><span data-i18n="control4.trust">I have verified this controller certificate</span></label>
-          <div class="control-actions"><button id="control4-connect" type="button" class="primary" disabled data-i18n="control4.connect">Sign in and connect</button></div>
-        </div>
+        <div class="control-actions"><button id="control4-connect" type="button" class="primary" data-i18n="control4.connect">Connect</button></div>
       </div>
       <div id="control4-controls" hidden>
+        <p id="control4-connection"></p>
         <div class="control-actions"><button id="control4-disconnect" type="button" data-i18n="control4.disconnect">Disconnect</button></div>
-        <h3 data-i18n="control4.scenes">Scenes</h3>
-        <div class="control-fields"><label class="control-field" for="control4-scene"><span data-i18n="control4.scene">Scene</span><select id="control4-scene"></select></label></div>
-        <div class="control-actions"><button id="control4-activate" type="button" data-i18n="control4.activate">Activate scene</button></div>
+        <h3 data-i18n="control4.buttons">Scenes and custom buttons</h3>
+        <p class="control-help" data-i18n="control4.buttonsHelp">These are the custom buttons from the Control4 touch screens. Pressing one runs its programming, which may change rooms across the building.</p>
+        <div id="control4-buttons"></div>
         <h3 data-i18n="control4.roomControls">Room audio and video</h3>
-        <p class="control-help" data-i18n="control4.roomHelp">Select a room and its video and audio sources. Applying may turn on the room and change its current sources.</p>
+        <p class="control-help" data-i18n="control4.roomHelp">Choosing a source turns the room on and switches it to that source.</p>
         <div class="control-fields">
           <label class="control-field" for="control4-room"><span data-i18n="control4.room">Room</span><select id="control4-room"></select></label>
+        </div>
+        <p id="control4-room-status" class="control-help" aria-live="polite"></p>
+        <div class="control-fields">
           <label class="control-field" for="control4-video"><span data-i18n="control4.video">Video source</span><select id="control4-video"></select></label>
           <label class="control-field" for="control4-audio"><span data-i18n="control4.audio">Audio source</span><select id="control4-audio"></select></label>
         </div>
-        <div class="control-actions"><button id="control4-apply" type="button" data-i18n="control4.apply">Apply room sources</button></div>
+        <div class="control-actions">
+          <button id="control4-watch" type="button" data-i18n="control4.watch">Watch</button>
+          <button id="control4-listen" type="button" data-i18n="control4.listen">Listen</button>
+        </div>
       </div>
       <p id="control4-status" class="control-status" role="status" aria-live="polite"></p>
     </section>

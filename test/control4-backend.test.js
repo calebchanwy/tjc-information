@@ -1,71 +1,119 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
-const { EventEmitter } = require('node:events')
-const { createHash } = require('node:crypto')
-const { createControl4 } = require('../src/control4')
+const { parseXML, escapeXML } = require('../src/control4-xml')
+const { createControl4, validateAddress } = require('../src/control4')
 
-function fakeTLS(raw) {
-  const sockets = []
-  function connect(options, ready) {
-    const socket = new EventEmitter()
-    socket.setTimeout = () => {}
-    socket.getPeerCertificate = () => ({ raw })
-    socket.destroy = () => { socket.destroyed = true }
-    socket.options = options
-    sockets.push(socket)
-    queueMicrotask(ready)
-    return socket
-  }
-  return { connect, sockets }
+const buttons = escapeXML(`<screens><screen roomid="0"><id>1</id><name>Scenes</name><buttons>
+  <button><id>102</id><name>Friday Night</name></button></buttons></screen></screens>`)
+const replies = {
+  GetVersionInfo: '<c4soap name="GetVersionInfo" result="1"><versions><version name="Director" version="2.9.0.528365-res"/></versions></c4soap>',
+  GetItems: `<c4soap name="GetItems" result="1"><systemitems><item><id>1</id><name>Church</name><type>1</type><subitems>
+    <item><id>22</id><name>1F Room 2</name><type>8</type><subitems>
+      <item><id>40</id><name>Apple TV</name><type>7</type></item><item><id>95</id><name>Wireless Mic</name><type>7</type></item></subitems></item>
+    <item><id>100111</id><name>Custom Buttons</name><type>9</type><state>${buttons}</state>
+      <devicedata><control>control4_agent_custombuttons</control></devicedata></item></subitems></item></systemitems></c4soap>`,
+  GET_WATCH_DEVICES: '<c4soap name="SendToDevice" result="1"><sources><source><id>40</id><type>HDMI</type></source></sources></c4soap>',
+  GET_LISTEN_DEVICES: '<c4soap name="SendToDevice" result="1"><sources><source><id>95</id><type>STEREO</type></source></sources></c4soap>',
+  GetVariablesByDevice: `<c4soap name="GetVariablesByDevice" result="1"><variables>
+    <variable name="POWER_STATE">1</variable><variable name="CURRENT_AUDIO_DEVICE">95</variable>
+    <variable name="CURRENT_VOLUME">60</variable><variable name="IS_MUTED">0</variable></variables></c4soap>`,
+  GetCodeItems: `<c4soap name="GetCodeItems" result="1"><codeitems><codeitem><id>0</id><device>0</device><type>1</type><subitems>
+    <codeitem><id>1</id><device>22</device><type>1</type><cmdcond><devicecommand><command>ROOM_OFF</command><params/></devicecommand></cmdcond></codeitem>
+    <codeitem><id>2</id><device>100000</device><type>1</type><cmdcond><devicecommand><command>DELAY</command><params>
+      <param><name>time</name><value type="INT"><static>1500</static></value></param></params></devicecommand></cmdcond></codeitem>
+    <codeitem><id>3</id><device>22</device><type>1</type><cmdcond><devicecommand><command>MUTE_ON</command><params/></devicecommand></cmdcond></codeitem>
+  </subitems></codeitem></codeitems></c4soap>`,
+  SendToDevice: '<c4soap name="SendToDevice" result="1"/>'
 }
 
-test('inspection accepts IPv4 and IPv6 addresses and returns the SHA-256 fingerprint', async () => {
-  const raw = Buffer.from('fake-certificate')
-  const transport = fakeTLS(raw)
-  const control = createControl4({ connectTLS: transport.connect })
-  await assert.rejects(control.inspectCertificate('example.com'), /valid IPv4 or IPv6/)
-  await assert.rejects(control.inspectCertificate('192.168.1.999'), /valid IPv4 or IPv6/)
-  for (const host of ['8.8.8.8', '127.0.0.1', '2001:db8::1', '::1']) {
-    await control.inspectCertificate(host)
-    assert.equal(transport.sockets.at(-1).options.host, host)
+function fakeDirector() {
+  const log = []
+  const connections = []
+  function createConnection(address) {
+    const connection = {
+      address, isOpen: false,
+      async open() { connection.isOpen = true },
+      async call(method, params = []) {
+        log.push([method, ...params.map(param => param.value)])
+        return parseXML(replies[method])
+      },
+      async sendToDevice(deviceId, command, params = []) {
+        log.push(['SendToDevice', deviceId, command, ...params.flat()])
+        return parseXML(replies[command] ?? replies.SendToDevice)
+      },
+      close() { connection.isOpen = false }
+    }
+    connections.push(connection)
+    return connection
   }
-  const result = await control.inspectCertificate('192.168.1.20')
-  const fingerprint = createHash('sha256').update(raw).digest('hex').toUpperCase().match(/../g).join(':')
-  assert.deepEqual(result, { fingerprint })
-  assert.deepEqual(transport.sockets.at(-1).options, {
-    host: '192.168.1.20', port: 443, rejectUnauthorized: false
-  })
-  assert.equal(transport.sockets.at(-1).destroyed, true)
-  await assert.rejects(control.connect({ host: '192.168.1.20', fingerprint: '00'.repeat(32) }), /confirm/)
-  await assert.rejects(control.connect({ host: '192.168.1.21', fingerprint }), /confirm/)
-  await assert.rejects(control.connect({ host: '192.168.1.20', fingerprint }), /helper is unavailable/)
-  assert.equal(transport.sockets.length, 5)
-  control.disconnect()
-  await assert.rejects(control.connect({ host: '192.168.1.20', fingerprint }), /confirm/)
-  assert.throws(() => control.activateScene(1), /not connected/)
-  assert.throws(() => control.getRoomSources(1), /not connected/)
-  assert.throws(() => control.setRoomSources({ roomId: 1, audioId: 2 }), /not connected/)
+  return { createConnection, log, connections }
+}
+
+test('validates controller addresses', () => {
+  assert.deepEqual(validateAddress({ host: '192.168.1.20' }), { host: '192.168.1.20', port: 5020 })
+  assert.deepEqual(validateAddress({ host: 'director.local', port: 5021 }), { host: 'director.local', port: 5021 })
+  for (const host of ['', 'bad host', '-x.local', 7]) assert.throws(() => validateAddress({ host }), /address/)
+  assert.throws(() => validateAddress({ host: '192.168.1.20', port: 0 }), /port/)
 })
 
-test('verified sign-in starts a helper and disconnect destroys its session', async () => {
-  const transport = fakeTLS(Buffer.from('fake-certificate'))
-  const calls = []
-  const helper = {
-    request: async (method, params) => {
-      calls.push({ method, params })
-      if (method === 'connect') return { scenes: [{ id: 1, name: 'Friday Night' }], rooms: [] }
-      return true
-    },
-    close: () => { calls.push({ method: 'close' }) }
-  }
-  const control = createControl4({ connectTLS: transport.connect, createClient: () => helper })
-  const { fingerprint } = await control.inspectCertificate('192.168.1.20')
-  const result = await control.connect({ host: '192.168.1.20', username: 'name', password: 'secret', fingerprint })
-  assert.equal(result.scenes[0].name, 'Friday Night')
-  await control.activateScene(1)
-  await control.getRoomSources(3)
-  await control.setRoomSources({ roomId: 3, audioId: 6 })
+test('connects, reads the project and controls room sources', async () => {
+  const director = fakeDirector()
+  const control = createControl4({ createConnection: director.createConnection })
+  const session = await control.connect({ host: '192.168.1.20', port: 5020 })
+  assert.deepEqual(session, {
+    host: '192.168.1.20', port: 5020, version: '2.9.0.528365-res',
+    rooms: [{ id: 22, name: '1F Room 2' }],
+    buttons: [{ id: 102, name: 'Friday Night', screen: 'Scenes', room: null }]
+  })
+  const room = await control.getRoom(22)
+  assert.deepEqual(room.video, [{ id: 40, name: 'Apple TV' }])
+  assert.deepEqual(room.audio, [{ id: 95, name: 'Wireless Mic' }])
+  assert.equal(room.status.audioId, 95)
+  await control.getRoom(22)
+  assert.equal(director.log.filter(entry => entry[2] === 'GET_WATCH_DEVICES').length, 1)
+  await assert.rejects(control.getRoom(99), /not in this Control4 project/)
+  await assert.rejects(control.selectSource({ roomId: 22, kind: 'video', sourceId: 95 }), /not available/)
+  const status = await control.selectSource({ roomId: 22, kind: 'audio', sourceId: 95 })
+  assert.equal(status.volume, 60)
+  assert.ok(director.log.some(entry => entry.join() === 'SendToDevice,22,SELECT_AUDIO_DEVICE,deviceid,INT,95'))
+})
+
+test('pressing a custom button replays its programming in order', async () => {
+  const director = fakeDirector()
+  const waits = []
+  const control = createControl4({ createConnection: director.createConnection, wait: async ms => waits.push(ms) })
+  await control.connect({ host: '192.168.1.20' })
+  await assert.rejects(control.pressButton(999), /not in this Control4 project/)
+  director.log.length = 0
+  assert.deepEqual(await control.pressButton(102), { steps: 3 })
+  assert.deepEqual(director.log.map(entry => entry.slice(0, 2)), [['GetCodeItems', 100111], ['SendToDevice', 22], ['SendToDevice', 22]])
+  assert.match(director.log[1][2], /<command>ROOM_OFF<\/command>/)
+  assert.match(director.log[2][2], /<command>MUTE_ON<\/command>/)
+  assert.deepEqual(waits, [1500])
+})
+
+test('disconnecting closes the session and reconnecting replaces it', async () => {
+  const director = fakeDirector()
+  const control = createControl4({ createConnection: director.createConnection })
+  await control.connect({ host: '192.168.1.20' })
+  await control.connect({ host: '192.168.1.21' })
+  assert.deepEqual(director.connections.map(connection => connection.isOpen), [false, true])
   control.disconnect()
-  assert.deepEqual(calls.map(call => call.method), ['connect', 'activateScene', 'getRoomSources', 'setRoomSources', 'close'])
-  assert.throws(() => control.activateScene(1), /not connected/)
+  assert.equal(director.connections[1].isOpen, false)
+  await assert.rejects(control.getRoom(22), /not connected/)
+  await assert.rejects(control.pressButton(102), /not connected/)
+})
+
+test('a failed connection is closed and leaves no session', async () => {
+  const director = fakeDirector()
+  const control = createControl4({
+    createConnection: address => {
+      const connection = director.createConnection(address)
+      connection.call = async () => { throw new Error('The Control4 controller did not answer GetItems in time.') }
+      return connection
+    }
+  })
+  await assert.rejects(control.connect({ host: '192.168.1.20' }), /did not answer/)
+  assert.equal(director.connections[0].isOpen, false)
+  await assert.rejects(control.getRoom(22), /not connected/)
 })

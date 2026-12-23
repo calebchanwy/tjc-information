@@ -4,21 +4,34 @@ const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
 
-function setup(api) {
+function setup(api, { confirm = () => true } = {}) {
   class Element {
-    constructor() {
+    constructor(tag = 'div') {
+      this.tagName = tag.toUpperCase()
       this.value = ''
       this.checked = false
       this.disabled = false
       this.hidden = false
       this.textContent = ''
       this.options = []
+      this.children = []
+      this.dataset = {}
       this.listeners = {}
       this.classList = { toggle() {}, add() {}, remove() {} }
     }
     addEventListener(event, listener) { this.listeners[event] = listener }
     add(option) { this.options.push(option) }
-    replaceChildren() { this.options = [] }
+    append(...nodes) { this.children.push(...nodes) }
+    replaceChildren() { this.options = []; this.children = [] }
+    querySelectorAll(selector) {
+      const found = []
+      const visit = node => node.children.forEach(child => {
+        if (child.tagName === selector.toUpperCase()) found.push(child)
+        visit(child)
+      })
+      visit(this)
+      return found
+    }
     getAttribute() { return 'false' }
     async fire(event) { await this.listeners[event]?.() }
   }
@@ -31,19 +44,20 @@ function setup(api) {
     return elements.get(id)
   }
   const tab = new Element()
-  element('control4-remember').checked = true
-  api.getSavedAccount ||= async () => null
-  api.forgetAccount ||= async () => {}
+  const describe = (key, params) => params ? `${key} ${JSON.stringify(params)}` : key
   const window = {
     control4: api,
+    confirm,
     I18n: {
-      t: key => key,
-      setText: (target, key, params) => { target.textContent = params ? `${key}: ${params.error}` : key }
+      t: describe,
+      setText: (target, key, params) => { target.textContent = key ? describe(key, params) : '' },
+      setPlainText: (target, text) => { target.textContent = text }
     }
   }
   const document = {
     getElementById: element,
     querySelector: () => tab,
+    createElement: tag => new Element(tag),
     addEventListener() {}
   }
   const context = vm.createContext({ window, document, Option })
@@ -52,112 +66,112 @@ function setup(api) {
   return { element: id => element(`control4-${id}`), tab }
 }
 
-test('Control4 enables explicitly, verifies the certificate and sends selected controls', async () => {
+const plain = value => JSON.parse(JSON.stringify(value))
+const settle = () => new Promise(resolve => setImmediate(resolve))
+const session = {
+  host: '192.168.1.20', port: 5020, version: '2.9.0.528365-res',
+  rooms: [{ id: 22, name: '1F Room 1.2' }],
+  buttons: [
+    { id: 102, name: 'Friday Night', screen: 'Scenes', room: null },
+    { id: 112, name: 'All Off', screen: 'Scenes', room: null },
+    { id: 21202, name: 'Projector On', screen: 'Projector', room: 'Room 1.1' }
+  ]
+}
+const room22 = {
+  id: 22, name: '1F Room 1.2',
+  video: [{ id: 40, name: 'Apple TV' }],
+  audio: [{ id: 95, name: 'Wireless Mic' }],
+  status: { on: false, videoId: null, audioId: null, volume: 100, muted: false }
+}
+
+test('Control4 connects to the entered address and lists custom buttons by screen', async () => {
   const calls = []
   const api = {
     getEnabled: async () => false,
     setEnabled: async enabled => { calls.push(['enabled', enabled]); return enabled },
-    inspectCertificate: async host => { calls.push(['inspect', host]); return { fingerprint: 'AA:BB' } },
-    connect: async data => {
-      calls.push(['connect', data])
-      return { scenes: [{ id: 8, name: 'Friday Night' }], rooms: [{ id: 3, name: '1F room 1.2' }] }
-    },
-    getRoomSources: async id => { calls.push(['sources', id]); return { video: [{ id: 5, name: 'Camera' }], audio: [{ id: 6, name: 'Microphone' }] } },
-    activateScene: async id => calls.push(['scene', id]),
-    setRoomSources: async data => calls.push(['room', data]),
+    connect: async address => { calls.push(['connect', address]); return session },
+    pressButton: async id => calls.push(['press', id]),
     disconnect: async () => calls.push(['disconnect'])
   }
   const { element, tab } = setup(api)
-  await Promise.resolve()
+  await settle()
   assert.equal(tab.hidden, true)
   element('enabled').checked = true
   await element('enabled').fire('change')
   assert.equal(tab.hidden, false)
-  element('host').value = '192.168.1.20'
-  await element('inspect').fire('click')
-  assert.equal(element('fingerprint').textContent, 'AA:BB')
-  assert.equal(element('connect').disabled, true)
-  element('trust').checked = true
-  await element('trust').fire('change')
-  assert.equal(element('connect').disabled, false)
-  element('username').value = 'user@example.com'
-  element('password').value = 'secret'
+  element('host').value = ' 192.168.1.20 '
+  element('port').value = '5020'
   await element('connect').fire('click')
-  assert.equal(element('password').value, '')
+  assert.deepEqual(plain(calls[1]), ['connect', { host: '192.168.1.20', port: 5020 }])
   assert.equal(element('controls').hidden, false)
-  element('scene').value = '8'
-  await element('scene').fire('change')
-  await element('activate').fire('click')
-  element('room').value = '3'
-  await element('room').fire('change')
-  element('video').value = '5'
-  element('audio').value = '6'
-  await element('apply').fire('click')
-  assert.deepEqual(calls.map(call => call[0]), ['enabled', 'inspect', 'connect', 'scene', 'sources', 'room'])
-  assert.deepEqual({ ...calls.at(-1)[1] }, { roomId: 3, videoId: 5, audioId: 6 })
+  assert.equal(element('login').hidden, true)
+  assert.match(element('connection').textContent, /2\.9\.0/)
+  const [scenes, scenesRow, projector, projectorRow] = element('buttons').children
+  assert.equal(scenes.textContent, 'Scenes')
+  assert.deepEqual(scenesRow.children.map(button => button.textContent), ['Friday Night', 'All Off'])
+  assert.equal(projector.textContent, 'control4.roomScreen {"room":"Room 1.1","screen":"Projector"}')
+  assert.equal(projectorRow.children.length, 1)
+  await scenesRow.children[1].listeners.click()
+  assert.deepEqual(calls.at(-1), ['press', 112])
   element('enabled').checked = false
   await element('enabled').fire('change')
   assert.equal(tab.hidden, true)
   assert.equal(element('controls').hidden, true)
+  assert.equal(element('buttons').children.length, 0)
 })
 
-test('Control4 clears trust on address change and clears the password on login failure', async () => {
+test('Control4 only presses a custom button after confirmation', async () => {
+  const pressed = []
   const api = {
     getEnabled: async () => true,
-    inspectCertificate: async () => ({ fingerprint: 'AA:BB' }),
-    connect: async () => { throw new Error('Sign-in failed') }
+    connect: async () => session,
+    pressButton: async id => pressed.push(id)
   }
-  const { element } = setup(api)
-  await Promise.resolve()
-  element('host').value = '192.168.1.20'
-  await element('inspect').fire('click')
-  element('trust').checked = true
-  await element('trust').fire('change')
-  element('host').value = '192.168.1.21'
-  await element('host').fire('input')
-  assert.equal(element('connect').disabled, true)
-  assert.equal(element('fingerprint').textContent, '')
-  await element('inspect').fire('click')
-  element('trust').checked = true
-  await element('trust').fire('change')
-  element('password').value = 'secret'
+  const { element } = setup(api, { confirm: () => false })
+  await settle()
   await element('connect').fire('click')
-  assert.equal(element('password').value, '')
-  assert.match(element('status').textContent, /Sign-in failed/)
+  await element('buttons').children[1].children[0].listeners.click()
+  assert.deepEqual(pressed, [])
 })
 
-test('a failed attempt can be retried using the remembered account and then forgotten', async () => {
-  let saved = null
+test('Control4 shows room status and switches the selected source', async () => {
   const calls = []
   const api = {
     getEnabled: async () => true,
-    getSavedAccount: async () => saved,
-    forgetAccount: async () => { saved = null },
-    inspectCertificate: async () => ({ fingerprint: 'AA:BB' }),
-    connect: async data => {
-      calls.push(data)
-      if (data.password) saved = { username: data.username }
-      throw new Error('inventory failed')
+    connect: async () => session,
+    getRoom: async id => { calls.push(['room', id]); return structuredClone(room22) },
+    selectSource: async options => {
+      calls.push(['select', options])
+      return { on: true, videoId: null, audioId: 95, volume: 60, muted: false }
     }
   }
   const { element } = setup(api)
-  await Promise.resolve()
-  element('host').value = '192.168.1.20'
-  await element('inspect').fire('click')
-  element('trust').checked = true
-  await element('trust').fire('change')
-  element('username').value = 'user@example.com'
-  element('password').value = 'secret'
+  await settle()
   await element('connect').fire('click')
-  assert.equal(element('password').value, '')
-  assert.match(element('status').textContent, /inventory failed/)
+  assert.equal(element('watch').disabled, true)
+  element('room').value = '22'
+  await element('room').fire('change')
+  await settle()
+  assert.equal(element('room-status').textContent, 'control4.roomOff')
+  assert.deepEqual(element('audio').options.map(option => option.value), ['', '95'])
+  element('audio').value = '95'
+  await element('audio').fire('change')
+  assert.equal(element('listen').disabled, false)
+  await element('listen').fire('click')
+  assert.deepEqual(plain(calls.at(-1)), ['select', { roomId: 22, kind: 'audio', sourceId: 95 }])
+  assert.equal(element('room-status').textContent,
+    'control4.roomOn {"video":"control4.none","audio":"Wireless Mic","volume":"60"}')
+})
+
+test('Control4 reports connection failures and stays on the address form', async () => {
+  const api = {
+    getEnabled: async () => true,
+    connect: async () => { throw new Error('connect ECONNREFUSED 192.168.1.20:5020') }
+  }
+  const { element } = setup(api)
+  await settle()
   await element('connect').fire('click')
-  assert.equal(calls[1].password, '')
-  assert.equal(calls[1].useSaved, true)
-  const restarted = setup(api).element
-  await new Promise(resolve => setImmediate(resolve))
-  assert.equal(restarted('username').value, 'user@example.com')
-  await restarted('forget').fire('click')
-  assert.equal(restarted('username').value, '')
-  assert.equal(saved, null)
+  assert.equal(element('login').hidden, false)
+  assert.match(element('status').textContent, /control4.failed .*ECONNREFUSED/)
+  assert.equal(element('connect').disabled, false)
 })
