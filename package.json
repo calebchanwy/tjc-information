@@ -48,10 +48,16 @@
     "extraMetadata": {
       "edition": "standard"
     },
+    "ignoredProductionDependencies": [
+      "electron",
+      "electron-builder",
+      "qrcode"
+    ],
     "fileOptions": {
       "files": [
         "src/**/*",
         "!src/integrations/**/*",
+        "!src/remote/**/*",
         "assets/**/*",
         "package.json"
       ]
