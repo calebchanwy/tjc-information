@@ -1,6 +1,6 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
-const { escapeXML, parseXML, child, childText, children, descendants } = require('../src/control4-xml')
+const { escapeXML, parseXML, serializeXML, child, childText, children, descendants } = require('../src/control4-xml')
 
 test('reads Director replies with attributes, entities, CDATA and nesting', () => {
   const root = parseXML(`<?xml version="1.0"?><!-- reply --><c4soap name="GetItems" result='1'>
@@ -13,6 +13,7 @@ test('reads Director replies with attributes, entities, CDATA and nesting', () =
   assert.equal(childText(items[0], 'state'), '<RoomDeviceData/>')
   assert.equal([...descendants(root, 'id')].length, 2)
   assert.equal(escapeXML(`<a b="c">&'`), '&lt;a b=&quot;c&quot;&gt;&amp;&apos;')
+  assert.ok(serializeXML(child(root, 'items')).startsWith('<items><item><id>10</id><name>Main &amp; Hall 主</name><state>&lt;RoomDeviceData/&gt;</state>'))
 })
 
 test('rejects malformed XML and entity declarations', () => {

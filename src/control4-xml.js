@@ -124,4 +124,10 @@ function* descendants(node, name) {
   }
 }
 
-module.exports = { escapeXML, parseXML, children, child, childText, textOf, descendants }
+function serializeXML(node) {
+  if (!isElement(node)) return escapeXML(node)
+  const attributes = Object.entries(node.attributes).map(([name, value]) => ` ${name}="${escapeXML(value)}"`).join('')
+  return `<${node.name}${attributes}>${node.children.map(serializeXML).join('')}</${node.name}>`
+}
+
+module.exports = { escapeXML, parseXML, serializeXML, children, child, childText, textOf, descendants }
