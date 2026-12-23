@@ -36,6 +36,11 @@ test('reads visible rooms and custom buttons from the project', () => {
   })
 })
 
+test('unreadable room state is not treated as a visible room with no state', () => {
+  const project = parseXML('<items><item><id>5</id><type>8</type><state>&lt;room&gt;</state></item></items>')
+  assert.throws(() => readProject(project), /Unreadable Control4 state for project item 5: Unclosed element/)
+})
+
 test('only configured AV remotes are offered, not generic keys for passive or hidden inputs', () => {
   const driver = (id, proxy, config) => `<item><id>${id}</id><type>6</type><devicedata><config>${config}</config></devicedata>
     <subitems><item><id>${id + 1}</id><type>7</type><name>${proxy}</name><devicedata><control>${proxy}</control>
@@ -92,5 +97,19 @@ test('refuses button programs with conditionals, loops or unusual delays', () =>
   const longDelay = command(5, 100000, 'DELAY', '<param><name>time</name><value type="INT"><static>600000</static></value></param>')
   for (const body of [conditional, nested, longDelay, command(6, 0, 'ROOM_OFF')]) {
     assert.throws(() => readButtonProgram(program(body)), /cannot run/)
+  }
+})
+
+test('rejects an incomplete button step before returning any commands but allows a zero delay', () => {
+  const first = command(1, 17, 'ROOM_OFF')
+  const delay = time => command(2, 100000, 'DELAY', `<param><name>time</name><value><static>${time}</static></value></param>`)
+  assert.deepEqual(readButtonProgram(program(delay('0'))), [{ delay: 0 }])
+  for (const step of [
+    delay(' '), delay('1.5'), delay('-1'), delay('5').replaceAll('static', 'variable'),
+    delay('5').replace('<static>', '<variable>3</variable><static>'),
+    command(2, 17, ''), first.replace('<command>ROOM_OFF</command>', ''),
+    first.replace('</cmdcond>', '<devicecommand/></cmdcond>'), '<unknown/>', 'unreadable step'
+  ]) {
+    assert.throws(() => readButtonProgram(program(first + step)), /cannot run/)
   }
 })

@@ -31,8 +31,8 @@ function stateOf(item) {
   if (!text) return null
   try {
     return parseXML(text)
-  } catch {
-    return null
+  } catch (error) {
+    throw new Error(`Unreadable Control4 state for project item ${childText(item, 'id')}: ${error.message}`, { cause: error })
   }
 }
 
@@ -140,9 +140,12 @@ function readProject(root) {
 // Director pseudo-devices without a project item are left out.
 function readSources(reply, names) {
   const sources = []
+  const seen = new Set()
   for (const source of descendants(reply, 'source')) {
     const id = positiveId(childText(source, 'id'))
-    if (id && names.has(id) && !sources.some(entry => entry.id === id)) sources.push({ id, name: names.get(id) })
+    if (!id || !names.has(id) || seen.has(id)) continue
+    seen.add(id)
+    sources.push({ id, name: names.get(id) })
   }
   return sources
 }
@@ -172,33 +175,55 @@ function readVersion(reply) {
   return null
 }
 
-// GetCodeItems for a custom button → the steps to replay. Only plain device commands and
-// delays are supported; conditionals, loops or anything unrecognised refuse the whole button
-// rather than run part of it.
-function readButtonProgram(reply) {
-  const root = child(child(reply, 'codeitems') ?? reply, 'codeitem')
-  if (!root) return []
-  const steps = []
-  for (const item of children(child(root, 'subitems') ?? { children: [] }, 'codeitem')) {
-    const command = child(child(item, 'cmdcond') ?? { children: [] }, 'devicecommand')
-    const device = positiveId(childText(item, 'device'))
-    const nested = child(item, 'subitems')
-    if (childText(item, 'type') !== '1' || !command || !device || (nested && children(nested, 'codeitem').length)) {
-      throw new Error('This button uses programming that this app cannot run. Use a Control4 touch screen or app instead.')
-    }
-    const name = childText(command, 'command')
-    if (device === DELAY_DEVICE) {
-      const param = [...descendants(command, 'param')].find(entry => childText(entry, 'name') === 'time')
-      const time = Number(param ? textOf(child(param, 'value') ?? param).trim() : NaN)
-      if (name !== 'DELAY' || !Number.isSafeInteger(time) || time < 0 || time > MAX_DELAY) {
-        throw new Error('This button uses a delay that this app cannot run.')
-      }
-      steps.push({ delay: time })
-    } else {
-      steps.push({ deviceId: device, command: name, data: serializeXML(command) })
-    }
+function unsupportedProgram() {
+  return new Error('This button uses programming that this app cannot run. Use a Control4 touch screen or app instead.')
+}
+
+function singleChild(node, name) {
+  if (!node) return
+  const fields = children(node, name)
+  if (fields.length > 1) throw unsupportedProgram()
+  return fields[0]
+}
+
+function programText(node, name) {
+  const field = singleChild(node, name)
+  if (field && !children(field).length) return textOf(field).trim()
+}
+
+function programSteps(item) {
+  const list = singleChild(item, 'subitems')
+  if (!list) return []
+  if (list.children.some(entry => typeof entry === 'string' && entry.trim())) throw unsupportedProgram()
+  return children(list)
+}
+
+function readButtonStep(item) {
+  const condition = singleChild(item, 'cmdcond')
+  const command = singleChild(condition)
+  const name = programText(command, 'command')
+  const deviceId = positiveId(programText(item, 'device'))
+  if (item.name !== 'codeitem' || programText(item, 'type') !== '1' || command?.name !== 'devicecommand' ||
+      !name || !deviceId || programSteps(item).length) throw unsupportedProgram()
+  if (deviceId !== DELAY_DEVICE) return { deviceId, command: name, data: serializeXML(command) }
+
+  const times = [...descendants(command, 'param')].filter(param => programText(param, 'name') === 'time')
+  const value = times.length === 1 ? singleChild(times[0], 'value') : null
+  const literal = singleChild(value)
+  const text = value ? textOf(value).trim() : ''
+  const delay = Number(text)
+  if (name !== 'DELAY' || !text || (literal && programText(value, 'static') !== text) ||
+      !Number.isSafeInteger(delay) || delay < 0 || delay > MAX_DELAY) {
+    throw new Error('This button uses a delay that this app cannot run.')
   }
-  return steps
+  return { delay }
+}
+
+// Validate the entire program before the first device command can run.
+function readButtonProgram(reply) {
+  const container = singleChild(reply, 'codeitems') ?? reply
+  const root = singleChild(container, 'codeitem')
+  return programSteps(root).map(readButtonStep)
 }
 
 module.exports = { readProject, readSources, readRoomStatus, readVersion, readButtonProgram }
