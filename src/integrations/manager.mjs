@@ -35,7 +35,7 @@ async function loadPanel(entry, tab, onBusy) {
   }
 }
 
-function manage(entry, card, tab) {
+function manage(entry, card, tab, connectionChanged) {
   const { api } = entry
   const toggle = card.querySelector('input')
   const configure = card.querySelector('button')
@@ -50,8 +50,10 @@ function manage(entry, card, tab) {
   let pollFailed = false
 
   function showStatus(connected) {
+    const previous = status.dataset.connected
     status.dataset.connected = String(connected)
     i18n.setText(status, !enabled ? 'integrations.off' : connected ? 'integrations.connected' : 'integrations.disconnected')
+    if (previous !== status.dataset.connected) connectionChanged()
   }
   function failure(error) {
     console.error(`Unable to manage ${entry.id}`, error)
@@ -119,11 +121,12 @@ function manage(entry, card, tab) {
   }
 }
 
-export async function initIntegrations() {
+export async function initIntegrations(controls) {
   const catalog = await window.loadIntegrations()
   if (!catalog.length) return
   document.getElementById('integration-settings').hidden = false
   const refreshers = []
+  let refreshAutomations
   await Promise.all(catalog.map(async entry => {
     const card = clone('integration-card')
     document.getElementById('integration-list').append(card)
@@ -150,7 +153,7 @@ export async function initIntegrations() {
       i18n.setAttribute(tab, 'title', key)
       i18n.setAttribute(tab, 'aria-label', key)
       i18n.setText(tab.querySelector('.nav-label'), key)
-      refreshers.push(manage(entry, card, tab))
+      refreshers.push(manage(entry, card, tab, () => refreshAutomations?.()))
     } catch (error) {
       console.error(`Unable to initialize ${entry.id}`, error)
       tab.remove()
@@ -158,11 +161,20 @@ export async function initIntegrations() {
     }
   }))
 
+  try {
+    const { initAutomations } = await import('./automations/settings.mjs')
+    refreshAutomations = await initAutomations(catalog, controls)
+  } catch (error) {
+    console.error('Unable to initialize automations', error)
+    i18n.setText(document.getElementById('integration-error'), 'integrations.failed', { error: error.message })
+  }
+
   // Check local session state only while Settings is on screen, never poll equipment here.
   let timer
   function watchSettings() {
     window.clearInterval(timer)
     if (document.hidden || settingsTab.getAttribute('aria-pressed') !== 'true') return
+    refreshAutomations?.()
     const update = () => refreshers.forEach(refresh => refresh())
     update()
     timer = window.setInterval(update, 5000)

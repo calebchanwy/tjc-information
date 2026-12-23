@@ -155,7 +155,7 @@ function bindServiceInputHandlers() {
   })
 }
 
-function loadRemoteControl(controls) {
+function loadExtensions(controls) {
   import('./remote/settings.mjs').then(module => module.initRemoteControl(controls)).catch(error => {
     console.error('Unable to initialize remote control', error)
     const message = document.createElement('p')
@@ -163,6 +163,11 @@ function loadRemoteControl(controls) {
     message.setAttribute('role', 'alert')
     i18n.setText(message, 'remote.failed')
     $('integration-settings')?.after(message)
+  })
+  import('./integrations/manager.mjs').then(module => module.initIntegrations(controls)).catch(error => {
+    console.error('Unable to initialize integrations', error)
+    $('integration-settings').hidden = false
+    i18n.setText($('integration-error'), 'integrations.unavailable')
   })
 }
 
@@ -176,16 +181,9 @@ Promise.all([
   renderTabModules(panels)
   setActiveTab('Service')
   if (typeof window.initHymnPanel === 'function') window.initHymnPanel()
-  window.initServiceControls(window.electronAPI?.edition === 'extended' ? loadRemoteControl : undefined)
+  window.initServiceControls(window.electronAPI?.edition === 'extended' ? loadExtensions : undefined)
   bindServiceInputHandlers()
   window.initSettings()
-  if (window.loadIntegrations) {
-    import('./integrations/manager.mjs').then(module => module.initIntegrations()).catch(error => {
-      console.error('Unable to initialize integrations', error)
-      $('integration-settings').hidden = false
-      i18n.setText($('integration-error'), 'integrations.unavailable')
-    })
-  }
 }).catch(error => {
   console.error('Unable to initialize admin controls', error)
   const message = document.createElement('p')

@@ -1,0 +1,25 @@
+#automation-settings { margin-top: 18px; padding-top: 16px; border-top: 1px solid #d7e2e8; }
+.automation-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+#automation-settings .automation-heading > * { margin: 0; }
+#automation-title { font-size: 17px; color: var(--identity-navy); }
+#automation-editor { margin-top: 14px; padding: 14px; border-radius: 8px; background: var(--admin-accent-surface); }
+#automation-settings fieldset { min-width: 0; }
+.automation-step { display: grid; grid-template-columns: 4em minmax(0, 1fr) minmax(0, 2fr); gap: 10px; align-items: center; font-size: 14px; }
+.automation-step + .automation-step { margin-top: 10px; }
+.automation-step label { font-weight: 600; color: var(--identity-navy); }
+.automation-step select { width: 100%; min-width: 0; background: white; border: 1px solid #bccdd7; border-radius: 5px; padding: 8px 10px; }
+.automation-step select:focus-visible { outline: 2px solid var(--identity-blue); outline-offset: 1px; }
+.automation-step select:disabled { color: #64748b; }
+#automation-editor .control-actions { justify-content: flex-end; }
+#automation-list:disabled button { opacity: .55; }
+.automation-flow { display: grid; align-items: center; grid-template-columns: 1fr 20px 1fr; gap: 14px; }
+.automation-flow svg { width: 20px; color: var(--identity-blue); }
+.automation-flow span { display: block; color: #475569; font-size: 13px; }
+.automation-flow strong { font-size: 15px; color: var(--identity-navy); }
+#automation-list .warning, #automation-conflict { margin-top: 8px; font-size: 13px; color: #92400e; }
+#automation-feedback { position: fixed; z-index: 10; right: 16px; bottom: 16px; max-width: min(440px, 80vw); pointer-events: none; }
+#automation-feedback p { margin-top: 6px; border-radius: 8px; padding: 10px 16px; color: white; background: var(--identity-navy); font-size: 14px; overflow-wrap: anywhere; }
+#automation-feedback .error { background: #991b1b; }
+@container (max-width: 620px) {
+  .automation-step { grid-template-columns: minmax(0, 1fr); gap: 5px; }
+}

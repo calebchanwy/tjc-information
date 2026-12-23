@@ -4,6 +4,7 @@ const path = require('node:path')
 const test = require('node:test')
 const vm = require('node:vm')
 const { registerIntegrations } = require('../src/integrations/registry')
+const { bindAutomationResults } = require('../src/integrations/automations/settings.mjs')
 
 function setup(modules) {
   const handlers = new Map()
@@ -76,6 +77,33 @@ test('only the Control Center main frame receives specific methods from the bund
 
 const output = value => ({ provider: 'projector', value })
 const settle = () => new Promise(resolve => setImmediate(resolve))
+
+test('automatic projection uses available live controls, reports rejection and never queues over an operator', async () => {
+  const state = { busy: false, live: { type: 'hymns' }, slides: [{ id: 'hymns' }, { id: 'pdf' }] }
+  const calls = []
+  const notices = []
+  let receive
+  bindAutomationResults({ onAutomationResult: handler => { receive = handler } }, {
+    getState: () => state,
+    show(id, options) {
+      calls.push([id, options])
+      return id === 'pdf' ? { ok: false, error: 'Missing file' } : { ok: true }
+    }
+  }, (phrase, action, error) => notices.push([phrase, action.value, error]))
+  const show = id => receive({ status: 'show', action: output(id) })
+  await show('hymns')
+  await show('devices')
+  state.busy = true
+  await show('blank')
+  state.busy = false
+  await show('pdf')
+  await show('blank')
+  assert.deepEqual(calls, [['pdf', { automated: true }], ['blank', { automated: true }]])
+  assert.deepEqual(notices, [
+    ['automations.skipped', 'devices', undefined], ['automations.skipped', 'blank', undefined],
+    ['automations.failed', 'pdf', 'Missing file'], ['automations.ran', 'blank', undefined]
+  ])
+})
 
 async function automatedDevices() {
   const camera = require('../src/integrations/obsbot/ipc')
