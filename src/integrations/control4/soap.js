@@ -235,4 +235,4 @@ function createSoapConnection({
   return { open, call, sendToDevice, close, get isOpen() { return Boolean(socket) && !opening && !closed } }
 }
 
-module.exports = { DEFAULT_PORT, createSoapConnection, encodeCall, encodeDeviceCommand, readReply }
+module.exports = { DEFAULT_PORT, createSoapConnection, encodeCall, encodeDeviceCommand }

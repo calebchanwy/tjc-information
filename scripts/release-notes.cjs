@@ -177,4 +177,4 @@ if (require.main === module) {
   })
 }
 
-module.exports = { renderInstallInstructions, withInstallInstructions }
+module.exports = { withInstallInstructions }
