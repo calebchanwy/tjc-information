@@ -13,13 +13,13 @@ illustrated tasks grouped into setup, slide preparation, live operation and main
 ## Download
 
 Open the [latest release](https://github.com/calebchanwy/tjc-information/releases/latest)
-and find the row for your computer. If you need Control4, use a release that
-lists an **Extended** download.
+and find the row for your computer. **From v1.6.1, choose Extended to keep
+using the phone or tablet remote.** Updating Standard does not switch editions.
 
 | Edition | Installer name starts with | Includes |
 | --- | --- | --- |
-| **Standard** | `TJC-Information-X.Y.Z-` | Presentations, PDFs, web embeds and the phone/tablet remote. No optional device integrations. |
-| **Extended** | `TJC-Information-Extended-X.Y.Z-` | Everything in Standard plus optional integrations, starting with Control4. |
+| **Standard** | `TJC-Information-X.Y.Z-` | Presentations, PDFs, web embeds and desktop projector controls. |
+| **Extended** | `TJC-Information-Extended-X.Y.Z-` | Everything in Standard plus the phone/tablet remote and optional integrations such as Control4. |
 
 `X.Y.Z` is the release version. The editions share one installation and user
 profile. To switch, back up, quit the app and install the other edition using
@@ -51,7 +51,7 @@ Never bypass a macOS “app is damaged” warning.
 - [Welcome and notices](https://calebchanwy.github.io/tjc-information/slides.html) — clock, schedules and announcements.
 - [PDF documents](https://calebchanwy.github.io/tjc-information/pdf.html) — file selection, reload and automatic page updates.
 - [Websites and videos](https://calebchanwy.github.io/tjc-information/google-slides.html) — embedding and Google Slides.
-- [Phone or tablet remote](https://calebchanwy.github.io/tjc-information/remote.html) — QR pairing, live preview and navigation.
+- [Phone or tablet remote](https://calebchanwy.github.io/tjc-information/remote.html) (Extended) — QR pairing, live preview and navigation.
 - [Control4 room control](https://calebchanwy.github.io/tjc-information/control4.html) (Extended) — Watch, Listen, room volumes, device remotes and scenes.
 - [Settings and backups](https://calebchanwy.github.io/tjc-information/settings.html) — languages, preferences, updates and restore.
 
@@ -75,9 +75,10 @@ The GitHub Pages workflow publishes the static guides from `docs/` on pushes to
   The projector remains authoritative; independent ads and buffering may differ.
 - Display local PDFs offline with page previews and Previous/Next controls.
   PDFs remain linked to their original files and are not included in backups.
-- Optional pairing-code-protected local-network remote for live slide selection,
-  live projector previews, PDF pages, Google Slides navigation and blank screen.
-  Enable in Settings; scan a locally generated QR code and enter the pairing code.
+- **Extended:** control live slides, projector previews, PDF pages, Google Slides,
+  YouTube playback and blank screen from a browser on a trusted private network.
+  Enable **Settings → Local network remote** for the session, scan a locally
+  generated QR code and enter the pairing code. HTTP is not encrypted.
 - **Extended:** optional Control4 integration for the Control Center, tested with
   Control4 OS 2.9. Choose **Watch** or **Listen** in a room, adjust volume
   and mute across rooms, turn a room off, or use configured device remotes,
@@ -119,6 +120,8 @@ The packaged edition is embedded at build time, not selected by a launch flag.
 Both builds verify the contents of `app.asar` before signing. Use
 `npm run package:standard -- --dir` or `npm run package:extended -- --dir`
 to check an unpacked app without building installers.
+Standard excludes `src/remote/`, the `qrcode` dependency and `src/integrations/`.
+In Extended the remote is a session control, not a saved integration switch.
 
 ### Adding a first-party integration
 
@@ -149,8 +152,8 @@ and assets in `src/integrations/<id>/`, not in the core tabs or preload.
    includes production dependencies by default; keep any integration-only
    dependencies out of Standard as well.
 
-Core translations live in `src/i18n/`. `npm test` checks core and integration
-phrases and interpolation placeholders across all three languages.
+Core translations live in `src/i18n/`. `npm test` checks core, remote and
+integration phrases and interpolation placeholders across all three languages.
 
 ### Performance verification
 
