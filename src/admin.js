@@ -3,7 +3,7 @@ const i18n = window.I18n
 i18n.apply(document)
 
 const moduleRegistry = window.adminTabModules || {}
-const tabOrder = ['Service', 'Personalisation', 'Settings']
+const tabOrder = ['Service', 'Personalisation', 'Control4', 'Settings']
 
 let navTabs = []
 let tabPanels = []
@@ -172,6 +172,7 @@ Promise.all([
   if (typeof window.initHymnPanel === 'function') window.initHymnPanel()
   window.initServiceControls()
   bindServiceInputHandlers()
+  window.initControl4()
   window.initSettings()
 }).catch(error => {
   console.error('Unable to initialize admin controls', error)

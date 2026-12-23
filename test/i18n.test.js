@@ -152,7 +152,7 @@ test('every phrase the Control Center and projector use exists', () => {
   for (const file of sourceFiles()) {
     const text = fs.readFileSync(file, 'utf8')
     for (const [, key] of text.matchAll(/data-i18n(?:-(?:title|aria-label|placeholder|alt))?="([^"]+)"/g)) used.add(key)
-    for (const [, key] of text.matchAll(/['"]([A-Za-z]+\.[\w-]+)['"]/g)) {
+    for (const [, key] of text.matchAll(/['"]([A-Za-z][A-Za-z0-9]*\.[\w-]+)['"]/g)) {
       if (namespaces.has(key.split('.')[0]) && key !== 'youtube.com') used.add(key)
     }
   }

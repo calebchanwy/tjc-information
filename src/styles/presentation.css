@@ -536,6 +536,7 @@ html:has(> .admin-page) { height: 100%; overflow: hidden; }
   }
 }
 .settings-workspace { display: grid; gap: 16px; }
+#control4-fingerprint { overflow-wrap: anywhere; }
 .settings-workspace h3 { margin-top: 14px; font-size: 15px; font-weight: 600; }
 .settings-workspace .control-fields { margin-top: 14px; }
 .remote-addresses { margin-block: 12px; overflow-wrap: anywhere; font-family: monospace; }

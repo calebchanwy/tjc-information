@@ -1,5 +1,11 @@
 <section data-tab-panel="Settings" class="tab-panel hidden">
   <div class="settings-workspace">
+    <section class="control-card" aria-labelledby="control4-setting-title">
+      <h2 id="control4-setting-title" data-i18n="control4.title">Control4</h2>
+      <label class="control-field checkbox-field"><input id="control4-enabled" type="checkbox" disabled /><span data-i18n="control4.enable">Enable Control4 integration</span></label>
+      <p class="control-help" data-i18n="control4.enableHelp">Enable to show the Control4 tab. Disabling disconnects the controller.</p>
+      <p id="control4-setting-status" class="control-status" role="status" aria-live="polite"></p>
+    </section>
     <section class="control-card" aria-labelledby="remote-title">
       <h2 id="remote-title" data-i18n="remote.title">Local network remote</h2>
       <p class="control-help" data-i18n="remote.help">Control live slides from a phone or tablet on the same Wi-Fi. Enable for this session, open the address below and enter the pairing code.</p>
