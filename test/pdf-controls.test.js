@@ -33,14 +33,15 @@ function harness() {
   })
   const controller = window.initPDFControls({
     getDraft: () => draft, isSelected: () => selected,
-    setDraft: (fields, reload) => { changes.push({ fields, reload }); draft = { ...draft, ...fields } },
+    setDraft: fields => { changes.push(fields); draft = { ...draft, ...fields } },
     onPageChange: draft => pageChanges.push(draft.pdfPage)
   })
   const tick = () => new Promise(resolve => setImmediate(resolve))
   return {
     window, controller, changes, pageChanges, reads, releases, get, tick,
     getDraft: () => draft, setDraftValue: value => { draft = value },
-    deselect: () => { selected = false; controller.select() }
+    deselect: () => { selected = false; controller.select() },
+    reselect: () => { selected = true; controller.select() }
   }
 }
 
@@ -56,7 +57,7 @@ test('PDF navigation notifies live updates, but imports and invalid pages do not
   h.reads[0].resolve({ pages: 2 })
   await opening
   assert.equal(h.getDraft().pdfPages, 2)
-  assert.equal(h.changes[0].reload, undefined)
+  assert.equal(h.releases.length, 0)
   assert.deepEqual(h.pageChanges, [])
   assert.equal(h.get('pdf-previous').disabled, true)
   h.get('pdf-next').listeners.click()
@@ -123,10 +124,10 @@ test('PDF editor hides save actions and automatically persists file and page cha
   const updates = []
   const draft = { type: 'pdf', pdfPath: '/live.pdf', pdfPage: 1 }
   Object.assign(context, {
-    window: { initPDFControls: options => options, PDFPresenter: { release() {} } },
+    window: { initPDFControls: options => options },
     drafts: { pdf: draft }, revision: 0,
     presentation: { normalize: data => data },
-    slideDraft: () => context.drafts.pdf, preview() {}, scheduleDraftStatus() {},
+    slideDraft: () => context.drafts.pdf, preview() {},
     latestDrafts: () => ({ welcome: { type: 'welcome' } }), latestShared: () => ({}),
     scheduleSave: data => writes.push(data),
     updatePDFPage: data => updates.push(data)
@@ -176,6 +177,23 @@ test('PDF preparation completing after leaving the editor cannot replace its dra
   assert.equal(h.get('choose-pdf').disabled, false)
 })
 
+test('hiding the PDF editor clears pending status and a late cancellation cannot erase a newer error', async () => {
+  const h = harness()
+  const selection = Promise.withResolvers()
+  h.window.electronAPI.choosePDF = () => selection.promise
+  const pending = h.get('choose-pdf').listeners.click()
+  assert.equal(h.get('pdf-status').text, 'pdf.loading')
+  h.deselect()
+  assert.equal(h.get('pdf-status').text, '')
+  h.reselect()
+  h.window.electronAPI.choosePDF = async () => ({ ok: false, error: 'File not found' })
+  await h.get('choose-pdf').listeners.click()
+  selection.resolve({ ok: true, canceled: true })
+  await pending
+  assert.equal(h.get('pdf-status').text, 'pdf.renderFailed')
+  assert.equal(h.changes.length, 0)
+})
+
 test('opening a saved PDF reuses its revision and explicit reload prepares a fresh revision', async () => {
   const h = harness()
   h.setDraftValue({ pdfPath: '/saved.pdf', pdfName: 'saved.pdf', pdfPage: 2, pdfPages: 3, pdfRevision: 4 })
@@ -184,8 +202,8 @@ test('opening a saved PDF reuses its revision and explicit reload prepares a fre
   assert.equal(h.reads[0].revision, 4)
   h.reads[0].resolve({ pages: 3 })
   await h.tick()
-  assert.equal(h.changes[0].fields.pdfRevision, 4)
-  assert.equal(h.changes[0].reload, undefined)
+  assert.equal(h.changes[0].pdfRevision, 4)
+  assert.equal(h.releases.length, 0)
 
   h.get('reload-pdf').listeners.click()
   await h.tick()
@@ -193,6 +211,6 @@ test('opening a saved PDF reuses its revision and explicit reload prepares a fre
   assert.equal(h.reads[1].revision, 5)
   h.reads[1].resolve({ pages: 3 })
   await h.tick()
-  assert.equal(h.changes[1].fields.pdfRevision, 5)
-  assert.equal(h.changes[1].reload, undefined)
+  assert.equal(h.changes[1].pdfRevision, 5)
+  assert.equal(h.releases.length, 1)
 })

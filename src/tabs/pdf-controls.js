@@ -21,42 +21,43 @@ window.initPDFControls = function ({ getDraft, setDraft, isSelected, onPageChang
     get('pdf-previous').disabled = !ready || draft.pdfPage <= 1
     get('pdf-next').disabled = !ready || draft.pdfPage >= pages
     i18n.setText(get('pdf-pages'), pages && verifiedPath === draft.pdfPath ? 'pdf.pageCount' : '', { pages })
+    return draft
   }
   async function open(choose = false, forceReload = false) {
     const token = ++generation
-    const original = getDraft()
+    const stale = () => token !== generation || !isSelected()
     busy = true
     status('pdf.loading')
-    sync()
+    let current = sync()
     try {
-      let file = { path: original.pdfPath, name: original.pdfName }
+      let file = { path: current.pdfPath, name: current.pdfName }
       if (choose) {
         if (!window.electronAPI?.choosePDF) throw new Error(i18n.t('pdf.desktopOnly'))
         const result = await window.electronAPI.choosePDF()
+        if (stale()) return
         if (!result?.ok) throw new Error(result?.error || i18n.t('pdf.chooseFailed'))
         if (result.canceled) {
           status()
           return
         }
         file = result
+        current = getDraft()
       }
-      if (token !== generation || !isSelected()) return
-      if (!file.path) return
+      if (!file.path) throw new Error(i18n.t('pdf.noFile'))
       const host = get('preview-slide')
-      let current = getDraft()
       const nextRevision = data => choose || forceReload ? (data.pdfRevision || 0) + 1 : data.pdfRevision
       let pdfRevision = nextRevision(current)
       let metadata = await window.PDFPresenter.prepare(file.path, host, pdfRevision)
-      if (token !== generation || !isSelected()) return
-      verifiedPath = file.path
-      pages = metadata.pages
+      if (stale()) return
       current = getDraft()
       if (pdfRevision !== nextRevision(current)) {
         pdfRevision = nextRevision(current)
         metadata = await window.PDFPresenter.prepare(file.path, host, pdfRevision)
-        if (token !== generation || !isSelected()) return
-        pages = metadata.pages
+        if (stale()) return
+        current = getDraft()
       }
+      verifiedPath = file.path
+      pages = metadata.pages
       const page = choose ? 1 : Math.min(current.pdfPage, pages)
       setDraft({
         pdfPath: file.path, pdfName: file.name, pdfPage: page, pdfPages: pages,
@@ -64,7 +65,7 @@ window.initPDFControls = function ({ getDraft, setDraft, isSelected, onPageChang
       })
       status()
     } catch (error) {
-      if (token !== generation) return
+      if (stale()) return
       verifiedPath = ''
       pages = 0
       if (error.name === 'AbortError') {
@@ -89,8 +90,7 @@ window.initPDFControls = function ({ getDraft, setDraft, isSelected, onPageChang
     }
     status()
     setDraft({ pdfPage: page })
-    sync()
-    onPageChange(getDraft())
+    onPageChange(sync())
   }
   get('choose-pdf').addEventListener('click', () => open(true))
   get('reload-pdf').addEventListener('click', () => {
@@ -106,9 +106,10 @@ window.initPDFControls = function ({ getDraft, setDraft, isSelected, onPageChang
     sync,
     select() {
       generation++
+      if (busy) status()
       busy = false
-      sync()
-      if (isSelected() && getDraft().pdfPath && verifiedPath !== getDraft().pdfPath) open()
+      const draft = sync()
+      if (isSelected() && draft.pdfPath && verifiedPath !== draft.pdfPath) open()
     }
   }
 }

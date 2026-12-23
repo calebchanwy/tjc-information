@@ -2058,12 +2058,10 @@ window.initServiceControls = function (bindLiveControls) {
     getDraft: () => presentation.normalize(slideDraft('pdf')),
     isSelected: () => currentType === 'pdf',
     onPageChange: updatePDFPage,
-    setDraft: (fields, reload = false) => {
+    setDraft: fields => {
       drafts.pdf = presentation.normalize({ ...slideDraft('pdf'), ...fields })
       revision++
-      if (reload) window.PDFPresenter.release(get('preview-slide'))
       if (currentType === 'pdf') preview()
-      scheduleDraftStatus()
       scheduleSave({ ...latestDrafts(), pdf: drafts.pdf }, latestShared())
       if (Object.hasOwn(fields, 'pdfPath')) updatePDFPage(drafts.pdf)
     }
