@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.15)
+project(ObsbotWindows LANGUAGES CXX)
+add_executable(obsbot-usb main.cpp windows.cpp)
+target_compile_features(obsbot-usb PRIVATE cxx_std_17)
+target_link_libraries(obsbot-usb PRIVATE strmiids ole32 oleaut32 uuid ksuser)
+set_property(TARGET obsbot-usb PROPERTY MSVC_RUNTIME_LIBRARY MultiThreaded)
