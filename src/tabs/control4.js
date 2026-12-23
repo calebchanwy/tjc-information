@@ -8,6 +8,7 @@ window.initControl4 = function () {
   const setting = get('enabled')
   const settingStatus = get('setting-status')
   const status = get('status')
+  const connection = get('connection')
   const tab = document.querySelector('[data-tab="Control4"]')
   const host = get('host')
   const port = get('port')
@@ -19,6 +20,9 @@ window.initControl4 = function () {
   let session = null
   let current = null
   let updateRoomVolume
+  let refreshTimer
+  let refreshVersion = 0
+  let polling = false
 
   function message(key, error = false, params) {
     i18n.setText(status, key, params)
@@ -29,6 +33,7 @@ window.initControl4 = function () {
     get('login').disabled = busy
     get('controls').disabled = busy
     setting.disabled = busy || !api
+    scheduleRefresh()
   }
   async function run(action) {
     if (busy) return
@@ -80,6 +85,7 @@ window.initControl4 = function () {
   }
   function volumeControls(container, room) {
     const roomId = room.id
+    let editing = false
     const range = element('input')
     range.type = 'range'
     const number = element('input')
@@ -90,14 +96,19 @@ window.initControl4 = function () {
       input.max = '100'
       input.step = '1'
       i18n.setAttribute(input, 'aria-label', 'control4.roomVolume', { room: room.name })
+      input.addEventListener('input', () => {
+        editing = true
+        if (input === range) number.value = range.value
+      })
+      input.addEventListener('blur', () => { editing = false })
       input.addEventListener('change', async () => {
+        editing = false
         const level = input.value === '' ? NaN : Number(input.value)
         if (!Number.isInteger(level) || level < 0 || level > 100) message('control4.invalidLevel', true)
         else await roomAction(room, () => api.setVolume({ roomId, level }))
         update(room.status)
       })
     }
-    range.addEventListener('input', () => { number.value = range.value })
     const level = element('span', 'control4-percent')
     level.append(number)
     const relative = element('span', 'control-help')
@@ -126,8 +137,10 @@ window.initControl4 = function () {
       number.disabled = !canSetLevel
       range.hidden = level.hidden = on && !canSetLevel
       relative.hidden = !range.hidden
-      range.value = String(on ? state.volume ?? 0 : 0)
-      number.value = on && state.volume !== null ? String(state.volume) : ''
+      if (!editing || !canSetLevel) {
+        range.value = String(on ? state.volume ?? 0 : 0)
+        number.value = on && state.volume !== null ? String(state.volume) : ''
+      }
       mute.disabled = !on || !(state.discreteMute || state.muteKey)
       mute.setAttribute('aria-pressed', String(Boolean(on && state.discreteMute && state.muted)))
       i18n.setText(mute, state?.muteKey ? 'control4.toggleMute' : on && state.muted ? 'control4.unmute' : 'control4.mute')
@@ -165,9 +178,33 @@ window.initControl4 = function () {
     i18n.setText(get('room-help'), !hasSources ? 'control4.noChoices' : state.on ? 'control4.switchHelp' : 'control4.roomHelp')
     updateRemotes(room)
   }
-  async function refreshStatuses() {
+  async function refreshStatuses(version) {
     const snapshot = await api.getRoomStatuses()
+    if (version !== undefined && version !== refreshVersion) return
     for (const { id, status: state } of snapshot) showStatus(rooms.get(id), state)
+    connection.hidden = false
+    if (status.dataset.i18n === 'control4.refreshFailed') message('')
+  }
+  function scheduleRefresh(immediate = false) {
+    // Only background reads expire on a tab change or a new command.
+    const version = ++refreshVersion
+    if (refreshTimer !== undefined) window.clearTimeout(refreshTimer)
+    if (busy || polling || !session || !rooms.size || document.hidden || tab.getAttribute('aria-pressed') !== 'true') return
+    refreshTimer = window.setTimeout(async () => {
+      polling = true
+      try {
+        await refreshStatuses(version)
+      } catch (error) {
+        if (version === refreshVersion) {
+          connection.hidden = true
+          message('control4.refreshFailed', true, { error: error.message })
+          return
+        }
+      } finally {
+        polling = false
+      }
+      scheduleRefresh(version !== refreshVersion)
+    }, immediate ? 0 : 8000)
   }
   async function refresh() {
     await refreshStatuses()
@@ -393,7 +430,8 @@ window.initControl4 = function () {
     for (const id of ['room', 'mixer', 'video', 'audio', 'room-volume', 'devices', 'keys', 'buttons', 'shortcuts', 'macro-list']) get(id).replaceChildren()
     get('detail').hidden = true
     get('macros').open = false
-    i18n.setText(get('connection'), '')
+    i18n.setText(connection, '')
+    connection.hidden = false
     get('login').hidden = false
     get('controls').hidden = true
   }
@@ -437,7 +475,7 @@ window.initControl4 = function () {
     showButtons(get('buttons'), session.buttons)
     get('macros').hidden = !session.macros.length
     for (const macro of session.macros) get('macro-list').append(button(macro.name, () => press(macro, true)))
-    i18n.setText(get('connection'), 'control4.connected', { host: session.host, version: session.version ?? '?' })
+    i18n.setText(connection, 'control4.connected', { host: session.host, version: session.version ?? '?' })
     get('login').hidden = true
     get('controls').hidden = false
     showPage(rooms.size ? 'rooms' : 'scenes')
@@ -454,6 +492,8 @@ window.initControl4 = function () {
   for (const page of pages) get(`show-${page}`).addEventListener('click', () => showPage(page))
   for (const [id, kind] of activities) get(id).addEventListener('click', () => showActivity(kind))
   get('remote').addEventListener('click', () => showActivity('remotes'))
+  document.addEventListener('visibilitychange', () => scheduleRefresh(true))
+  document.addEventListener('admin-tab-change', () => scheduleRefresh(true))
   api.getEnabled().then(async value => {
     showEnabled(value)
     setBusy(false)

@@ -12,6 +12,7 @@
     "control4.noChoices": "No sources available",
     "control4.disconnect": "Disconnect",
     "control4.refresh": "Refresh",
+    "control4.refreshFailed": "Room status may be out of date. Select Refresh to retry or reconnect. {error}",
     "control4.rooms": "Rooms",
     "control4.volumes": "All volumes",
     "control4.volumesHelp": "Choose a room name to change its source. Volume controls work while the room is on.",

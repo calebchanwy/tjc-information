@@ -12,6 +12,7 @@
     "control4.noChoices": "没有可用的信号源",
     "control4.disconnect": "断开连接",
     "control4.refresh": "刷新",
+    "control4.refreshFailed": "房间状态可能不是最新的。请选择“刷新”重试，或重新连接。{error}",
     "control4.rooms": "房间",
     "control4.volumes": "各房间音量",
     "control4.volumesHelp": "选择房间名称即可切换信号源。房间开启时才可调节音量。",

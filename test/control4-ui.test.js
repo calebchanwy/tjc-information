@@ -45,10 +45,22 @@ function setup(api, { confirm = () => true } = {}) {
   api.getSavedController ||= async () => null
   api.getRoom ||= async () => structuredClone(room22)
   api.getRoomStatuses ||= async () => [{ id: 22, status: room22.status }]
+  const events = {}
+  const timers = new Map()
+  let nextTimer = 0
+  function tick(delay = 8000) {
+    assert.equal(timers.size, 1)
+    const [id, timer] = timers.entries().next().value
+    assert.equal(timer.delay, delay)
+    timers.delete(id)
+    return timer.callback()
+  }
   const describe = (key, params) => params ? `${key} ${JSON.stringify(params)}` : key
   const window = {
     control4: api,
     confirm,
+    setTimeout: (callback, delay) => { timers.set(++nextTimer, { callback, delay }); return nextTimer },
+    clearTimeout: id => timers.delete(id),
     I18n: {
       t: describe,
       setAttribute: (target, name, key, params) => target.setAttribute(name, describe(key, params)),
@@ -57,15 +69,16 @@ function setup(api, { confirm = () => true } = {}) {
     }
   }
   const document = {
+    hidden: false,
     getElementById: element,
     querySelector: () => tab,
     createElement: tag => new Element(tag),
-    addEventListener() {}
+    addEventListener: (name, listener) => { events[name] = listener }
   }
   const context = vm.createContext({ window, document })
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/tabs/control4.js'), 'utf8'), context)
   window.initControl4()
-  return { element: id => element(`control4-${id}`), tab }
+  return { element: id => element(`control4-${id}`), tab, document, events, timers, tick }
 }
 
 const plain = value => JSON.parse(JSON.stringify(value))
@@ -327,4 +340,119 @@ test('remotes follow the active source, retain room devices and confirm direct p
   await element('refresh').fire('click')
   assert.equal(element('devices').hidden, true)
   assert.equal(key('PLAY'), undefined)
+})
+
+test('room updates pause outside Control4 and resume on return without interrupting a connection', async () => {
+  const initial = Promise.withResolvers()
+  const api = {
+    getEnabled: async () => true,
+    connect: async () => session,
+    getRoomStatuses: () => initial.promise,
+    disconnect: async () => {}
+  }
+  const { element, tab, document, events, timers, tick } = setup(api)
+  await settle()
+  tab.setAttribute('aria-pressed', 'true')
+  const connecting = element('connect').fire('click')
+  await settle()
+  tab.setAttribute('aria-pressed', 'false')
+  events['admin-tab-change']()
+  initial.resolve([{ id: 22, status: room22.status }])
+  await connecting
+  assert.equal(element('room-name').textContent, room22.name)
+  assert.equal(timers.size, 0)
+
+  api.getRoomStatuses = async () => [{ id: 22, status: { ...room22.status, on: true, audioId: 95 } }]
+  tab.setAttribute('aria-pressed', 'true')
+  events['admin-tab-change']()
+  await tick(0)
+  assert.equal(element('audio-name').textContent, 'Wireless Mic')
+  document.hidden = true
+  events.visibilitychange()
+  assert.equal(timers.size, 0)
+  document.hidden = false
+  events.visibilitychange()
+  await tick(0)
+  await tick()
+  await element('disconnect').fire('click')
+  events['admin-tab-change']()
+  assert.equal(timers.size, 0)
+})
+
+test('a slow room update cannot overlap another poll or undo a newer command', async () => {
+  const on = { ...room22.status, on: true }
+  const api = {
+    getEnabled: async () => true,
+    connect: async () => session,
+    getRoom: async () => ({ ...room22, status: on }),
+    roomOff: async () => room22.status
+  }
+  const { element, tab, events, timers, tick } = setup(api)
+  await settle()
+  tab.setAttribute('aria-pressed', 'true')
+  await element('connect').fire('click')
+  const delayed = Promise.withResolvers()
+  api.getRoomStatuses = () => delayed.promise
+  const polling = tick()
+  events['admin-tab-change']()
+  assert.equal(timers.size, 0)
+  assert.equal(element('controls').disabled, false)
+  await element('off').fire('click')
+  delayed.resolve([{ id: 22, status: on }])
+  await polling
+  assert.equal(element('room-status').textContent, 'control4.roomOff')
+  assert.equal(timers.size, 1)
+})
+
+test('updates preserve a volume edit while keeping other controls in sync', async () => {
+  const on = { on: true, volume: 40, discreteVolume: true, discreteMute: true }
+  const api = {
+    getEnabled: async () => true,
+    connect: async () => session,
+    getRoom: async () => ({ ...room22, status: on }),
+    setVolume: async ({ level }) => ({ ...on, volume: level })
+  }
+  const { element, tab, tick } = setup(api)
+  await settle()
+  tab.setAttribute('aria-pressed', 'true')
+  await element('connect').fire('click')
+  const room = levels(element('room-volume'))
+  const mixer = levels(element('mixer').children[0].children[1])
+  room.number.value = '7'
+  await room.number.fire('input')
+  api.getRoomStatuses = async () => [{ id: 22, status: { ...on, volume: 35, muted: true } }]
+  await tick()
+  assert.equal(room.number.value, '7')
+  assert.equal(mixer.number.value, '35')
+  assert.equal(room.mute.textContent, 'control4.unmute')
+  await room.number.fire('change')
+  assert.equal(mixer.number.value, '7')
+  await element('show-volumes').fire('click')
+  mixer.slider.value = '26'
+  await mixer.slider.fire('input')
+  await tick()
+  assert.equal(mixer.slider.value, '26')
+  assert.equal(mixer.number.value, '26')
+  assert.equal(room.number.value, '35')
+  await mixer.slider.fire('change')
+  assert.equal(room.number.value, '26')
+})
+
+test('a failed poll flags stale state and stops until a successful retry', async () => {
+  const api = { getEnabled: async () => true, connect: async () => session }
+  const { element, tab, timers, tick } = setup(api)
+  await settle()
+  tab.setAttribute('aria-pressed', 'true')
+  await element('connect').fire('click')
+  api.getRoomStatuses = async () => { throw new Error('Controller unavailable') }
+  await tick()
+  assert.equal(element('connection').hidden, true)
+  assert.match(element('status').textContent, /control4.refreshFailed .*Controller unavailable/)
+  assert.equal(timers.size, 0)
+  api.getRoomStatuses = async () => [{ id: 22, status: { ...room22.status, on: true } }]
+  await element('refresh').fire('click')
+  assert.equal(element('status').textContent, '')
+  assert.equal(element('connection').hidden, false)
+  assert.equal(element('room-status').textContent, 'control4.roomOn')
+  await tick()
 })
