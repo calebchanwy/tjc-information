@@ -12,8 +12,19 @@ illustrated tasks grouped into setup, slide preparation, live operation and main
 
 ## Download
 
-Get the [latest release](https://github.com/calebchanwy/tjc-information/releases/latest)
-and choose the installer for your computer:
+Open the [latest release](https://github.com/calebchanwy/tjc-information/releases/latest)
+and find the row for your computer. If you need Control4, use a release that
+lists an **Extended** download.
+
+| Edition | Installer name starts with | Includes |
+| --- | --- | --- |
+| **Standard** | `TJC-Information-X.Y.Z-` | Presentations, PDFs, web embeds and the phone/tablet remote. No optional device integrations. |
+| **Extended** | `TJC-Information-Extended-X.Y.Z-` | Everything in Standard plus optional integrations, starting with Control4. |
+
+`X.Y.Z` is the release version. The editions share one installation and user
+profile. To switch, back up, quit the app and install the other edition using
+the same account. This replaces the app but keeps your slides and settings.
+Standard preserves integration preferences without loading the integrations.
 
 | Computer | File |
 | --- | --- |
@@ -41,7 +52,7 @@ Never bypass a macOS “app is damaged” warning.
 - [PDF documents](https://calebchanwy.github.io/tjc-information/pdf.html) — file selection, reload and automatic page updates.
 - [Websites and videos](https://calebchanwy.github.io/tjc-information/google-slides.html) — embedding and Google Slides.
 - [Phone or tablet remote](https://calebchanwy.github.io/tjc-information/remote.html) — QR pairing, live preview and navigation.
-- [Control4 room control](https://calebchanwy.github.io/tjc-information/control4.html) — Watch, Listen, room volumes, device remotes and scenes.
+- [Control4 room control](https://calebchanwy.github.io/tjc-information/control4.html) (Extended) — Watch, Listen, room volumes, device remotes and scenes.
 - [Settings and backups](https://calebchanwy.github.io/tjc-information/settings.html) — languages, preferences, updates and restore.
 
 The GitHub Pages workflow publishes the static guides from `docs/` on pushes to
@@ -67,17 +78,22 @@ The GitHub Pages workflow publishes the static guides from `docs/` on pushes to
 - Optional pairing-code-protected local-network remote for live slide selection,
   live projector previews, PDF pages, Google Slides navigation and blank screen.
   Enable in Settings; scan a locally generated QR code and enter the pairing code.
-- Optional Control4 integration for the desktop Control Center, tested with
+- **Extended:** optional Control4 integration for the Control Center, tested with
   Control4 OS 2.9. Choose **Watch** or **Listen** in a room, adjust volume
   and mute across rooms, turn a room off, or use configured device remotes,
-  touch-screen buttons and macros. Enable it in **Settings** and connect to
-  the controller on port 5020. No account is needed. The local connection
+  touch-screen buttons and macros. In **Settings → Integrations**, enable
+  Control4 and choose **Configure**. Enter the controller address and select
+  **Connect** (default port 5020). No account is needed. The local connection
   is unencrypted and has no password; use only a trusted private network.
+  Enabling adds the sidebar tab but never connects automatically. Disabling
+  disconnects the controller and hides the tab without forgetting its address.
 
 ## Updates and backups
 
 Follow the [update and backup guide](https://calebchanwy.github.io/tjc-information/settings.html#updates)
-after worship. Updates are manual; restore replaces saved data and restarts the app.
+after worship. **Settings → App updates** shows the installed version and
+edition. Both launch and manual checks look for that edition only. Installation
+is manual; restore replaces saved data and restarts the app.
 
 ## Development
 
@@ -93,8 +109,46 @@ npm run build:css
 npm start
 ```
 
-Run `npm run package` to create local installers in `dist/`. Translations are
-in `src/i18n/`; `npm test` checks that language files stay in sync.
+| Edition | Run from source | Build local installers | Output |
+| --- | --- | --- | --- |
+| Standard | `npm run start:standard` | `npm run package:standard` | `dist/standard/` |
+| Extended | `npm run start:extended` | `npm run package:extended` | `dist/extended/` |
+
+`npm start` runs Extended for development; `npm run package` builds Standard.
+The packaged edition is embedded at build time, not selected by a launch flag.
+Both builds verify the contents of `app.asar` before signing. Use
+`npm run package:standard -- --dir` or `npm run package:extended -- --dir`
+to check an unpacked app without building installers.
+
+### Adding a first-party integration
+
+Use [Control4](src/integrations/control4/) as the example. Keep optional code
+and assets in `src/integrations/<id>/`, not in the core tabs or preload.
+
+1. Pick a stable lowercase ID and a unique tab name. In `manifest.json` supply
+   `tab`, a `description` phrase key and an SVG `icon` path. Put `tabs.<Tab>`
+   and namespaced phrases for `en`, `zh-Hant` and `zh-Hans` in `i18n.json`.
+2. Export `manifest` and `createIntegration({ getSettings, saveSettings })`
+   from `ipc.js`. Return `actions`, a `connected` getter and `disconnect()`.
+   Validate each action's input and load the backend only when needed. Opening
+   a panel or reading status must not initiate a connection.
+3. The registry owns `getState`, `setEnabled`, `disconnect`, the admin-frame
+   check and a separate command queue per integration. Save only non-secret
+   preferences with `saveSettings({ ... })`; the device profile and its JSON
+   backups include them. `enabled` is reserved and `endpoint`, if used, is
+   `{ host, port }`. Validate any module-specific fields before using them.
+4. Supply `styles.css`, a hidden `.tab-panel` in `panel.html` with a matching
+   `data-tab-panel`, and `panel.js`. Register `window.adminTabModules[tab].init`
+   to accept `{ api, tab, onBusy }` and return `enable()` and `disable()`.
+   Restore local preferences on enable; clear UI state and timers on disable.
+5. Add a lazy loader to [the registry](src/integrations/registry.js). There
+   is no filesystem plugin discovery or third-party installation. Test the
+   actions with simulated equipment and check both builds. Electron Builder
+   includes production dependencies by default; keep any integration-only
+   dependencies out of Standard as well.
+
+Core translations live in `src/i18n/`. `npm test` checks core and integration
+phrases and interpolation placeholders across all three languages.
 
 ### Performance verification
 
@@ -155,7 +209,9 @@ git tag v1.2.2
 git push origin main v1.2.2
 ```
 
-The release workflow runs lint, tests, and platform builds before publishing
-installers and checksums. macOS builds are ad-hoc signed but not notarized.
+The release workflow runs lint and tests, builds both editions for each
+platform from that tag, and smoke-tests each Windows x64 installer. It checks
+for both sets of downloads before publishing one release with checksums.
+macOS builds are ad-hoc signed but not notarized.
 
 Licensed under [MIT](LICENSE).
