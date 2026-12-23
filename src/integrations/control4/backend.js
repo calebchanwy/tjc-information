@@ -1,4 +1,5 @@
 const net = require('node:net')
+const { setTimeout: delay } = require('node:timers/promises')
 const { createSoapConnection, DEFAULT_PORT } = require('./soap')
 const { readProject, readSources, readRoomStatus, readVersion, readButtonProgram } = require('./project')
 
@@ -11,7 +12,8 @@ const SETTLE = { MUTE_ON: 300, MUTE_OFF: 300, PULSE_VOL_UP: 1500, PULSE_VOL_DOWN
 // any volume set before then.
 const POWER_ON_SETTLE = 2000
 
-function validateAddress({ host, port = DEFAULT_PORT } = {}) {
+function validateAddress(address) {
+  const { host, port = DEFAULT_PORT } = address ?? {}
   if (typeof host !== 'string' || !(net.isIP(host) || /^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*$/.test(host))) {
     throw new Error('Enter the controller IP address or host name.')
   }
@@ -21,26 +23,62 @@ function validateAddress({ host, port = DEFAULT_PORT } = {}) {
 
 const number = (name, value) => ({ name, type: 'number', value })
 
-function createControl4({ createConnection = createSoapConnection, wait = ms => new Promise(resolve => setTimeout(resolve, ms)) } = {}) {
+// Keep every step, including discovery and settling delays, on its original Director.
+function sessionConnection(address, createConnection, wait) {
+  const controller = new AbortController()
+  const { signal } = controller
+  const connection = createConnection
+    ? createConnection(address)
+    : createSoapConnection({ ...address, onClose: error => controller.abort(error) })
+  async function run(action) {
+    signal.throwIfAborted()
+    const result = await action()
+    signal.throwIfAborted()
+    return result
+  }
+  async function pause(ms) {
+    if (wait) return wait(ms)
+    try {
+      await delay(ms, undefined, { signal })
+    } catch (error) {
+      if (error.name === 'AbortError') throw signal.reason
+      throw error
+    }
+  }
+  return {
+    get isOpen() { return connection.isOpen },
+    open: () => run(() => connection.open()),
+    call: (...args) => run(() => connection.call(...args)),
+    sendToDevice: (...args) => run(() => connection.sendToDevice(...args)),
+    pause: ms => run(() => pause(ms)),
+    close() {
+      if (signal.aborted) return
+      controller.abort(new Error('Control4 connection was cancelled.'))
+      connection.close()
+    }
+  }
+}
+
+function createControl4({ createConnection, wait } = {}) {
   let session = null
   let connecting = null
 
   function active() {
     if (!session?.connection.isOpen) {
+      session?.connection.close()
       session = null
       throw new Error('Control4 is not connected. Connect to the controller again.')
     }
     return session
   }
 
-  function room(roomId) {
-    const found = active().rooms.find(entry => entry.id === roomId)
+  function room(current, roomId) {
+    const found = current.rooms.find(entry => entry.id === roomId)
     if (!found) throw new Error('That room is not in this Control4 project.')
     return found
   }
 
-  async function status(roomId) {
-    const current = active()
+  async function status(current, roomId) {
     const state = readRoomStatus(await current.connection.call('GetVariablesByDevice', [number('iddevice', roomId)]))
     if (!state.discreteMute && state.volumeDeviceId) {
       // The OS 2.9 room MUTE_TOGGLE command has no effect. Use a real TV key
@@ -52,23 +90,20 @@ function createControl4({ createConnection = createSoapConnection, wait = ms => 
     return state
   }
 
-  async function sources(roomId) {
-    const current = active()
+  async function sources(current, roomId) {
     const cached = current.sources.get(roomId)
     if (cached) return cached
-    const [video, audio] = [
-      readSources(await current.connection.sendToDevice(roomId, 'GET_WATCH_DEVICES'), current.names),
-      readSources(await current.connection.sendToDevice(roomId, 'GET_LISTEN_DEVICES'), current.names)
-    ]
+    const video = readSources(await current.connection.sendToDevice(roomId, 'GET_WATCH_DEVICES'), current.names)
+    const audio = readSources(await current.connection.sendToDevice(roomId, 'GET_LISTEN_DEVICES'), current.names)
     const result = { video, audio }
-    if (session === current) current.sources.set(roomId, result)
+    current.sources.set(roomId, result)
     return result
   }
 
   async function connect(address) {
     const { host, port } = validateAddress(address)
     disconnect()
-    const connection = createConnection({ host, port })
+    const connection = sessionConnection({ host, port }, createConnection, wait)
     connecting = connection
     try {
       await connection.open()
@@ -91,55 +126,62 @@ function createControl4({ createConnection = createSoapConnection, wait = ms => 
   }
 
   async function getRoom(roomId) {
-    const found = room(roomId)
-    const choices = await sources(roomId)
-    const available = [...choices.video, ...choices.audio]
-    const remotes = active().remotes
-      .filter(remote => remote.roomId ? remote.roomId === roomId : available.some(source => source.id === remote.id))
+    const current = active()
+    const found = room(current, roomId)
+    const choices = await sources(current, roomId)
+    const available = new Set([...choices.video, ...choices.audio].map(source => source.id))
+    const remotes = current.remotes
+      .filter(remote => remote.roomId ? remote.roomId === roomId : available.has(remote.id))
       .map(({ id, name, keys, roomId: owner }) => ({ id, name, keys, source: !owner }))
-    return { ...found, ...choices, remotes, status: await status(roomId) }
+    return { ...found, ...choices, remotes, status: await status(current, roomId) }
   }
 
   async function getRoomStatuses() {
-    return Promise.all(active().rooms.map(async ({ id }) => ({ id, status: await status(id) })))
+    const current = active()
+    const snapshot = []
+    for (const { id } of current.rooms) snapshot.push({ id, status: await status(current, id) })
+    return snapshot
   }
 
   async function pressKey({ roomId, remoteId, keyId }) {
-    room(roomId)
     const current = active()
+    room(current, roomId)
     const remote = current.remotes.find(entry => entry.id === remoteId)
     const key = remote?.keys.find(entry => entry.id === keyId)
     if (!key || (remote.roomId && remote.roomId !== roomId)) throw new Error('That remote key is not available in this room.')
     if (!remote.roomId) {
       // A player may be shared between rooms, or switched by another remote.
-      const choices = await sources(roomId)
-      const state = await status(roomId)
+      const choices = await sources(current, roomId)
+      const state = await status(current, roomId)
       if (!state.on || !['video', 'audio'].some(kind => state[`${kind}Id`] === remoteId && choices[kind].some(source => source.id === remoteId))) {
         throw new Error('That source is no longer active in this room. Refresh the room controls.')
       }
     }
     if (remote.ir) await current.connection.sendToDevice(remote.id, 'EMIT_CODE', [['ID', 'INTEGER', key.id]])
     else await current.connection.sendToDevice(remote.id, key.name)
-    return status(roomId)
+    return status(current, roomId)
   }
 
   async function selectSource({ roomId, kind, sourceId }) {
-    room(roomId)
-    if (!SOURCE_KINDS[kind]) throw new Error('Unknown Control4 source type.')
-    if (!(await sources(roomId))[kind].some(source => source.id === sourceId)) {
+    const current = active()
+    room(current, roomId)
+    if (!Object.hasOwn(SOURCE_KINDS, kind)) throw new Error('Unknown Control4 source type.')
+    const choices = await sources(current, roomId)
+    if (!choices[kind].some(source => source.id === sourceId)) {
       throw new Error('That source is not available in this room.')
     }
-    const wasOn = (await status(roomId)).on
-    await active().connection.sendToDevice(roomId, SOURCE_KINDS[kind], [['deviceid', 'INT', sourceId]])
-    if (!wasOn) await wait(POWER_ON_SETTLE)
-    return status(roomId)
+    const wasOn = (await status(current, roomId)).on
+    await current.connection.sendToDevice(roomId, SOURCE_KINDS[kind], [['deviceid', 'INT', sourceId]])
+    if (!wasOn) await current.connection.pause(POWER_ON_SETTLE)
+    return status(current, roomId)
   }
 
   async function roomCommand(roomId, command, params = []) {
-    room(roomId)
-    await active().connection.sendToDevice(roomId, command, params)
-    if (SETTLE[command]) await wait(SETTLE[command])
-    return status(roomId)
+    const current = active()
+    room(current, roomId)
+    await current.connection.sendToDevice(roomId, command, params)
+    if (SETTLE[command]) await current.connection.pause(SETTLE[command])
+    return status(current, roomId)
   }
 
   function roomOff(roomId) {
@@ -157,7 +199,7 @@ function createControl4({ createConnection = createSoapConnection, wait = ms => 
   }
 
   function stepVolume({ roomId, direction }) {
-    if (!VOLUME_STEPS[direction]) throw new Error('Choose whether to turn the volume up or down.')
+    if (!Object.hasOwn(VOLUME_STEPS, direction)) throw new Error('Choose whether to turn the volume up or down.')
     return roomCommand(roomId, VOLUME_STEPS[direction])
   }
 
@@ -169,8 +211,8 @@ function createControl4({ createConnection = createSoapConnection, wait = ms => 
     ]))
     if (!program.length) throw new Error('This Control4 button has no programmed actions.')
     for (const step of program) {
-      if (step.delay !== undefined) await wait(step.delay)
-      else await active().connection.call('SendToDevice', [number('iddevice', step.deviceId), { name: 'data', type: 'xml', value: step.data }])
+      if (step.delay !== undefined) await current.connection.pause(step.delay)
+      else await current.connection.call('SendToDevice', [number('iddevice', step.deviceId), { name: 'data', type: 'xml', value: step.data }])
     }
     return { steps: program.length }
   }

@@ -1,5 +1,6 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
+const net = require('node:net')
 const { parseXML, escapeXML } = require('../src/integrations/control4/xml')
 const { createControl4, validateAddress } = require('../src/integrations/control4/backend')
 
@@ -52,6 +53,7 @@ function fakeDirector(responses = replies) {
 test('validates controller addresses', () => {
   assert.deepEqual(validateAddress({ host: '192.168.1.20' }), { host: '192.168.1.20', port: 5020 })
   assert.deepEqual(validateAddress({ host: 'director.local', port: 5021 }), { host: 'director.local', port: 5021 })
+  assert.throws(() => validateAddress(null), /controller IP address/)
   for (const host of ['', 'bad host', '-x.local', 7]) assert.throws(() => validateAddress({ host }), /address/)
   assert.throws(() => validateAddress({ host: '192.168.1.20', port: 0 }), /port/)
 })
@@ -74,6 +76,7 @@ test('connects, reads the project and controls room sources, waiting when a sour
   await control.getRoom(22)
   assert.equal(director.log.filter(entry => entry[2] === 'GET_WATCH_DEVICES').length, 1)
   await assert.rejects(control.getRoom(99), /not in this Control4 project/)
+  await assert.rejects(control.selectSource({ roomId: 22, kind: 'constructor', sourceId: 95 }), /source type/)
   await assert.rejects(control.selectSource({ roomId: 22, kind: 'video', sourceId: 95 }), /not available/)
   const status = await control.selectSource({ roomId: 22, kind: 'audio', sourceId: 95 })
   assert.equal(status.volume, 60)
@@ -102,6 +105,51 @@ test('pressing a custom button replays its programming in order', async () => {
   assert.match(director.log[2][2], /<command>MUTE_ON<\/command>/)
   assert.deepEqual(waits, [1500])
 })
+
+test('a delayed button program cannot resume on a replacement controller', async () => {
+  const director = fakeDirector()
+  const started = Promise.withResolvers()
+  const resume = Promise.withResolvers()
+  const control = createControl4({
+    createConnection: director.createConnection,
+    wait: () => { started.resolve(); return resume.promise }
+  })
+  await control.connect({ host: 'first.local' })
+  const program = control.pressButton(102)
+  await started.promise
+  await control.connect({ host: 'second.local' })
+  director.log.length = 0
+  resume.resolve()
+  await assert.rejects(program, /cancelled/)
+  assert.deepEqual(director.log, [])
+  assert.equal(control.connected, true)
+})
+
+for (const reason of ['disconnect', 'socket close']) {
+  test(`${reason} interrupts a settling timer without reading the room again`, async t => {
+    const socket = new net.Socket()
+    t.mock.method(net, 'connect', () => socket)
+    const calls = []
+    socket.write = message => {
+      const method = parseXML(message.slice(0, -1)).attributes.name
+      calls.push(method)
+      socket.emit('data', `${replies[method]}\0`)
+    }
+    const control = createControl4()
+    t.after(() => control.disconnect())
+    const opening = control.connect({ host: 'director.local' })
+    socket.emit('connect')
+    await opening
+    const step = control.stepVolume({ roomId: 22, direction: 'up' })
+    await new Promise(setImmediate)
+    if (reason === 'disconnect') control.disconnect()
+    else socket.emit('close')
+    const cancelled = assert.rejects(step, /cancelled|closed the connection/)
+    const nextTurn = new Promise(resolve => setImmediate(resolve, false))
+    assert.equal(await Promise.race([cancelled.then(() => true), nextTurn]), true)
+    assert.deepEqual(calls, ['GetVersionInfo', 'GetItems', 'SendToDevice'])
+  })
+}
 
 test('only named project macros run on the configured agent, and empty button programs are not reported as run', async () => {
   const state = escapeXML('<data><macros><macro><id>7</id><name>Input up</name></macro><macro><id>9</id></macro></macros></data>')
@@ -134,6 +182,19 @@ test('the volume overview reads only visible rooms without loading or changing s
   const states = await control.getRoomStatuses()
   assert.deepEqual(states.map(({ id, status }) => [id, status.volume]), [[17, 60], [22, 60]])
   assert.deepEqual(director.log, [['GetVariablesByDevice', 17], ['GetVariablesByDevice', 22]])
+})
+
+test('a failed volume snapshot stops before requesting the remaining rooms', async () => {
+  const director = fakeDirector({
+    ...replies,
+    GetItems: '<items><item><id>17</id><type>8</type></item><item><id>22</id><type>8</type></item></items>',
+    GetVariablesByDevice: '<variables>'
+  })
+  const control = createControl4({ createConnection: director.createConnection })
+  await control.connect({ host: 'director.local' })
+  director.log.length = 0
+  await assert.rejects(control.getRoomStatuses(), /Unclosed element/)
+  assert.deepEqual(director.log, [['GetVariablesByDevice', 17]])
 })
 
 test('a configured IR key is scoped to its room and toggle mute follows the current volume endpoint', async () => {
@@ -211,6 +272,7 @@ test('shutdown cancels discovery immediately and status tracks the live socket w
   control.disconnect()
   assert.equal(director.connections[0].isOpen, false)
   await assert.rejects(pending, /cancelled/)
+  assert.deepEqual(director.log, [])
   await control.connect({ host: 'director.local' })
   assert.equal(control.connected, true)
   director.connections[1].close()
@@ -251,5 +313,6 @@ test('room power and volume commands validate input and wait for the status to s
   assert.throws(() => control.setVolume({ roomId: 22, level: 101 }), /0 to 100/)
   assert.throws(() => control.setMuted({ roomId: 22, muted: 'yes' }), /mute/)
   assert.throws(() => control.stepVolume({ roomId: 22, direction: 'sideways' }), /up or down/)
+  assert.throws(() => control.stepVolume({ roomId: 22, direction: 'constructor' }), /up or down/)
   await assert.rejects(control.roomOff(99), /not in this Control4 project/)
 })
