@@ -131,7 +131,9 @@ and assets in `src/integrations/<id>/`, not in the core tabs or preload.
 2. Export `manifest` and `createIntegration({ getSettings, saveSettings })`
    from `ipc.js`. Return `actions`, a `connected` getter and `disconnect()`.
    Validate each action's input and load the backend only when needed. Opening
-   a panel or reading status must not initiate a connection.
+   a panel or reading status must not initiate a connection. On disconnect,
+   cancel pending connections and timers. Never resume a command on a new
+   device session.
 3. The registry owns `getState`, `setEnabled`, `disconnect`, the admin-frame
    check and a separate command queue per integration. Save only non-secret
    preferences with `saveSettings({ ... })`; the device profile and its JSON
@@ -198,15 +200,16 @@ No database is used, so query plans and N+1 database checks do not apply.
 
 ## Releases
 
-Update the package version, commit and push the change, then push a matching
-version tag. For example:
+Maintain both editions on `main`, not on separate release branches. Merge
+tested feature work into `main`, update the package version there and push a
+matching tag on the same commit. For example:
 
 ```sh
-npm version 1.2.2 --no-git-tag-version
+npm version 1.6.0 --no-git-tag-version
 git add package.json package-lock.json
-git commit -m "Release v1.2.2"
-git tag v1.2.2
-git push origin main v1.2.2
+git commit -m "Release v1.6.0" -m "Version both editions together for the tagged installer builds."
+git tag v1.6.0
+git push origin main v1.6.0
 ```
 
 The release workflow runs lint and tests, builds both editions for each
