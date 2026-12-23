@@ -2,6 +2,7 @@ const manifest = require('./manifest.json')
 
 function createIntegration({ getSettings, saveSettings, backend }) {
   const actions = {}
+  let automationDevice
   function controller() {
     return backend ??= require('./backend').createControl4()
   }
@@ -39,6 +40,16 @@ function createIntegration({ getSettings, saveSettings, backend }) {
     return { host, port: value.port }
   }, async address => {
     const session = await controller().connect(address)
+    const endpoint = `${session.host}:${session.port}`
+    automationDevice = {
+      id: endpoint, name: endpoint,
+      choices: [
+        ...(session.buttons ?? []).map(button => ({
+          method: 'pressButton', value: button.id, name: [button.room, button.screen, button.name].filter(Boolean).join(' / ')
+        })),
+        ...(session.macros ?? []).map(macro => ({ method: 'runMacro', value: macro.id, name: macro.name }))
+      ]
+    }
     try {
       saveSettings({ endpoint: { host: session.host, port: session.port } })
     } catch (error) {
@@ -79,7 +90,11 @@ function createIntegration({ getSettings, saveSettings, backend }) {
   return {
     actions,
     get connected() { return backend?.connected === true },
-    disconnect: () => backend?.disconnect()
+    get automationDevice() { return this.connected ? automationDevice : null },
+    disconnect() {
+      automationDevice = null
+      return backend?.disconnect()
+    }
   }
 }
 

@@ -98,6 +98,20 @@ function createIntegration({ getSettings, saveSettings, createDriver = () => req
     return { ...state, name: camera.name, views: views(camera.id).map(view => view?.name ?? null) }
   }
 
+  function automationDevice(target) {
+    const { id, name } = target.camera
+    return {
+      id, name,
+      get choices() {
+        const presets = target.state.presets ?? []
+        return [
+          ...presets.map(value => ({ method: 'recallPreset', value, name: '' })),
+          ...views(id).flatMap((view, index) => view ? [{ method: 'recallView', value: index + 1, name: view.name }] : [])
+        ]
+      }
+    }
+  }
+
   async function read(target) {
     target.state = await request(target, 'read')
     return describe(target)
@@ -148,6 +162,7 @@ function createIntegration({ getSettings, saveSettings, createDriver = () => req
       views(camera.id)
       target.state = await request(target, 'open', index)
       target.camera = camera
+      target.automationDevice = automationDevice(target)
       return describe(target)
     },
     async refresh(value) {
@@ -232,7 +247,11 @@ function createIntegration({ getSettings, saveSettings, createDriver = () => req
       return describe(target)
     }
   }
-  return { actions, get connected() { return connected() }, disconnect }
+  return {
+    actions, disconnect,
+    get connected() { return connected() },
+    get automationDevice() { return connected() ? session.automationDevice : null }
+  }
 }
 
 module.exports = { manifest, createIntegration }
