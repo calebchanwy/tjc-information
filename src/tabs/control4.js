@@ -321,7 +321,7 @@ window.initControl4 = function () {
   }
   const aliases = {
     PULSE_CH_UP: 'CHANNEL_UP', PULSE_CH_DOWN: 'CHANNEL_DOWN', FAST_FWD: 'SCAN_FWD', FAST_REV: 'SCAN_REV',
-    SELECT: 'ENTER', BACK: 'CANCEL', INPUT_TOGGLE: 'TOGGLE_INPUT'
+    SELECT: 'ENTER', BACK: 'CANCEL', ON: 'POWER_ON', OFF: 'POWER_OFF', INPUT_TOGGLE: 'TOGGLE_INPUT'
   }
   function showKeys(room, device) {
     const keys = get('keys')
@@ -332,8 +332,10 @@ window.initControl4 = function () {
       const code = key.name.toUpperCase().replace(/[ _]+/g, '_')
       const name = aliases[code] ?? code
       const node = button(key.name.replaceAll('_', ' '), () => {
-        if (/POWER|INPUT|HDMI|^SCENE_/.test(name) &&
-            !window.confirm(i18n.t('control4.confirmKey', { key: node.textContent, device: device.name }))) return
+        if (/POWER|INPUT|HDMI|^SCENE_|^OPEN_CLOSE$/.test(name)) {
+          const prompt = device.source ? 'control4.confirmSharedKey' : 'control4.confirmKey'
+          if (!window.confirm(i18n.t(prompt, { key: node.textContent, device: device.name }))) return
+        }
         return roomAction(room, () => api.pressKey({ roomId: room.id, remoteId: device.id, keyId: key.id }))
       })
       node.dataset.key = name

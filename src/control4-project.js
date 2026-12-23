@@ -10,6 +10,7 @@ const DELAY_DEVICE = 100000
 const MAX_DELAY = 5 * 60 * 1000
 const AV_PROXIES = new Set(['tv', 'projector', 'avswitch', 'receiver', 'tuner', 'dvd', 'cd', 'cable', 'satellite', 'media_player'])
 const SOURCE_KEYS = new Set([
+  'ON', 'OFF', 'INPUT_TOGGLE',
   'PLAY', 'PAUSE', 'STOP', 'SKIP_FWD', 'SKIP_REV', 'SCAN_FWD', 'SCAN_REV', 'FAST_FWD', 'FAST_REV', 'OPEN_CLOSE',
   'MENU', 'UP', 'DOWN', 'LEFT', 'RIGHT', 'ENTER', 'SELECT', 'CANCEL', 'BACK', 'HOME', 'GUIDE', 'INFO', 'RECALL',
   'PULSE_CH_UP', 'PULSE_CH_DOWN', 'CHANNEL_UP', 'CHANNEL_DOWN', 'DASH', 'HYPHEN', 'STAR', 'POUND'

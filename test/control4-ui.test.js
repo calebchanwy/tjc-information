@@ -307,7 +307,9 @@ test('the mixer targets each room, including audio-only and relative-volume room
 
 test('remotes follow the active source, retain room devices and confirm direct power changes', async () => {
   const calls = []
-  const player = { id: 40, name: 'Player', source: true, keys: [{ id: 1, name: 'PLAY' }, { id: 2, name: 'NUMBER_1' }] }
+  const prompts = []
+  const keys = ['PLAY', 'NUMBER_1', 'ON', 'OFF', 'INPUT_TOGGLE', 'OPEN_CLOSE'].map((name, index) => ({ id: index + 1, name }))
+  const player = { id: 40, name: 'Player', source: true, keys }
   const tv = { id: 52, name: 'TV', source: false, keys: [{ id: 101, name: 'Power On' }, { id: 113, name: 'Up' }] }
   const on = { ...room22.status, on: true, videoId: 40 }
   const api = {
@@ -317,7 +319,7 @@ test('remotes follow the active source, retain room devices and confirm direct p
     selectSource: async () => on,
     pressKey: async options => { calls.push(options); return on }
   }
-  const { element } = setup(api, { confirm: () => false })
+  const { element } = setup(api, { confirm: message => { prompts.push(message); return false } })
   const key = name => element('keys').querySelectorAll('button').find(node => node.dataset.key === name)
   await settle()
   await element('connect').fire('click')
@@ -331,6 +333,9 @@ test('remotes follow the active source, retain room devices and confirm direct p
   await element('remote').fire('click')
   assert.equal(element('remote-name').textContent, 'Player')
   assert.equal(key('NUMBER_1').textContent, '1')
+  for (const name of ['POWER_ON', 'POWER_OFF', 'TOGGLE_INPUT', 'OPEN_CLOSE']) await key(name).fire('click')
+  assert.equal(prompts.filter(text => /control4.confirmSharedKey .*Player/.test(text)).length, 4)
+  assert.equal(calls.length, 0)
   await key('PLAY').fire('click')
   await element('devices').children[0].fire('click')
   await key('UP').fire('click')

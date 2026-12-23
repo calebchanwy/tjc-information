@@ -169,21 +169,24 @@ test('a shared player accepts only its advertised keys while active on the reque
     ...replies,
     GetItems: replies.GetItems.replace('<name>Apple TV</name>', `<name>Player</name><devicedata><control>dvd</control><commands>
       <command><name>PLAY</name></command><command><name>NUMBER_1</name></command><command><name>START_CH_UP</name></command>
+      <command><name>ON</name></command><command><name>OFF</name></command><command><name>INPUT_TOGGLE</name></command>
       <command><name>ROOM_OFF</name></command></commands></devicedata>`)
   }
   const director = fakeDirector(data)
   const control = createControl4({ createConnection: director.createConnection })
   await control.connect({ host: 'director.local' })
   const { remotes } = await control.getRoom(22)
-  assert.deepEqual(remotes[0].keys.map(key => key.name), ['PLAY', 'NUMBER_1'])
+  assert.deepEqual(remotes[0].keys.map(key => key.name), ['PLAY', 'NUMBER_1', 'ON', 'OFF', 'INPUT_TOGGLE'])
   const request = { roomId: 22, remoteId: remotes[0].id, keyId: remotes[0].keys[0].id }
   director.log.length = 0
   await assert.rejects(control.pressKey(request), /no longer active/)
   data.GetVariablesByDevice = '<variables><variable name="POWER_STATE">1</variable><variable name="CURRENT_VIDEO_DEVICE">40</variable></variables>'
   await control.pressKey(request)
+  const power = { ...request, keyId: remotes[0].keys.find(key => key.name === 'OFF').id }
+  await control.pressKey(power)
   data.GetVariablesByDevice = data.GetVariablesByDevice.replace('>1<', '>0<')
-  await assert.rejects(control.pressKey(request), /no longer active/)
-  assert.deepEqual(director.log.filter(([method]) => method === 'SendToDevice'), [['SendToDevice', 40, 'PLAY']])
+  await assert.rejects(control.pressKey(power), /no longer active/)
+  assert.deepEqual(director.log.filter(([method]) => method === 'SendToDevice'), [['SendToDevice', 40, 'PLAY'], ['SendToDevice', 40, 'OFF']])
 })
 
 test('disconnecting closes the session and reconnecting replaces it', async () => {
