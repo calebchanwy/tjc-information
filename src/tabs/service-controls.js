@@ -13,7 +13,7 @@ window.initServiceControls = function (bindLiveControls) {
     verse: ['text', true],
     hymnNumbers: ['text', true],
     customTitle: ['text'],
-    layout: ['select'],
+    layout: ['choice'],
     bodyEn: ['textarea', true],
     bodyZh: ['textarea', true],
     bread: ['textarea', true],
@@ -26,6 +26,7 @@ window.initServiceControls = function (bindLiveControls) {
     textSize: ['number']
   }
   const choiceOptions = {
+    layout: presentation.layouts.map(({ id }) => [id, `layoutCaptions.${id}`]),
     welcomeLayout: [['side', 'welcomeLayout.side'], ['centered', 'welcomeLayout.centered']],
     welcomeDisplay: [
       ['time-date', 'welcomeDisplay.time-date'], ['date-time', 'welcomeDisplay.date-time'],
@@ -42,7 +43,6 @@ window.initServiceControls = function (bindLiveControls) {
     ['Underline', 'appearance.underline', 'select'], ['LineSpacing', 'appearance.lineSpacing', 'select'],
     ['LetterSpacing', 'appearance.letterSpacing', 'number']
   ]
-  const communionAppearanceFields = textAppearanceFields
   const appearanceIcons = {
     Font: ['M4 6V4h16v2M12 4v16m-4 0h8'],
     Size: ['M4 8V4h4m8 0h4v4m0 8v4h-4m-8 0H4v-4', 'M8 16l4-8 4 8m-7-2h6'],
@@ -592,9 +592,9 @@ window.initServiceControls = function (bindLiveControls) {
         if (typeof saved.shared?.[key] === typeof shared[key]) shared[key] = saved.shared[key]
         else if (typeof previousDraft?.[key] === typeof shared[key]) shared[key] = previousDraft[key]
       }
-      if (typeof saved.settings?.autofill === 'boolean') settings.autofill = saved.settings.autofill
-      if (typeof saved.settings?.enter === 'boolean') settings.enter = saved.settings.enter
-      if (typeof saved.settings?.showHymnTitles === 'boolean') settings.showHymnTitles = saved.settings.showHymnTitles
+      for (const key of ['autofill', 'enter', 'showHymnTitles', 'scheduleEnabled']) {
+        if (typeof saved.settings?.[key] === 'boolean') settings[key] = saved.settings[key]
+      }
       for (const key of Object.values(hymnLimits)) {
         if (Number.isSafeInteger(saved.settings?.[key]) && saved.settings[key] >= 1) settings[key] = saved.settings[key]
       }
@@ -602,7 +602,6 @@ window.initServiceControls = function (bindLiveControls) {
         if (!presentation.validServiceSchedule(saved.settings.serviceSchedule)) throw new Error('Invalid saved service schedule')
         settings.serviceSchedule = saved.settings.serviceSchedule.map(entry => ({ ...entry }))
       }
-      if (typeof saved.settings?.scheduleEnabled === 'boolean') settings.scheduleEnabled = saved.settings.scheduleEnabled
       if (typeof saved.settings?.clock24 === 'boolean') {
         drafts.welcome = presentation.normalize({
           ...(drafts.welcome || presentation.defaults('welcome')),
@@ -869,6 +868,16 @@ window.initServiceControls = function (bindLiveControls) {
     get('bodyZh').closest('[data-field]').hidden = !fieldsBySlide.get(currentType).includes('bodyZh') ||
       (presentation.isCustomSlide(currentType) && layout?.columns === 1)
   }
+  function changeContentLayout(input, value) {
+    const draft = drafts[currentType]
+    if (draft.styleBodyZhColor === presentation.defaultBodyZhColor(currentType, input.value)) {
+      draft.styleBodyZhColor = presentation.defaultBodyZhColor(currentType, value)
+    }
+    input.value = value
+    syncContentFields()
+    update()
+    if (get('style-slide').value === currentType && get('style-element').value === 'styleBodyZh') showTextFormatting()
+  }
   function layoutThumbnail(id) {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
     svg.setAttribute('viewBox', '0 0 60 36')
@@ -929,50 +938,8 @@ window.initServiceControls = function (bindLiveControls) {
       if (hasPlaceholder) i18n.setAttribute(get(key), 'placeholder', `placeholders.${key}`)
       continue
     }
-    if (kind === 'select') {
-      const group = document.createElement('div')
-      group.className = 'control-field'
-      group.dataset.field = key
-      group.setAttribute('role', 'radiogroup')
-      group.setAttribute('aria-labelledby', `${key}-caption`)
-      const text = document.createElement('span')
-      text.id = `${key}-caption`
-      i18n.setText(text, `fields.${key}`)
-      const input = document.createElement('input')
-      input.type = 'hidden'
-      input.id = key
-      const choices = document.createElement('div')
-      choices.className = 'layout-choices'
-      for (const layout of presentation.layouts) {
-        const choice = document.createElement('label')
-        choice.className = 'layout-choice'
-        const radio = document.createElement('input')
-        radio.type = 'radio'
-        radio.name = `${key}-choice`
-        radio.value = layout.id
-        i18n.setAttribute(radio, 'aria-label', `layouts.${layout.id}`)
-        i18n.setAttribute(choice, 'title', `layouts.${layout.id}`)
-        radio.addEventListener('change', () => {
-          const draft = drafts[currentType]
-          if (draft.styleBodyZhColor === presentation.defaultBodyZhColor(currentType, input.value)) {
-            draft.styleBodyZhColor = presentation.defaultBodyZhColor(currentType, radio.value)
-          }
-          input.value = radio.value
-          syncContentFields()
-          update()
-          if (get('style-slide').value === currentType && get('style-element').value === 'styleBodyZh') showTextFormatting()
-        })
-        const name = document.createElement('span')
-        i18n.setText(name, `layoutCaptions.${layout.id}`)
-        name.setAttribute('aria-hidden', 'true')
-        choice.append(radio, layoutThumbnail(layout.id), name)
-        choices.appendChild(choice)
-      }
-      group.append(text, input, choices)
-      get('slide-fields').appendChild(group)
-      continue
-    }
     if (kind === 'choice') {
+      const isLayout = key === 'layout'
       const group = document.createElement('div')
       group.className = 'control-field'
       group.dataset.field = key
@@ -985,7 +952,7 @@ window.initServiceControls = function (bindLiveControls) {
       input.type = 'hidden'
       input.id = key
       const choices = document.createElement('div')
-      choices.className = 'layout-choices welcome-choices'
+      choices.className = isLayout ? 'layout-choices' : 'layout-choices welcome-choices'
       for (const [value, phrase] of choiceOptions[key]) {
         const choice = document.createElement('label')
         choice.className = 'layout-choice'
@@ -993,14 +960,21 @@ window.initServiceControls = function (bindLiveControls) {
         radio.type = 'radio'
         radio.name = `${key}-choice`
         radio.value = value
-        radio.addEventListener('change', () => {
-          input.value = radio.value
-          update()
-          saveWelcomePreference(key, radio.value)
-        })
         const name = document.createElement('span')
         i18n.setText(name, phrase)
-        choice.append(radio, welcomeChoiceThumbnail(key, value), name)
+        if (isLayout) {
+          i18n.setAttribute(radio, 'aria-label', `layouts.${value}`)
+          i18n.setAttribute(choice, 'title', `layouts.${value}`)
+          name.setAttribute('aria-hidden', 'true')
+          radio.addEventListener('change', () => changeContentLayout(input, value))
+        } else {
+          radio.addEventListener('change', () => {
+            input.value = value
+            update()
+            saveWelcomePreference(key, value)
+          })
+        }
+        choice.append(radio, isLayout ? layoutThumbnail(value) : welcomeChoiceThumbnail(key, value), name)
         choices.appendChild(choice)
       }
       group.append(text, input, choices)
@@ -1120,48 +1094,24 @@ window.initServiceControls = function (bindLiveControls) {
   get('showReminder').checked = shared.showReminder
 
   function gather() {
-    const data = { ...presentation.defaults(currentType), ...(drafts[currentType] || {}), slideLanguage: i18n.slideLanguage, primaryLanguage: i18n.primaryLanguage }
+    const data = slideDraft(currentType)
     // Editors write into richText, which must not be shared with a saved draft.
     data.richText = { ...data.richText }
-    const savedDraft = drafts[currentType] || data
     const fields = fieldsBySlide.get(currentType)
-    for (const { key } of presentation.styleFieldsFor(currentType)) {
-      for (const [suffix] of textAppearanceFields) {
-        const name = `style${key}${suffix}`
-        data[name] = savedDraft[name] ?? data[name]
-      }
-    }
     for (const [key, [kind]] of Object.entries(definitions)) {
       if (kind === 'textarea') {
         if (fields.includes(key)) editors[key].writeTo(data)
         continue
       }
-      if (key === 'textSize') {
-        data.textSize = savedDraft.textSize
-        continue
-      }
-      if (bibleReferenceKeys.includes(key)) {
-        data[key] = savedDraft[key]
-        continue
-      }
+      // Personalisation and the Bible Enter handler apply these directly to the draft.
+      if (key === 'textSize' || bibleReferenceKeys.includes(key)) continue
       const input = get(key)
-      data[key] = kind === 'checkbox' ? input.checked : kind === 'number' ? Number(input.value) : input.value
+      data[key] = kind === 'checkbox' ? input.checked : input.value
     }
     data.service = get('serviceType').value
     data.embedWebsite = presentation.supportsWebsite(currentType) && get('embedWebsite').checked
     data.websiteUrl = get('websiteUrl').value
     data.selectedHymn = get('selectedHymn').value
-    for (const [key, value] of Object.entries(presentation.communionStyles)) {
-      data[key] = savedDraft[key] ?? value
-    }
-    if (hymnLimits[currentType]) {
-      data.maxHymns = settings[hymnLimits[currentType]]
-      data.showHymnTitles = settings.showHymnTitles
-    }
-    if (currentType === 'welcome') {
-      data.serviceSchedule = settings.serviceSchedule
-      data.scheduleEnabled = settings.scheduleEnabled
-    }
     data.showReminder = get('showReminder').checked
     return data
   }
@@ -1198,6 +1148,9 @@ window.initServiceControls = function (bindLiveControls) {
     scheduledSave = { drafts: nextDrafts, shared: nextShared }
     scheduledSaveTimer ??= setTimeout(flushScheduledSave, 300)
     scheduleDraftStatus()
+  }
+  function scheduleSlideSave(type, nextShared = shared) {
+    scheduleSave({ ...latestDrafts(), [type]: { ...drafts[type], ...nextShared } }, nextShared)
   }
   function scheduleDraftPreview() {
     draftPreviewDirty = true
@@ -1321,10 +1274,7 @@ window.initServiceControls = function (bindLiveControls) {
       scheduleDraftPreview()
     }
     else revision++
-    if (savesAutomatically(type)) {
-      const sharedState = latestShared()
-      scheduleSave({ ...latestDrafts(), [type]: { ...drafts[type], ...sharedState } }, sharedState)
-    }
+    if (savesAutomatically(type)) scheduleSlideSave(type, latestShared())
     else if (type === currentType) scheduleDraftStatus()
     previewAppearance()
     if (storageError) {
@@ -1341,7 +1291,7 @@ window.initServiceControls = function (bindLiveControls) {
     i18n.setText(get('style-status'), storageError)
     get('style-status').classList.toggle('error', Boolean(storageError))
     const data = presentation.normalize({ ...(drafts[type] || {}), type })
-    for (const [suffix, caption, kind] of communionPart ? communionAppearanceFields : textAppearanceFields) {
+    for (const [suffix, caption, kind] of textAppearanceFields) {
       const name = `${prefix}${suffix}`
       const field = document.createElement('label')
       field.className = 'control-field'
@@ -1474,16 +1424,16 @@ window.initServiceControls = function (bindLiveControls) {
     const { data } = readEditorDraft(false)
     scheduleDraftPreview()
     const changedShared = sharedKeys.filter(key => previousShared[key] !== shared[key])
-    if (savesAutomatically(data.type)) {
-      scheduleSave({ ...latestDrafts(), [data.type]: { ...drafts[data.type], ...shared } }, shared)
-    } else if (changedShared.length) {
+    const automatic = savesAutomatically(data.type)
+    if (automatic) scheduleSlideSave(data.type)
+    else if (changedShared.length) {
       scheduleSave(latestDrafts(), {
         ...latestShared(), ...Object.fromEntries(changedShared.map(key => [key, shared[key]]))
       })
     } else {
       scheduleDraftStatus()
     }
-    if (savesAutomatically(data.type) && liveType === data.type) updateLiveDraft(data)
+    if (automatic && liveType === data.type) updateLiveDraft(data)
     else if (changedShared.length && liveType && sharedChangesAffectSlide(liveType, changedShared)) {
       updateLiveDraft(presentation.normalize({ ...(latestDrafts()[liveType] || presentation.defaults(liveType)), ...latestShared() }))
     }
@@ -1495,15 +1445,18 @@ window.initServiceControls = function (bindLiveControls) {
     const { type, hymnNumbers, selectedHymn, maxHymns } = data
     const plan = { hymnNumbers, selectedHymn, maxHymns }
     // A hymn change must not save or project unfinished Bread and Cup edits.
-    const base = latestDrafts()
-    if (savesAutomatically(type)) scheduleSave({ ...base, [type]: { ...drafts[type], ...shared } }, shared)
-    else scheduleSave({ ...base, [type]: { ...(base[type] || presentation.defaults(type)), ...plan } }, latestShared())
+    const automatic = savesAutomatically(type)
+    if (automatic) scheduleSlideSave(type)
+    else {
+      const base = latestDrafts()
+      scheduleSave({ ...base, [type]: { ...(base[type] || presentation.defaults(type)), ...plan } }, latestShared())
+    }
 
     if (queuedOutput?.type === type) {
       queuedOutput = { ...queuedOutput, ...plan }
     } else if ((pendingOutput?.type ?? liveType) === type) {
       const target = queuedLiveUpdate?.type === type ? queuedLiveUpdate : pendingOutput ?? liveSlide
-      if (!target.embedWebsite) updateLiveDraft(savesAutomatically(type) ? data : { ...target, ...plan })
+      if (!target.embedWebsite) updateLiveDraft(automatic ? data : { ...target, ...plan })
     }
   }
   function sharedChangesAffectSlide(type, keys) {
@@ -1569,7 +1522,7 @@ window.initServiceControls = function (bindLiveControls) {
       }
       else if (kind === 'checkbox') input.checked = data[key]
       else input.value = data[key] ?? ''
-      if (kind === 'select' || kind === 'choice') {
+      if (kind === 'choice') {
         document.querySelectorAll(`input[name="${key}-choice"]`).forEach(radio => { radio.checked = radio.value === input.value })
       }
       input.closest('[data-field]').hidden = !sharedKeys.includes(key) && !fields.includes(key)

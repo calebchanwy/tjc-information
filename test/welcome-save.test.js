@@ -49,6 +49,29 @@ function createSaveHarness() {
   return { context, writes, errors, status: elements['slide-status'] }
 }
 
+test('changing the footer from PDF saves only the preference without sending a live update', () => {
+  const { context } = createSaveHarness()
+  const stored = { englishTitle: 'Saved', chineseTitle: '', service: 'Sabbath', showReminder: true }
+  const editing = { ...stored, englishTitle: 'Unfinished' }
+  Object.assign(context, {
+    currentType: 'pdf', liveType: 'welcome', revision: 0, shared: editing,
+    pendingSave: { shared: stored, drafts: context.savedDrafts },
+    gather: () => ({ type: 'pdf', ...editing, showReminder: false }),
+    configureWebsite() {}, scheduleDraftPreview() {}, scheduleDraftStatus() {},
+    savesAutomatically: () => false, setTimeout: () => 1,
+    updateLiveDraft: () => assert.fail('Footer settings must not replace the live Welcome slide')
+  })
+  vm.runInContext([
+    implementation('  const titleKeys =', '  const textAppearanceFields ='),
+    implementation('  function flushScheduledSave()', '  function scheduleDraftPreview()'),
+    implementation('  function readEditorDraft(', '  function updateWebsite()')
+  ].join('\n'), context)
+  context.update()
+  assert.deepEqual(structuredClone(context.latestShared()), { ...stored, showReminder: false })
+  assert.equal(context.latestDrafts(), context.savedDrafts)
+  assert.equal(context.shared.englishTitle, 'Unfinished')
+})
+
 test('Welcome only reports saved after confirmation and preserves the confirmed snapshot', async () => {
   const { context, writes, status } = createSaveHarness()
   context.drafts.welcome.welcomeLayout = 'centered'
