@@ -29,6 +29,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
   choosePDF: () => ipcRenderer.invoke('pdf:choose'),
   readPDF: path => ipcRenderer.invoke('pdf:read', path),
   ...(edition === 'extended' && {
+    getAutomations: () => ipcRenderer.invoke('automations:list'),
+    saveAutomation: rule => ipcRenderer.invoke('automations:save', rule),
+    removeAutomation: id => ipcRenderer.invoke('automations:remove', id),
+    onAutomationResult: callback => ipcRenderer.on('automations:result', (event, result) => callback(result)),
     getRemoteControlStatus: () => ipcRenderer.invoke('remote:status'),
     setRemoteControlEnabled: enabled => ipcRenderer.invoke('remote:set-enabled', enabled),
     onRemoteRequest: callback => ipcRenderer.on('remote:request', (event, request) => callback(request)),

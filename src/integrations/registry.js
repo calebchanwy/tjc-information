@@ -1,3 +1,5 @@
+const { registerAutomations } = require('./automations/rules')
+
 const bundled = {
   control4: () => require('./control4/ipc'),
   obsbot: () => require('./obsbot/ipc')
@@ -6,6 +8,7 @@ const bundled = {
 function registerIntegrations({ ipcMain, isAdminFrame, store, modules = bundled }) {
   const catalog = []
   const instances = new Map()
+  const automations = registerAutomations({ ipcMain, isAdminFrame, instances, store })
   let generation = 0
 
   function register(id, { manifest, createIntegration }) {
@@ -15,6 +18,8 @@ function registerIntegrations({ ipcMain, isAdminFrame, store, modules = bundled 
     const enabled = () => getSettings()?.enabled === true
     const integration = createIntegration({ getSettings, saveSettings })
     const actions = new Map(Object.entries(integration.actions))
+    const supports = method => actions.has(method) && Object.hasOwn(manifest.automationActions ?? {}, method)
+    const device = () => enabled() && integration.connected ? integration.automationDevice : null
     let disconnecting
     function disconnect() {
       disconnecting ??= Promise.resolve(integration.disconnect()).finally(() => { disconnecting = null })
@@ -41,23 +46,31 @@ function registerIntegrations({ ipcMain, isAdminFrame, store, modules = bundled 
 
     // A slow device must not block commands for another integration.
     let queue = Promise.resolve()
-    function invoke(event, method, value) {
-      const manage = Object.hasOwn(management, method)
-      if (!manage && !actions.has(method)) throw new Error('Unknown integration action.')
-      if (manage && method !== 'setEnabled' && value !== undefined) throw new Error('Unexpected integration argument.')
+    function enqueue(event, command) {
       const requested = generation
       function checkSender() {
         if (requested !== generation || !isAdminFrame(event)) throw new Error('Control Center is no longer available.')
       }
       const result = queue.then(() => {
         checkSender()
-        if (manage) return management[method](value, checkSender)
-        if (!enabled()) throw new Error(`${manifest.tab} is disabled.`)
-        return actions.get(method)(value)
+        return command(checkSender)
       })
       // The caller receives the rejection; the next request still gets a turn.
       queue = result.catch(() => {})
       return result
+    }
+    function invoke(event, method, value) {
+      const manage = Object.hasOwn(management, method)
+      if (!manage && !actions.has(method)) throw new Error('Unknown integration action.')
+      if (manage && method !== 'setEnabled' && value !== undefined) throw new Error('Unexpected integration argument.')
+      return enqueue(event, async checkSender => {
+        if (manage) return management[method](value, checkSender)
+        if (!enabled()) throw new Error(`${manifest.tab} is disabled.`)
+        const source = supports(method) && device()
+        const result = await actions.get(method)(value)
+        if (source && source === device()) automations.trigger(event, id, value, method)
+        return result
+      })
     }
     async function shutdown() {
       try {
@@ -67,7 +80,8 @@ function registerIntegrations({ ipcMain, isAdminFrame, store, modules = bundled 
       }
     }
     instances.set(id, {
-      invoke,
+      invoke, enqueue, actions, supports,
+      get device() { return device() },
       disconnect() {
         // Interrupt current work now, but make the next window wait for cleanup.
         const closing = shutdown()
@@ -97,8 +111,11 @@ function registerIntegrations({ ipcMain, isAdminFrame, store, modules = bundled 
     return instance.invoke(event, method, value)
   })
   return {
+    outputChanged: (event, slide) => automations.trigger(event, 'projector', slide),
+    cancelOutput: automations.cancelOutput,
     disconnectAll() {
       generation++
+      automations.cancel()
       return Promise.all(Array.from(instances.values(), instance => instance.disconnect()))
     }
   }

@@ -269,6 +269,7 @@ function createWindows() {
   })
   projectorWindow.on('closed', () => {
     projectorWindow = null
+    integrations?.cancelOutput()
     youtubeState = null
     if (adminWindow && !adminWindow.isDestroyed()) adminWindow.webContents.send('verse:update', null)
   })
@@ -509,6 +510,7 @@ ipcMain.handle('verse:update', async (event, data, options) => {
     nextSlide.pdfPath = result.path
     nextSlide.pdfName = result.name
   }
+  const changed = selectedType !== liveType
   liveSlide = nextSlide
   liveType = selectedType
   projectorGeneration++
@@ -517,6 +519,10 @@ ipcMain.handle('verse:update', async (event, data, options) => {
   projectorPreviewRevision++
   if (!nextSlide.embedWebsite) lastProjectorPreview = null
   projectorWindow.webContents.send('verse:update', liveSlide, projectorGeneration)
+  if (changed) {
+    if (options?.automated) integrations?.cancelOutput()
+    else integrations?.outputChanged(event, selectedType)
+  }
   return { ok: true }
 })
 ipcMain.handle('verse:current', () => projectorWindow && !projectorWindow.isDestroyed()

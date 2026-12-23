@@ -34,11 +34,41 @@ test('packaged Standard ignores the Extended launch flag and neither loads nor r
   const { handlers, loaded } = harness('standard')
   assert.equal(loaded.includes('./integrations/registry'), false)
   assert.equal(handlers.has('integrations:call'), false)
+  assert.equal(handlers.has('automations:list'), false)
   assert.equal(loaded.some(name => name.startsWith('./remote')), false)
   assert.deepEqual([...handlers.keys()].filter(name => name.startsWith('remote:')), [])
   for (const channel of ['verse:update', 'pdf:read', 'projector:step-google-slides', 'projector:youtube-control']) {
     assert.ok(handlers.has(channel), channel)
   }
+})
+
+test('only accepted operator output changes trigger rules, using the chosen card rather than its fallback', async () => {
+  const { handlers, context } = harness('extended')
+  const changes = []
+  const mainFrame = { url: pathToFileURL(path.join(__dirname, '../src/admin.html')).href }
+  const admin = { isDestroyed: () => false, webContents: { mainFrame } }
+  const event = { sender: admin.webContents, senderFrame: mainFrame }
+  const projector = { isDestroyed: () => false, webContents: { send(channel, slide) { changes.push(slide.type) } } }
+  Object.assign(context, { admin, projector, changed: (sender, type) => {
+    assert.equal(sender, event)
+    changes.push(`trigger:${type}`)
+  } })
+  vm.runInContext('adminWindow = admin; projectorWindow = projector; integrations.outputChanged = changed', context)
+  const send = (type, options) => handlers.get('verse:update')(event, { type }, options)
+  assert.equal((await send('welcome')).ok, true)
+  assert.equal((await send('service', { selectedType: 'hymns' })).ok, true)
+  assert.equal((await send('hymns', { onlyIfLive: true })).ok, true)
+  assert.equal((await send('hymns')).ok, true)
+  assert.equal((await send('hymnal', { onlyIfLive: true })).ok, false)
+  assert.equal((await send('hymnal', { automated: true })).ok, true)
+  assert.equal((await send('hymnal')).ok, true)
+  assert.equal((await send('blank')).ok, true)
+  assert.equal((await send('hymns')).ok, true)
+  projector.isDestroyed = () => true
+  assert.equal((await send('bible')).ok, false)
+  assert.deepEqual(changes, [
+    'welcome', 'service', 'trigger:hymns', 'hymns', 'hymns', 'hymnal', 'hymnal', 'blank', 'trigger:blank', 'hymns', 'trigger:hymns'
+  ])
 })
 
 test('Extended remote IPC requires trusted admin frames, explicit activation and correlated command replies', async t => {

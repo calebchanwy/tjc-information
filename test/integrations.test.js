@@ -7,18 +7,21 @@ const { registerIntegrations } = require('../src/integrations/registry')
 
 function setup(modules) {
   const handlers = new Map()
-  const admin = {}
+  const results = []
+  const admin = { sender: { send(channel, data) { assert.equal(channel, 'automations:result'); results.push(data) } } }
   const integrations = {}
+  const store = {
+    device: { integrations },
+    controls: { drafts: {}, hiddenSlides: [] },
+    updateIntegration(id, options) { integrations[id] = { ...integrations[id], ...options } },
+    saveDevice(changes) { Object.assign(this.device, changes) }
+  }
   const registry = registerIntegrations({
-    modules, isAdminFrame: event => event === admin,
-    ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
-    store: {
-      device: { integrations },
-      updateIntegration(id, options) { integrations[id] = { ...integrations[id], ...options } }
-    }
+    modules, store, isAdminFrame: event => event === admin,
+    ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) }
   })
   const invoke = async (channel, ...args) => handlers.get(channel)(admin, ...args)
-  return { handlers, registry, invoke }
+  return { handlers, registry, invoke, store, admin, results }
 }
 
 test('only the Control Center main frame receives specific methods from the bundled catalog', async () => {
@@ -40,11 +43,15 @@ test('only the Control Center main frame receives specific methods from the bund
     assert.equal(frame.loadIntegrations, undefined)
     assert.equal(typeof frame.electronAPI.sendVerse, 'function')
   }
-  for (const method of ['getRemoteControlStatus', 'setRemoteControlEnabled', 'onRemoteRequest', 'replyRemoteRequest']) {
+  for (const method of ['getRemoteControlStatus', 'setRemoteControlEnabled', 'onRemoteRequest', 'replyRemoteRequest',
+    'getAutomations', 'saveAutomation', 'removeAutomation', 'onAutomationResult']) {
     assert.equal(typeof extended.electronAPI[method], 'function')
     for (const frame of others) assert.equal(Object.hasOwn(frame.electronAPI, method), false)
   }
   assert.throws(() => handlers.get('integrations:list')({}), /Control Center/)
+  for (const channel of ['automations:list', 'automations:save', 'automations:remove']) {
+    assert.throws(() => handlers.get(channel)({}), /Control Center/)
+  }
   const catalog = await extended.loadIntegrations()
   const { api, id } = catalog.find(entry => entry.id === 'control4')
   assert.equal(id, 'control4')
@@ -65,6 +72,179 @@ test('only the Control Center main frame receives specific methods from the bund
   await assert.rejects(invoke('integrations:call', 'obsbot', 'write'), /Unknown/)
   await camera.setEnabled(false)
   assert.equal((await api.getState()).enabled, true)
+})
+
+const output = value => ({ provider: 'projector', value })
+const settle = () => new Promise(resolve => setImmediate(resolve))
+
+async function automatedDevices() {
+  const camera = require('../src/integrations/obsbot/ipc')
+  const controller = require('../src/integrations/control4/ipc')
+  const commands = []
+  const backend = {
+    async connect(address) {
+      this.connected = true
+      return { ...address, buttons: [{ id: 8, name: 'Lights', room: 'Hall', screen: 'Stage' }], macros: [{ id: 8, name: 'Service' }] }
+    },
+    disconnect() { this.connected = false },
+    pressButton(id) { commands.push(['button', id]) },
+    runMacro(id) { commands.push(['macro', id]) }
+  }
+  function createDriver() {
+    return {
+      running: true, close() { this.running = false },
+      async request(action, ...args) {
+        if (action === 'list') return ['front', 'back'].map(key => ({ key, name: 'Tiny 2 Lite' }))
+        if (action === 'open' || action === 'read') {
+          return { controls: { zoom: { min: 0, max: 100, step: 1, value: 20 } }, presets: [1, 3], tracking: 0, asleep: false }
+        }
+        commands.push([action, ...args])
+        return true
+      }
+    }
+  }
+  const f = setup({
+    obsbot: () => ({ ...camera, createIntegration: options => camera.createIntegration({ ...options, createDriver }) }),
+    control4: () => ({ ...controller, createIntegration: options => controller.createIntegration({ ...options, backend }) })
+  })
+  const call = (id, ...args) => f.invoke('integrations:call', id, ...args)
+  const obsbot = (...args) => call('obsbot', ...args)
+  const control4 = (...args) => call('control4', ...args)
+  await obsbot('setEnabled', true)
+  await obsbot('connect', (await obsbot('listCameras'))[0].id)
+  await obsbot('saveView', { slot: 2, name: 'Hymnal' })
+  await control4('setEnabled', true)
+  await control4('connect', { host: 'test.local', port: 5020 })
+  const { choices } = await f.invoke('automations:list')
+  const save = (trigger, action) => f.invoke('automations:save', { enabled: true, trigger, action })
+  const show = slide => f.registry.outputChanged(f.admin, slide)
+  return { ...f, commands, backend, choices, obsbot, control4, save, show }
+}
+
+test('output actions and successful equipment calls work in both directions without chaining', async () => {
+  const { commands, choices, obsbot, control4, save, show, results, backend } = await automatedDevices()
+  const [preset, , view] = choices.obsbot
+  const [button, macro] = choices.control4
+  assert.deepEqual(choices.obsbot.map(c => [c.method, c.value, c.name]), [
+    ['recallPreset', 1, ''], ['recallPreset', 3, ''], ['recallView', 2, 'Hymnal']
+  ])
+  assert.equal(button.name, 'Hall / Stage / Lights')
+  await save(output('hymnal'), view)
+  await save(output('hymns'), preset)
+  await save(output('hymns'), macro)
+  await save(macro, output('hymns'))
+  await save(view, output('hymnal'))
+  await save(preset, button)
+  show('hymnal')
+  await settle()
+  show('hymns')
+  await settle()
+  assert.deepEqual(commands, [['zoom', 20], ['preset', 1], ['macro', 8]])
+  assert.deepEqual(results.splice(0).map(item => item.status), ['ran', 'ran', 'ran'])
+  await obsbot('refresh')
+  await obsbot('setZoom', 40)
+  await control4('pressButton', 8)
+  assert.deepEqual(results, [])
+  await obsbot('recallView', 2)
+  await control4('runMacro', 8)
+  await settle()
+  assert.deepEqual(results.splice(0).map(item => [item.status, item.action]), [['show', output('hymnal')], ['show', output('hymns')]])
+  await obsbot('recallPreset', 1)
+  await settle()
+  assert.deepEqual(commands.at(-1), ['button', 8])
+  assert.equal(results.length, 1)
+  backend.runMacro = () => { throw new Error('Command failed') }
+  await assert.rejects(control4('runMacro', 8), /Command failed/)
+  assert.equal(results.length, 1)
+})
+
+test('only live approved choices can be saved or run; pausing, editing and removing persist independently', async () => {
+  const { choices, invoke, obsbot, store, commands, save, show, results } = await automatedDevices()
+  const [preset, another] = choices.obsbot
+  const trigger = output('hymnal')
+  for (const invalid of [{ ...preset, value: 2 }, { ...preset, method: 'setZoom' }, { ...preset, method: 'disconnect' }]) {
+    await assert.rejects(save(trigger, invalid), /unavailable/)
+  }
+  await assert.rejects(save(output('custom-1'), preset), /unavailable/)
+  await assert.rejects(save(preset, another), /Invalid/)
+  await save(trigger, preset)
+  await assert.rejects(save(trigger, another), /already/)
+  const [rule] = (await invoke('automations:list')).rules
+  await invoke('automations:save', { ...rule, enabled: false })
+  show('hymnal')
+  await settle()
+  assert.deepEqual(commands, [])
+  await invoke('automations:save', { ...rule, action: another })
+  show('hymnal')
+  await settle()
+  assert.deepEqual(commands.splice(0), [['preset', 3]])
+  await obsbot('disconnect')
+  show('hymnal')
+  await settle()
+  assert.equal(results.at(-1).status, 'unavailable')
+  await obsbot('connect', (await obsbot('listCameras'))[1].id)
+  show('hymnal')
+  await settle()
+  assert.equal(results.at(-1).status, 'unavailable')
+  store.device.automations[0].action = { ...(await invoke('automations:list')).choices.obsbot[0], method: 'setZoom' }
+  show('hymnal')
+  await settle()
+  assert.deepEqual(commands, [])
+  await invoke('automations:remove', rule.id)
+  assert.deepEqual((await invoke('automations:list')).rules, [])
+})
+
+test('slow equipment never blocks a second integration and superseded queued actions do not run', async () => {
+  const { backend, control4, choices, save, show, commands } = await automatedDevices()
+  const started = Promise.withResolvers()
+  const waiting = Promise.withResolvers()
+  backend.pressButton = () => { started.resolve(); return waiting.promise }
+  await save(output('hymnal'), choices.control4[1])
+  await save(output('hymnal'), choices.obsbot[0])
+  const pending = control4('pressButton', 8)
+  await started.promise
+  show('hymnal')
+  await settle()
+  assert.deepEqual(commands, [['preset', 1]])
+  show('blank')
+  waiting.resolve()
+  await pending
+  await settle()
+  assert.deepEqual(commands, [['preset', 1]])
+})
+
+test('unrelated device commands do not cancel a queued action and failures leave the original command successful', async t => {
+  const { backend, control4, choices, obsbot, save, show, commands, results, store } = await automatedDevices()
+  const started = Promise.withResolvers()
+  const waiting = Promise.withResolvers()
+  backend.pressButton = () => { started.resolve(); return waiting.promise }
+  await save(output('hymns'), choices.control4[1])
+  const pending = control4('pressButton', 8)
+  await started.promise
+  show('hymns')
+  await obsbot('recallPreset', 1)
+  assert.deepEqual(commands, [['preset', 1]])
+  waiting.resolve()
+  await pending
+  await settle()
+  assert.deepEqual(commands.at(-1), ['macro', 8])
+  await save(choices.obsbot[0], choices.control4[1])
+  const log = t.mock.method(console, 'error', () => {})
+  backend.runMacro = () => { throw new Error('Macro failed') }
+  assert.equal((await obsbot('recallPreset', 1)).name, 'Tiny 2 Lite')
+  await settle()
+  assert.equal(log.mock.callCount(), 1)
+  assert.deepEqual(results.at(-1), { status: 'failed', action: choices.control4[1], error: 'Macro failed' })
+  await save(choices.control4[0], output('devices'))
+  store.controls.hiddenSlides = ['devices']
+  await control4('pressButton', 8)
+  await settle()
+  assert.equal(results.at(-1).status, 'unavailable')
+  await control4('setEnabled', false)
+  show('hymns')
+  await settle()
+  assert.equal(results.at(-1).status, 'unavailable')
+  assert.equal(log.mock.callCount(), 1)
 })
 
 test('a failed module and a slow command do not block other integrations or shutdown', async t => {
