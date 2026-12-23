@@ -4,6 +4,7 @@ const vm = require('node:vm')
 const fs = require('node:fs')
 const path = require('node:path')
 const presentation = require('../src/presentation')
+const { createSlideCatalog } = require('../src/tabs/slide-catalog')
 
 test('all twelve reference slides have distinct editable fields and defaults', () => {
   assert.equal(presentation.slides.length, 12)
@@ -42,6 +43,46 @@ test('projector output order handles hidden, added and deleted slides independen
   assert.deepEqual(presentation.reorderOutputSlide(order, 'service', 'service', true), order)
   assert.deepEqual(presentation.normalizeOutputOrder(order, [...defaults, 'custom-2']),
     ['service', 'welcome', 'hymns', 'bible', 'hymnal', 'custom-2'])
+})
+
+test('both saved orders keep hidden slides but omit unsaved and deleted custom slides', () => {
+  const drafts = { 'custom-2': { customTitle: 'Choir' } }
+  const saved = {
+    drafts, hiddenSlides: ['pdf'], outputOrder: ['pdf', 'custom-2', 'welcome'], editorOrder: ['custom-2', 'bible', 'pdf']
+  }
+  const catalog = createSlideCatalog({ presentation, drafts, saved, t: key => key })
+  const added = catalog.addCustom()
+  assert.equal(added, 'custom-1')
+  const snapshot = catalog.snapshot(drafts)
+  for (const key of ['editorOrder', 'outputOrder']) {
+    assert.deepEqual(snapshot[key].slice(0, 3), saved[key])
+    assert.equal(snapshot[key].includes(added), false)
+  }
+  drafts[added] = { customTitle: ' Not a draft any more ' }
+  drafts['custom-2'].customTitle = 'New choir name'
+  const output = catalog.describeOutput('pdf')
+  assert.equal(output.liveLabel, 'slides.pdf')
+  assert.equal(output.slides.some(slide => slide.id === 'pdf'), false)
+  assert.equal(output.slides[0].label, 'New choir name')
+  assert.equal(output.slides.at(-1).label, 'Not a draft any more')
+  catalog.removeCustom('custom-2')
+  const next = catalog.snapshot(drafts)
+  for (const key of ['editorOrder', 'outputOrder']) {
+    assert.equal(next[key].at(-1), added)
+    assert.equal(next[key].includes('custom-2'), false)
+  }
+})
+
+test('Personalisation keeps a valid target when a slide is hidden or deleted while editing PDF', () => {
+  const catalog = createSlideCatalog({ presentation, drafts: {}, t: key => key })
+  assert.equal(catalog.styleTarget('devices', 'pdf'), 'devices')
+  catalog.hiddenSlides.add('devices')
+  assert.equal(catalog.styleTarget('devices', 'pdf'), 'bible')
+  assert.equal(catalog.styleTarget('devices', 'welcome'), 'welcome')
+  const id = catalog.addCustom()
+  assert.equal(catalog.styleTarget(id, 'pdf'), id)
+  catalog.removeCustom(id)
+  assert.equal(catalog.styleTarget(id, 'pdf'), 'bible')
 })
 
 test('reorder position is screen-reader-only while save errors remain visible', () => {

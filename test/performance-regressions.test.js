@@ -4,7 +4,29 @@ const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
 const presentation = require('../src/presentation')
+const { createSlideCatalog } = require('../src/tabs/slide-catalog')
 const { createSettingsSaveQueue } = require('../src/settings-save-queue')
+
+test('a remote poll resolves visible slide labels once in projector order', () => {
+  const drafts = Object.fromEntries(Array.from({ length: 100 - presentation.slides.length }, (_, i) => [`custom-${i + 1}`, {}]))
+  const lookups = []
+  const catalog = createSlideCatalog({
+    presentation, drafts,
+    saved: { drafts, outputOrder: ['custom-1', 'pdf', 'welcome', 'devices'], hiddenSlides: ['pdf', 'devices'] },
+    t(key, params) {
+      const label = params ? `Custom ${params.number}` : key
+      lookups.push(label)
+      return label
+    }
+  })
+  const { slides, liveLabel } = catalog.describeOutput('custom-1')
+  assert.equal(slides.length, 98)
+  assert.deepEqual(slides.slice(0, 2), [
+    { id: 'custom-1', label: 'Custom 1' }, { id: 'welcome', label: 'slides.welcome' }
+  ])
+  assert.equal(liveLabel, 'Custom 1')
+  assert.deepEqual(lookups, slides.map(slide => slide.label))
+})
 
 test('owned save snapshots avoid copying while public saves remain isolated', async () => {
   const written = []

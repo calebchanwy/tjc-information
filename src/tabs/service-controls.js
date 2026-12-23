@@ -55,10 +55,8 @@ window.initServiceControls = function (bindLiveControls) {
   const profile = window.controlSettings
   const drafts = {}
   let savedDrafts = {}
-  const slides = [...presentation.slides]
-  const hiddenSlides = new Set()
-  let outputOrder = slides.map(slide => slide.id)
-  let editorOrder = [...slides.filter(slide => slide.id !== 'welcome').map(slide => slide.id), 'welcome']
+  const catalog = window.createSlideCatalog({ presentation, drafts, saved: profile.controls, t })
+  const { fieldsBySlide, hiddenSlides, labelFor } = catalog
   let pendingOutputOrder = null
   let draggedOutputSlide = null
   let orderBeforeDrag = null
@@ -71,15 +69,6 @@ window.initServiceControls = function (bindLiveControls) {
     reducedMotion: () => window.matchMedia('(prefers-reduced-motion: reduce)').matches,
     trailingCard: () => get('output-slides').querySelector('.output-slide-blank')
   })
-  function customSlide(id) {
-    return { id, fields: ['customTitle', 'layout', 'bodyEn', 'bodyZh'] }
-  }
-  function labelFor(id) {
-    if (id === 'blank') return t('slides.blank')
-    if (!slides.some(item => item.id === id)) return undefined
-    if (!presentation.isCustomSlide(id)) return t(`slides.${id}`)
-    return drafts[id]?.customTitle?.trim() || t('slides.custom', { number: id.slice(7) })
-  }
   const customTextParts = ['HeadingEn', 'BodyEn', 'BodyZh']
   function styleFieldPhrase(type, key) {
     return presentation.isCustomSlide(type) && customTextParts.includes(key) ? `customTextParts.${key}` : `textParts.${key}`
@@ -591,21 +580,13 @@ window.initServiceControls = function (bindLiveControls) {
     if (!profile.ok) throw new Error('Settings are unavailable')
     const saved = profile.controls
     if (saved) {
-      slides.push(...Object.keys(saved.drafts).filter(presentation.isCustomSlide).map(customSlide))
-      outputOrder = presentation.normalizeOutputOrder(saved.outputOrder, slides.map(slide => slide.id))
-      editorOrder = presentation.normalizeOutputOrder(saved.editorOrder, [
-        ...slides.filter(slide => slide.id !== 'welcome').map(slide => slide.id), 'welcome'
-      ])
-      for (const slide of slides) {
-        if (saved.drafts[slide.id]) {
-          const draft = { ...saved.drafts[slide.id], type: slide.id }
-          drafts[slide.id] = presentation.normalize(presentation.migrateLabelColors(draft, saved.labelColorVersion), i18n.slideLanguage)
+      for (const id of fieldsBySlide.keys()) {
+        if (saved.drafts[id]) {
+          const draft = { ...saved.drafts[id], type: id }
+          drafts[id] = presentation.normalize(presentation.migrateLabelColors(draft, saved.labelColorVersion), i18n.slideLanguage)
         }
       }
-      if (Array.isArray(saved.hiddenSlides)) {
-        for (const id of presentation.optionalSlides) if (saved.hiddenSlides.includes(id)) hiddenSlides.add(id)
-      }
-      if (slides.some(slide => slide.id === saved.currentType)) currentType = saved.currentType
+      if (fieldsBySlide.has(saved.currentType)) currentType = saved.currentType
       const previousDraft = saved.drafts[currentType] || saved.drafts.service || saved.drafts.bible
       for (const key of sharedKeys) {
         if (typeof saved.shared?.[key] === typeof shared[key]) shared[key] = saved.shared[key]
@@ -675,51 +656,51 @@ window.initServiceControls = function (bindLiveControls) {
     }
     return icon
   }
-  function appendSlidePicker(slide, output) {
-    const blank = slide.id === 'blank'
-    if (!blank && slide.id !== 'pdf') get('style-slide').add(new Option(labelFor(slide.id), slide.id))
+  function appendSlidePicker(id, output) {
+    const blank = id === 'blank'
+    const label = labelFor(id)
+    if (catalog.canStyle(id)) get('style-slide').add(new Option(label, id))
     const card = document.createElement('label')
     card.className = 'slide-picker-card'
     const radio = document.createElement('input')
     radio.type = 'radio'
     radio.name = 'slide-type'
-    radio.value = slide.id
-    radio.checked = slide.id === currentType
-    const icon = lineIcon(slideIcons[slide.id] || slideIcons.service)
+    radio.value = id
+    radio.checked = id === currentType
+    const icon = lineIcon(slideIcons[id] || slideIcons.service)
     const caption = document.createElement('span')
-    caption.textContent = labelFor(slide.id)
+    caption.textContent = label
     card.append(radio, icon, caption)
-    if (presentation.isCustomSlide(slide.id)) {
-      radio.setAttribute('aria-label', labelFor(slide.id))
+    if (presentation.isCustomSlide(id)) {
+      radio.setAttribute('aria-label', label)
       const remove = document.createElement('button')
       remove.type = 'button'
       remove.className = 'slide-delete'
       remove.textContent = '×'
-      remove.title = t('editor.deleteSlide', { label: labelFor(slide.id) })
+      remove.title = t('editor.deleteSlide', { label })
       remove.setAttribute('aria-label', remove.title)
       remove.addEventListener('click', event => {
         event.preventDefault()
         event.stopPropagation()
-        deleteCustomSlide(slide.id)
+        deleteCustomSlide(id)
       })
       card.appendChild(remove)
     }
-    if (!['service', 'blank'].includes(slide.id)) get('slide-type-first').appendChild(card)
+    if (!['service', 'blank'].includes(id)) get('slide-type-first').appendChild(card)
     const show = document.createElement('button')
     show.type = 'button'
     show.className = 'slide-picker-card output-slide-card'
     if (blank) show.classList.add('output-slide-blank')
-    show.dataset.slide = slide.id
-    show.setAttribute('aria-label', t('output.showSlide', { label: labelFor(slide.id) }))
+    show.dataset.slide = id
     show.setAttribute('aria-pressed', 'false')
     const state = document.createElement('span')
     state.className = 'output-slide-state'
     i18n.setText(state, '')
     show.append(icon.cloneNode(true), caption.cloneNode(true), state)
-    if (!blank && slide.id !== 'welcome') {
+    if (!blank && id !== 'welcome') {
       const prepare = () => requestIdleCallback(() => {
         if (!show.isConnected || !show.matches(':hover, :focus-visible')) return
-        fitsProjector(presentation.slideForOutput(slideDraft(slide.id), drafts.service))
+        fitsProjector(presentation.slideForOutput(slideDraft(id), drafts.service))
       })
       show.addEventListener('pointerenter', prepare)
       show.addEventListener('focus', prepare)
@@ -727,20 +708,20 @@ window.initServiceControls = function (bindLiveControls) {
     show.addEventListener('click', () => {
       if (pendingOutputOrder) return
       if (blank) return broadcast({ type: 'blank' })
-      broadcast(slideDraft(slide.id))
+      broadcast(slideDraft(id))
     })
     if (!blank) {
       show.addEventListener('dragstart', event => {
         if (!pendingOutputOrder || applyingOutputOrder) return event.preventDefault()
         outputDragPreview.cancelAnimations()
-        draggedOutputSlide = slide.id
+        draggedOutputSlide = id
         orderBeforeDrag = [...pendingOutputOrder]
         outputDropAccepted = false
         show.classList.add('output-dragging')
         measureOutputDragBounds()
         if (event.dataTransfer) {
           event.dataTransfer.effectAllowed = 'move'
-          event.dataTransfer.setData('text/plain', slide.id)
+          event.dataTransfer.setData('text/plain', id)
         }
       })
       show.addEventListener('dragend', () => {
@@ -761,10 +742,10 @@ window.initServiceControls = function (bindLiveControls) {
         if (!direction) return
         event.preventDefault()
         const visible = pendingOutputOrder.filter(id => !hiddenSlides.has(id))
-        pendingOutputOrder = presentation.moveOutputSlide(pendingOutputOrder, visible, slide.id, direction)
+        pendingOutputOrder = presentation.moveOutputSlide(pendingOutputOrder, visible, id, direction)
         arrangeOutputSlides()
         show.focus()
-        announceOutputPosition(slide.id)
+        announceOutputPosition(id)
       })
     }
     output.appendChild(show)
@@ -773,29 +754,26 @@ window.initServiceControls = function (bindLiveControls) {
     const styleType = get('style-slide').value
     const styleElement = get('style-element').value
     for (const id of ['style-slide', 'slide-type-first', 'slide-type-rest']) get(id).replaceChildren()
-    const visible = slides.filter(slide => !hiddenSlides.has(slide.id))
-    outputOrder = presentation.normalizeOutputOrder(outputOrder, slides.map(slide => slide.id))
-    if (pendingOutputOrder) pendingOutputOrder = presentation.normalizeOutputOrder(pendingOutputOrder, slides.map(slide => slide.id))
+    if (pendingOutputOrder) pendingOutputOrder = presentation.normalizeOutputOrder(pendingOutputOrder, catalog.outputOrder)
     const output = get('output-slides')
     const list = document.createElement('div')
     list.className = 'output-slide-list'
     output.replaceChildren(list)
-    for (const slide of visible) appendSlidePicker(slide, list)
-    appendSlidePicker({ id: 'blank' }, output)
+    for (const id of fieldsBySlide.keys()) if (!hiddenSlides.has(id)) appendSlidePicker(id, list)
+    appendSlidePicker('blank', output)
     arrangeOutputSlides()
     updateOutputReorderMode()
-    editorOrder = presentation.normalizeOutputOrder(editorOrder, slides.map(slide => slide.id))
     editorSlideOrder.refresh()
     arrangeEditorSlides(editorSlideOrder.order())
-    const fallbackStyle = currentType === 'pdf' ? 'bible' : currentType
-    const nextStyleType = styleType && !hiddenSlides.has(styleType) ? styleType : fallbackStyle
+    const nextStyleType = catalog.styleTarget(styleType, currentType)
     selectStyleSlide(nextStyleType, nextStyleType === styleType ? styleElement : '')
     if (liveSlide) paintLive()
   }
   function arrangeOutputSlides() {
     const list = get('output-slides').querySelector('.output-slide-list')
-    for (const id of pendingOutputOrder ?? outputOrder) {
-      const card = list.querySelector(`button[data-slide="${id}"]`)
+    const cards = new Map(Array.from(list.children, card => [card.dataset.slide, card]))
+    for (const id of pendingOutputOrder ?? catalog.outputOrder) {
+      const card = cards.get(id)
       if (card) {
         card.style.removeProperty('order')
         list.appendChild(card)
@@ -829,7 +807,8 @@ window.initServiceControls = function (bindLiveControls) {
     get('output-reorder-cancel').disabled = applyingOutputOrder
     output.querySelectorAll('.output-slide-card').forEach(card => {
       const blank = card.dataset.slide === 'blank'
-      card.setAttribute('aria-label', t(active && !blank ? 'output.reorderSlide' : 'output.showSlide', { label: labelFor(card.dataset.slide) }))
+      const label = card.querySelector('span').textContent
+      card.setAttribute('aria-label', t(active && !blank ? 'output.reorderSlide' : 'output.showSlide', { label }))
       card.draggable = active && !blank && !applyingOutputOrder
       card.disabled = applyingOutputOrder || (active && blank)
       if (active && !blank) card.setAttribute('aria-describedby', 'output-reorder-help')
@@ -887,8 +866,7 @@ window.initServiceControls = function (bindLiveControls) {
   }
   function syncContentFields() {
     const layout = presentation.layouts.find(item => item.id === get('layout').value)
-    const slide = slides.find(item => item.id === currentType)
-    get('bodyZh').closest('[data-field]').hidden = !slide?.fields.includes('bodyZh') ||
+    get('bodyZh').closest('[data-field]').hidden = !fieldsBySlide.get(currentType).includes('bodyZh') ||
       (presentation.isCustomSlide(currentType) && layout?.columns === 1)
   }
   function layoutThumbnail(id) {
@@ -1146,7 +1124,7 @@ window.initServiceControls = function (bindLiveControls) {
     // Editors write into richText, which must not be shared with a saved draft.
     data.richText = { ...data.richText }
     const savedDraft = drafts[currentType] || data
-    const slide = slides.find(item => item.id === currentType)
+    const fields = fieldsBySlide.get(currentType)
     for (const { key } of presentation.styleFieldsFor(currentType)) {
       for (const [suffix] of textAppearanceFields) {
         const name = `style${key}${suffix}`
@@ -1155,7 +1133,7 @@ window.initServiceControls = function (bindLiveControls) {
     }
     for (const [key, [kind]] of Object.entries(definitions)) {
       if (kind === 'textarea') {
-        if (slide?.fields.includes(key)) editors[key].writeTo(data)
+        if (fields.includes(key)) editors[key].writeTo(data)
         continue
       }
       if (key === 'textSize') {
@@ -1257,13 +1235,8 @@ window.initServiceControls = function (bindLiveControls) {
   }
   function settingsSnapshot(nextDrafts, nextShared) {
     return {
-      drafts: nextDrafts, shared: nextShared, currentType, settings, hiddenSlides: [...hiddenSlides],
-      outputOrder: presentation.normalizeOutputOrder(outputOrder, slides
-        .filter(slide => !presentation.isCustomSlide(slide.id) || Object.hasOwn(nextDrafts, slide.id))
-        .map(slide => slide.id)), labelColorVersion: 2,
-      editorOrder: presentation.normalizeOutputOrder(editorOrder, slides
-        .filter(slide => !presentation.isCustomSlide(slide.id) || Object.hasOwn(nextDrafts, slide.id))
-        .map(slide => slide.id)),
+      drafts: nextDrafts, shared: nextShared, currentType, settings, labelColorVersion: 2,
+      ...catalog.snapshot(nextDrafts),
       language: i18n.language, slideLanguage: i18n.slideLanguage,
       primaryLanguage: i18n.primaryLanguage, secondaryLanguage: i18n.secondaryLanguage,
       panels: {
@@ -1486,12 +1459,13 @@ window.initServiceControls = function (bindLiveControls) {
   function readEditorDraft(updatePreview = true) {
     revision++
     const data = gather()
-    const previousLabel = labelFor(currentType)
+    const previousTitle = drafts[currentType]?.customTitle
     drafts[currentType] = data
     shared = Object.fromEntries(sharedKeys.map(key => [key, data[key]]))
     configureWebsite()
-    const label = labelFor(currentType)
-    if (label !== previousLabel) updateCustomSlideLabel(currentType, label)
+    if (presentation.isCustomSlide(currentType) && data.customTitle.trim() !== previousTitle?.trim()) {
+      updateCustomSlideLabel(currentType, labelFor(currentType))
+    }
     return { data, fits: updatePreview ? preview() : undefined }
   }
   function update() {
@@ -1580,7 +1554,7 @@ window.initServiceControls = function (bindLiveControls) {
   function selectSlide(persist = true) {
     revision++
     updateSaveButton()
-    const slide = slides.find(item => item.id === currentType)
+    const fields = fieldsBySlide.get(currentType)
     const choice = get('slideType').querySelector(`input[value="${currentType}"]`)
     if (choice) choice.checked = true
     i18n.setText(get('editor-title'), 'editor.titleFor', { label: labelFor(currentType) })
@@ -1591,14 +1565,14 @@ window.initServiceControls = function (bindLiveControls) {
       if (key === 'textSize') continue
       const input = get(key)
       if (kind === 'textarea') {
-        if (slide.fields.includes(key)) editors[key].load(data)
+        if (fields.includes(key)) editors[key].load(data)
       }
       else if (kind === 'checkbox') input.checked = data[key]
       else input.value = data[key] ?? ''
       if (kind === 'select' || kind === 'choice') {
         document.querySelectorAll(`input[name="${key}-choice"]`).forEach(radio => { radio.checked = radio.value === input.value })
       }
-      input.closest('[data-field]').hidden = !sharedKeys.includes(key) && !slide.fields.includes(key) && key !== 'textSize'
+      input.closest('[data-field]').hidden = !sharedKeys.includes(key) && !fields.includes(key)
       if (key === 'bodyEn' || key === 'bodyZh') {
         i18n.setText(input.closest('[data-field]').querySelector('span'), custom
           ? (key === 'bodyEn' ? 'fields.mainContent' : 'fields.additionalContent')
@@ -1614,7 +1588,7 @@ window.initServiceControls = function (bindLiveControls) {
     slideError(storageError)
     if (persist) save()
     else refreshDraftSaveStatus()
-    if (currentType !== 'pdf') selectStyleSlide(currentType)
+    if (catalog.canStyle(currentType)) selectStyleSlide(currentType)
     pdfEditor?.select()
     preview()
   }
@@ -1772,7 +1746,7 @@ window.initServiceControls = function (bindLiveControls) {
     outputDropAccepted = true
   })
   get('output-reorder').addEventListener('click', () => {
-    pendingOutputOrder = [...outputOrder]
+    pendingOutputOrder = [...catalog.outputOrder]
     i18n.setText(get('output-reorder-status'), '')
     i18n.setText(get('output-reorder-position'), '')
     updateOutputReorderMode()
@@ -1788,8 +1762,8 @@ window.initServiceControls = function (bindLiveControls) {
   })
   get('output-reorder-apply').addEventListener('click', async () => {
     if (!pendingOutputOrder || applyingOutputOrder) return
-    const previous = outputOrder
-    outputOrder = [...pendingOutputOrder]
+    const previous = catalog.outputOrder
+    catalog.outputOrder = [...pendingOutputOrder]
     applyingOutputOrder = true
     updateOutputReorderMode()
     const saved = await save()
@@ -1800,7 +1774,7 @@ window.initServiceControls = function (bindLiveControls) {
       updateOutputReorderMode()
       get('output-reorder').focus()
     } else {
-      outputOrder = previous
+      catalog.outputOrder = previous
       updateOutputReorderMode()
       i18n.setText(get('output-reorder-status'), 'storage.saveFailed')
       get('output-reorder-apply').focus()
@@ -1846,17 +1820,14 @@ window.initServiceControls = function (bindLiveControls) {
     save()
   })
   const editorSlideOrder = window.createEditorSlideOrder({
-    document, presentation, i18n, getOrder: () => editorOrder,
-    setOrder: order => { editorOrder = order },
+    document, presentation, i18n, getOrder: () => catalog.editorOrder,
+    setOrder: order => { catalog.editorOrder = order },
     arrange: arrangeEditorSlides, save, labelFor, setExpanded: setSlideListExpanded
   })
   new ResizeObserver(() => requestAnimationFrame(splitEditorSlideRows)).observe(get('slide-type-first'))
   get('add-slide').addEventListener('click', addCustomSlide)
   function addCustomSlide() {
-    let number = 1
-    while (slides.some(slide => slide.id === `custom-${number}`)) number++
-    currentType = `custom-${number}`
-    slides.push(customSlide(currentType))
+    currentType = catalog.addCustom()
     renderSlidePickers()
     selectSlide()
     const list = get('output-slides').querySelector('.output-slide-list')
@@ -1865,7 +1836,7 @@ window.initServiceControls = function (bindLiveControls) {
   }
   function deleteCustomSlide(id) {
     if (!window.confirm(t('editor.deleteConfirm', { label: labelFor(id) }))) return
-    slides.splice(slides.findIndex(slide => slide.id === id), 1)
+    catalog.removeCustom(id)
     validatedSlides.delete(id)
     if (queuedOutput?.type === id) queuedOutput = null
     delete drafts[id]
@@ -1874,7 +1845,7 @@ window.initServiceControls = function (bindLiveControls) {
     if (currentType === id) currentType = 'bible'
     save(remaining)
     renderSlidePickers()
-    selectSlide()
+    selectSlide(false)
   }
   get('slideType').addEventListener('change', event => {
     if (!(event.target instanceof HTMLInputElement) || !event.target.checked) return
@@ -2024,17 +1995,19 @@ window.initServiceControls = function (bindLiveControls) {
       pdfRevision: draft.pdfRevision, pdfPage: draft.pdfPage, pdfPages: draft.pdfPages })
   }
   bindLiveControls?.({
-    getState: () => ({
-      slides: outputOrder.filter(id => !hiddenSlides.has(id) && labelFor(id))
-        .map(id => ({ id, label: labelFor(id) })),
-      live: liveSlide ? {
-        type: liveType, label: labelFor(liveType) || t('slides.customUnnamed'),
-        pdfPage: liveType === 'pdf' ? liveSlide.pdfPage : undefined,
-        pdfPages: liveType === 'pdf' ? liveSlide.pdfPages : undefined,
-        googleSlides: Boolean(googleSlidesDeck(liveSlide))
-      } : null,
-      busy: Boolean(pendingOutput || queuedOutput || queuedLiveUpdate)
-    }),
+    getState() {
+      const { slides, liveLabel } = catalog.describeOutput(liveType)
+      return {
+        slides,
+        live: liveSlide ? {
+          type: liveType, label: liveLabel || t('slides.customUnnamed'),
+          pdfPage: liveType === 'pdf' ? liveSlide.pdfPage : undefined,
+          pdfPages: liveType === 'pdf' ? liveSlide.pdfPages : undefined,
+          googleSlides: Boolean(googleSlidesDeck(liveSlide))
+        } : null,
+        busy: Boolean(pendingOutput || queuedOutput || queuedLiveUpdate)
+      }
+    },
     show: id => broadcast(id === 'blank' ? { type: 'blank' } : slideDraft(id)),
     google: navigateGoogleSlides,
     pdf: async page => {
