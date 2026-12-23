@@ -1,6 +1,6 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
-const { createRemoteControlBridge } = require('../src/remote-control-bridge')
+const { createRemoteControlBridge } = require('../src/remote/bridge')
 
 test('Remote requests use trusted admin replies, correlation and explicit failure results', async () => {
   const sent = []

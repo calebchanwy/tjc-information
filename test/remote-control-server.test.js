@@ -2,7 +2,7 @@ const assert = require('node:assert/strict')
 const http = require('node:http')
 const os = require('node:os')
 const { test } = require('node:test')
-const { createRemoteControlServer } = require('../src/remote-control-server')
+const { createRemoteControlServer } = require('../src/remote/server')
 
 const state = {
   slides: [{ id: 'custom-1', label: 'Custom slide', draft: 'private draft' }],

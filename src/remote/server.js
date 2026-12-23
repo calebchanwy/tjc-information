@@ -10,11 +10,11 @@ const SESSION_LIMIT = 8
 const SESSION_AGE = 12 * 60 * 60 * 1000
 const QUEUE_LIMIT = 8
 const endpoints = new Map([
-  ['/', ['remote/index.html', 'text/html; charset=utf-8']],
-  ['/index.html', ['remote/index.html', 'text/html; charset=utf-8']],
-  ['/remote.js', ['remote/remote.js', 'text/javascript; charset=utf-8']],
-  ['/youtube-projector.js', ['youtube-projector.js', 'text/javascript; charset=utf-8']],
-  ['/remote.css', ['remote/remote.css', 'text/css; charset=utf-8']]
+  ['/', ['./index.html', 'text/html; charset=utf-8']],
+  ['/index.html', ['./index.html', 'text/html; charset=utf-8']],
+  ['/remote.js', ['./remote.js', 'text/javascript; charset=utf-8']],
+  ['/youtube-projector.js', ['../youtube-projector.js', 'text/javascript; charset=utf-8']],
+  ['/remote.css', ['./remote.css', 'text/css; charset=utf-8']]
 ])
 
 class RequestError extends Error {

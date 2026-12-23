@@ -5,7 +5,6 @@ const deviceSettings = require('./device-settings')
 const { createSettingsStore, readBackup } = require('./settings-store')
 const { checkForUpdate } = require('./app-updates')
 const { createPDFFiles } = require('./pdf-files')
-const { createRemoteControlBridge } = require('./remote-control-bridge')
 const { pathToFileURL } = require('node:url')
 const i18n = require('./i18n/i18n')
 
@@ -40,15 +39,32 @@ const settingsDirectory = process.platform === 'darwin' && app.isPackaged && !ap
   ? path.join(app.getPath('appData'), 'tjc-information') : app.getPath('userData')
 const store = createSettingsStore(settingsDirectory)
 let integrations
+let remoteControl
 if (edition === 'extended') {
+  const adminURL = pathToFileURL(path.join(__dirname, 'admin.html')).href
+  const isControlCenter = event => isAdminFrame(event) && event.senderFrame.url === adminURL
   try {
     integrations = require('./integrations/registry').registerIntegrations({
-      ipcMain, store,
-      isAdminFrame: event => isAdminFrame(event) &&
-        event.senderFrame.url === pathToFileURL(path.join(__dirname, 'admin.html')).href
+      ipcMain, store, isAdminFrame: isControlCenter
     })
   } catch (error) {
     console.error('Unable to initialize integrations', error)
+  }
+  try {
+    remoteControl = require('./remote/bridge').registerRemoteControl({
+      ipcMain, getAdminWindow: () => adminWindow, isAdminFrame: isControlCenter,
+      getPreview: async () => (await captureProjectorImage()).jpeg,
+      getYouTube(type) {
+        if (!projectorWindow || projectorWindow.isDestroyed() || !matchesLiveYouTube(type, liveSlide.websiteUrl)) return
+        return {
+          url: presentation.youtubeURL(liveSlide.websiteUrl), generation: projectorGeneration,
+          player: youtubeState ?? { ready: false, state: -1, error: null, currentTime: null, timestamp: null }
+        }
+      },
+      controlYouTube: command => controlLiveYouTube(liveType, liveSlide.websiteUrl, command.playback, command.generation)
+    })
+  } catch (error) {
+    console.error('Unable to initialize remote control', error)
   }
 }
 const pdfFiles = createPDFFiles({
@@ -60,35 +76,6 @@ const pdfFiles = createPDFFiles({
     event.senderFrame === projectorWindow.webContents.mainFrame),
   translate: t
 })
-const remoteBridge = createRemoteControlBridge({ getAdminWindow: () => adminWindow, isAdminFrame })
-let remoteControl = null
-function getRemoteControl() {
-  // Load networking only after the user explicitly enables the LAN remote.
-  remoteControl ??= require('./remote-control-server').createRemoteControlServer({
-    getState: async () => {
-      const state = await remoteBridge.request('state')
-      if (state.live?.type === liveType && projectorWindow && !projectorWindow.isDestroyed() &&
-          matchesLiveYouTube(liveType, liveSlide.websiteUrl)) {
-        state.live.youtube = {
-          url: presentation.youtubeURL(liveSlide.websiteUrl), generation: projectorGeneration,
-          player: youtubeState ?? { ready: false, state: -1, error: null, currentTime: null, timestamp: null }
-        }
-      }
-      return state
-    },
-    getPreview: async () => (await captureProjectorImage()).jpeg,
-    execute: command => command.action === 'youtube'
-      ? controlLiveYouTube(liveType, liveSlide.websiteUrl, command.playback, command.generation)
-      : remoteBridge.request('command', command)
-  })
-  return remoteControl
-}
-let remoteLifecycle = Promise.resolve()
-function stopRemoteControl() {
-  remoteBridge.close()
-  remoteLifecycle = remoteLifecycle.then(() => remoteControl?.stop() ?? { enabled: false })
-  return remoteLifecycle
-}
 
 // Messages shown in the Control Center follow the language chosen there.
 function t(key, params) {
@@ -276,7 +263,7 @@ function createWindows() {
 
   adminWindow.on('closed', () => {
     integrations?.disconnectAll()
-    stopRemoteControl().catch(error => console.error('Unable to stop remote control', error))
+    remoteControl?.shutdown()
     adminWindow = null
     if (projectorWindow && !projectorWindow.isDestroyed()) projectorWindow.close()
   })
@@ -320,22 +307,6 @@ function isAdminFrame(event) {
 
 ipcMain.handle('pdf:choose', event => pdfFiles.choosePDF(event))
 ipcMain.handle('pdf:read', (event, filePath) => pdfFiles.readPDF(event, filePath))
-ipcMain.handle('remote:status', event => isAdminFrame(event)
-  ? { ok: true, ...(remoteControl?.status() ?? { enabled: false }) } : { ok: false, error: 'Only the Control Center can manage remote control.' })
-ipcMain.handle('remote:set-enabled', async (event, enabled) => {
-  if (!isAdminFrame(event) || typeof enabled !== 'boolean') {
-    return { ok: false, error: 'Only the Control Center can manage remote control.' }
-  }
-  const operation = remoteLifecycle.then(async () => {
-    if (!isAdminFrame(event)) throw new Error('Control Center is closed.')
-    if (!enabled) remoteBridge.close()
-    return enabled ? getRemoteControl().start() : remoteControl?.stop() ?? { enabled: false }
-  })
-  remoteLifecycle = operation.catch(error => console.error('Unable to change remote control state', error))
-  try { return { ok: true, ...await operation } }
-  catch (error) { return { ok: false, error: error.message } }
-})
-ipcMain.handle('remote:reply', (event, id, result) => remoteBridge.reply(event, id, result))
 
 // Saves must be acknowledged before the editor advances its saved baseline.
 ipcMain.on('settings:load', event => {

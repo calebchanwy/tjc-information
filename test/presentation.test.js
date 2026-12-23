@@ -1794,8 +1794,7 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
       : name === './i18n/i18n' ? require('../src/i18n/i18n')
       : name === './device-settings' ? require('../src/device-settings')
       : name === './pdf-files' ? require('../src/pdf-files')
-      : name === './remote-control-server' ? require('../src/remote-control-server')
-      : name === './remote-control-bridge' ? require('../src/remote-control-bridge')
+      : name === './remote/bridge' ? require('../src/remote/bridge')
       : name === '../package.json' ? { edition: 'extended' }
       : name === './integrations/registry' ? require('../src/integrations/registry')
       : name === './settings-store' ? {

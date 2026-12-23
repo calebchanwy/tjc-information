@@ -3,55 +3,77 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
+const { pathToFileURL } = require('node:url')
 
-test('Remote IPC requires trusted admin frames, explicit activation and correlated command replies', async () => {
+function harness(edition) {
   const handlers = new Map()
-  const changes = []
-  let callbacks
-  let enabled = false
   const loaded = []
   const dependencies = {
     electron: {
-      app: { isPackaged: false, commandLine: { getSwitchValue: () => 'standard' }, getPath: () => '/test', on() {}, whenReady: () => ({ then() {} }) },
+      app: { isPackaged: true, commandLine: { hasSwitch: () => false, getSwitchValue: () => 'extended' }, getPath: () => '/test', on() {}, whenReady: () => ({ then() {} }) },
       ipcMain: { handle: (name, callback) => handlers.set(name, callback), on() {} }
     },
+    '../package.json': { edition },
     path, './presentation': require('../src/presentation'),
     'node:url': require('node:url'),
     './settings-store': { createSettingsStore: () => ({}) },
     './device-settings': {}, './app-updates': {}, './pdf-files': { createPDFFiles: () => ({}) },
     './i18n/i18n': require('../src/i18n/i18n'),
-    './remote-control-bridge': require('../src/remote-control-bridge'),
-    './remote-control-server': { createRemoteControlServer: options => {
-      callbacks = options
-      return {
-        status: () => ({ enabled }),
-        start: async () => { changes.push('start'); enabled = true; return { enabled, code: '123456', urls: [] } },
-        stop: async () => { changes.push('stop'); enabled = false; return { enabled } }
-      }
-    } }
+    './integrations/registry': require('../src/integrations/registry'),
+    './remote/bridge': require('../src/remote/bridge')
   }
   const context = vm.createContext({
     require: name => { loaded.push(name); return dependencies[name] }, __dirname: path.join(__dirname, '../src'), process,
     console: { error() {} }, setTimeout, clearTimeout
   })
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/main.js'), 'utf8'), context)
+  return { handlers, loaded, context }
+}
+
+test('packaged Standard ignores the Extended launch flag and neither loads nor registers the remote', () => {
+  const { handlers, loaded } = harness('standard')
   assert.equal(loaded.includes('./integrations/registry'), false)
   assert.equal(handlers.has('integrations:call'), false)
-  assert.equal(loaded.includes('./remote-control-server'), false)
+  assert.equal(loaded.some(name => name.startsWith('./remote')), false)
+  assert.deepEqual([...handlers.keys()].filter(name => name.startsWith('remote:')), [])
+  for (const channel of ['verse:update', 'pdf:read', 'projector:step-google-slides', 'projector:youtube-control']) {
+    assert.ok(handlers.has(channel), channel)
+  }
+})
+
+test('Extended remote IPC requires trusted admin frames, explicit activation and correlated command replies', async t => {
+  const { handlers, context } = harness('extended')
   const sent = []
-  const admin = { isDestroyed: () => false, webContents: { mainFrame: {}, send: (...args) => sent.push(args) } }
+  const mainFrame = { url: pathToFileURL(path.join(__dirname, '../src/admin.html')).href }
+  const admin = { isDestroyed: () => false, webContents: { mainFrame, send: (...args) => sent.push(args) } }
   context.admin = admin
   vm.runInContext('adminWindow = admin', context)
   const event = { sender: admin.webContents, senderFrame: admin.webContents.mainFrame }
   assert.equal(handlers.get('remote:status')(event).enabled, false)
-  assert.equal((await handlers.get('remote:set-enabled')({ sender: admin.webContents }, true)).ok, false)
+  for (const other of [{ ...event, sender: {} }, { ...event, senderFrame: { ...mainFrame } }]) {
+    assert.equal(handlers.get('remote:status')(other).ok, false)
+    assert.equal((await handlers.get('remote:set-enabled')(other, true)).ok, false)
+  }
+  const url = mainFrame.url
+  mainFrame.url = 'about:blank'
+  assert.equal((await handlers.get('remote:set-enabled')(event, true)).ok, false)
+  mainFrame.url = url
   assert.equal((await handlers.get('remote:set-enabled')(event, 'true')).ok, false)
-  assert.deepEqual(changes, [])
   assert.equal((await handlers.get('remote:set-enabled')(event, false)).enabled, false)
-  assert.equal(loaded.includes('./remote-control-server'), false)
-  assert.equal(callbacks, undefined)
+  assert.equal(require.cache[require.resolve('../src/remote/server')], undefined)
+  const changes = []
+  let callbacks
+  let enabled = false
+  const create = t.mock.method(require('../src/remote/server'), 'createRemoteControlServer', options => {
+    callbacks = options
+    return {
+      status: () => ({ enabled }),
+      start: async () => { changes.push('start'); enabled = true; return { enabled, code: '123456', urls: [] } },
+      stop: async () => { changes.push('stop'); enabled = false; return { enabled } }
+    }
+  })
   assert.equal((await handlers.get('remote:set-enabled')(event, true)).code, '123456')
-  assert.equal(loaded.filter(name => name === './remote-control-server').length, 1)
+  assert.equal(create.mock.callCount(), 1)
   const state = callbacks.getState()
   const request = sent[0][1]
   assert.equal(sent[0][0], 'remote:request')
@@ -95,5 +117,9 @@ test('Remote IPC requires trusted admin frames, explicit activation and correlat
   assert.equal((await handlers.get('remote:set-enabled')(event, false)).enabled, false)
   assert.deepEqual(changes, ['start', 'stop'])
   assert.equal((await handlers.get('remote:set-enabled')(event, true)).enabled, true)
-  assert.equal(loaded.filter(name => name === './remote-control-server').length, 1)
+  assert.equal(create.mock.callCount(), 1)
+  const pending = callbacks.getState()
+  await vm.runInContext('remoteControl.shutdown()', context)
+  await assert.rejects(pending, /disabled/)
+  assert.deepEqual(changes, ['start', 'stop', 'start', 'stop'])
 })

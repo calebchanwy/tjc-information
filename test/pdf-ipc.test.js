@@ -36,8 +36,6 @@ function mainHarness(t) {
     './settings-store': { createSettingsStore: () => store },
     './app-updates': {},
     './pdf-files': require('../src/pdf-files'),
-    './remote-control-server': { createRemoteControlServer: () => ({}) },
-    './remote-control-bridge': { createRemoteControlBridge: () => ({}) },
     './i18n/i18n': {
       defaultLanguage: 'en', resolveLanguage: () => 'en',
       translate: (language, key) => key

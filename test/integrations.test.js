@@ -34,11 +34,18 @@ test('only the Control Center main frame receives specific methods from the bund
     return window
   }
   const admin = ['--tjc-admin-edition=extended']
-  assert.equal(expose([], true).loadIntegrations, undefined)
-  assert.equal(expose(admin, false).loadIntegrations, undefined)
-  assert.equal(expose(['--tjc-admin-edition=standard'], true).loadIntegrations, undefined)
+  const extended = expose(admin, true)
+  const others = [expose([], true), expose(admin, false), expose(['--tjc-admin-edition=standard'], true)]
+  for (const frame of others) {
+    assert.equal(frame.loadIntegrations, undefined)
+    assert.equal(typeof frame.electronAPI.sendVerse, 'function')
+  }
+  for (const method of ['getRemoteControlStatus', 'setRemoteControlEnabled', 'onRemoteRequest', 'replyRemoteRequest']) {
+    assert.equal(typeof extended.electronAPI[method], 'function')
+    for (const frame of others) assert.equal(Object.hasOwn(frame.electronAPI, method), false)
+  }
   assert.throws(() => handlers.get('integrations:list')({}), /Control Center/)
-  const [{ api, id }] = await expose(admin, true).loadIntegrations()
+  const [{ api, id }] = await extended.loadIntegrations()
   assert.equal(id, 'control4')
   assert.equal(api.invoke, undefined)
   assert.equal(api.sendToDevice, undefined)
