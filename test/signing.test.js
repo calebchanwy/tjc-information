@@ -51,6 +51,8 @@ test('Windows release configures Azure signing and keeps credentials out of conf
 test('release signing configurations satisfy the installed electron-builder schema', async () => {
   const { validateConfiguration } = await import('app-builder-lib/internal')
   for (const [platform, env] of [['mac', mac], ['win', win]]) {
-    await validateConfiguration(prepare(platform, env, build), { isEnabled: false })
+    for (const config of [build, require('../scripts/extended.cjs')]) {
+      await validateConfiguration(prepare(platform, env, config), { isEnabled: false })
+    }
   }
 })

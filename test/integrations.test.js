@@ -33,9 +33,10 @@ test('only the Control Center main frame receives specific methods from the bund
     })
     return window
   }
-  const admin = ['--integrations-admin']
+  const admin = ['--tjc-admin-edition=extended']
   assert.equal(expose([], true).loadIntegrations, undefined)
   assert.equal(expose(admin, false).loadIntegrations, undefined)
+  assert.equal(expose(['--tjc-admin-edition=standard'], true).loadIntegrations, undefined)
   assert.throws(() => handlers.get('integrations:list')({}), /Control Center/)
   const [{ api, id }] = await expose(admin, true).loadIntegrations()
   assert.equal(id, 'control4')

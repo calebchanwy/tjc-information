@@ -1,7 +1,8 @@
 const { contextBridge, ipcRenderer } = require('electron')
 let settingsRevision = 0
 
-if (process.argv.includes('--integrations-admin') && process.isMainFrame) {
+const edition = process.isMainFrame ? process.argv.find(arg => arg.startsWith('--tjc-admin-edition='))?.split('=')[1] : undefined
+if (edition === 'extended') {
   contextBridge.exposeInMainWorld('loadIntegrations', async () => {
     const catalog = await ipcRenderer.invoke('integrations:list')
     return catalog.map(({ id, methods, ...manifest }) => ({
@@ -14,6 +15,7 @@ if (process.argv.includes('--integrations-admin') && process.isMainFrame) {
 }
 
 contextBridge.exposeInMainWorld('electronAPI', {
+  edition,
   getAppVersion: () => ipcRenderer.invoke('app:version'),
   loadSettings: () => {
     const settings = ipcRenderer.sendSync('settings:load')

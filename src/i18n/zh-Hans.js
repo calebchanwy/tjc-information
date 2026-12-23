@@ -385,6 +385,8 @@
     "settings.backupFailed": "无法备份数据。请检查保存位置后重试。",
     "settings.restoreFailed": "无法恢复幻灯片和设置。请检查备份后重试。",
     "settings.appVersion": "版本：",
+    "settings.standard": "标准版",
+    "settings.extended": "扩展版",
     "settings.loading": "正在加载…",
     "settings.checkUpdates": "检查更新",
     "settings.downloadUpdate": "从 GitHub 下载",

@@ -39,6 +39,9 @@ function initAppUpdates() {
   const check = document.getElementById('check-app-update')
   const download = document.getElementById('download-app-update')
   const status = document.getElementById('app-update-status')
+  if (api?.edition) {
+    i18n.setText(document.getElementById('app-edition'), api.edition === 'extended' ? 'settings.extended' : 'settings.standard')
+  }
   function message(key, params) {
     i18n.setText(status, key, params)
     status.classList.toggle('error', false)

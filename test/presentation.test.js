@@ -1770,7 +1770,7 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
     app: {
       whenReady: () => ({ then: callback => callback() }), on: (name, callback) => { appEvents[name] = callback },
       getVersion: () => '1.2.3-rc.1', isPackaged: true, runningUnderARM64Translation: true,
-      commandLine: { hasSwitch: () => false },
+      commandLine: { hasSwitch: () => false, getSwitchValue: () => 'standard' },
       getPath: () => '/test/device-settings', dock: { setIcon: () => {} },
       relaunch: () => { relaunched = true }, exit: code => { exitCode = code }
     },
@@ -1796,6 +1796,7 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
       : name === './pdf-files' ? require('../src/pdf-files')
       : name === './remote-control-server' ? require('../src/remote-control-server')
       : name === './remote-control-bridge' ? require('../src/remote-control-bridge')
+      : name === '../package.json' ? { edition: 'extended' }
       : name === './integrations/registry' ? require('../src/integrations/registry')
       : name === './settings-store' ? {
         createSettingsStore: () => ({
@@ -1817,6 +1818,7 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
       } : name === './app-updates' ? {
         checkForUpdate: async (version, device) => {
           assert.equal(version, '1.2.3-rc.1')
+          assert.equal(device.edition, 'extended')
           assert.equal(device.arch, 'arm64')
           return { version: '1.2.3', downloadUrl }
         }
@@ -1839,6 +1841,8 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
   assert.deepEqual(initialWelcome.serviceSchedule, storedControls.settings.serviceSchedule)
   assert.equal((await handlers['verse:update']({ sender: {} }, { type: 'hymnal' })).ok, false)
   const [admin, projector] = windows
+  assert.deepEqual([...admin.options.webPreferences.additionalArguments], ['--tjc-admin-edition=extended'])
+  assert.equal(projector.options.webPreferences.additionalArguments, undefined)
   assert.equal(projector.options.webPreferences.backgroundThrottling, false)
   assert.equal(sessionsCleared, 1)
   assert.notEqual(projector.options.alwaysOnTop, true)

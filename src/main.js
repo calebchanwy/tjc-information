@@ -9,6 +9,8 @@ const { createRemoteControlBridge } = require('./remote-control-bridge')
 const { pathToFileURL } = require('node:url')
 const i18n = require('./i18n/i18n')
 
+const edition = app.isPackaged ? require('../package.json').edition : app.commandLine.getSwitchValue('edition') || 'extended'
+if (edition !== 'standard' && edition !== 'extended') throw new Error(`Unknown application edition: ${edition}`)
 const iconFile = { darwin: 'tjcbird-mac.png', win32: 'tjcbird.ico' }
 const iconPath = path.join(__dirname, '..', 'assets', iconFile[process.platform] || 'tjcbird.png')
 let adminWindow = null
@@ -38,14 +40,16 @@ const settingsDirectory = process.platform === 'darwin' && app.isPackaged && !ap
   ? path.join(app.getPath('appData'), 'tjc-information') : app.getPath('userData')
 const store = createSettingsStore(settingsDirectory)
 let integrations
-try {
-  integrations = require('./integrations/registry').registerIntegrations({
-    ipcMain, store,
-    isAdminFrame: event => isAdminFrame(event) &&
-      event.senderFrame.url === pathToFileURL(path.join(__dirname, 'admin.html')).href
-  })
-} catch (error) {
-  console.error('Unable to initialize integrations', error)
+if (edition === 'extended') {
+  try {
+    integrations = require('./integrations/registry').registerIntegrations({
+      ipcMain, store,
+      isAdminFrame: event => isAdminFrame(event) &&
+        event.senderFrame.url === pathToFileURL(path.join(__dirname, 'admin.html')).href
+    })
+  } catch (error) {
+    console.error('Unable to initialize integrations', error)
+  }
 }
 const pdfFiles = createPDFFiles({
   dialog,
@@ -183,7 +187,7 @@ function createWindows() {
     minHeight: 700,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
-      additionalArguments: ['--integrations-admin'],
+      additionalArguments: [`--tjc-admin-edition=${edition}`],
       contextIsolation: true,
       nodeIntegration: false
     },
@@ -441,6 +445,7 @@ async function runUpdateCheck() {
   availableUpdate = null
   try {
     availableUpdate = await checkForUpdate(app.getVersion(), {
+      edition,
       platform: process.platform,
       arch: app.runningUnderARM64Translation ? 'arm64' : process.arch,
       appImage: process.platform === 'linux' && Boolean(process.env.APPIMAGE)

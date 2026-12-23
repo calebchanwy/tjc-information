@@ -12,12 +12,11 @@ test('Remote IPC requires trusted admin frames, explicit activation and correlat
   const loaded = []
   const dependencies = {
     electron: {
-      app: { isPackaged: false, getPath: () => '/test', on() {}, whenReady: () => ({ then() {} }) },
+      app: { isPackaged: false, commandLine: { getSwitchValue: () => 'standard' }, getPath: () => '/test', on() {}, whenReady: () => ({ then() {} }) },
       ipcMain: { handle: (name, callback) => handlers.set(name, callback), on() {} }
     },
     path, './presentation': require('../src/presentation'),
     'node:url': require('node:url'),
-    './integrations/registry': require('../src/integrations/registry'),
     './settings-store': { createSettingsStore: () => ({}) },
     './device-settings': {}, './app-updates': {}, './pdf-files': { createPDFFiles: () => ({}) },
     './i18n/i18n': require('../src/i18n/i18n'),
@@ -36,6 +35,8 @@ test('Remote IPC requires trusted admin frames, explicit activation and correlat
     console: { error() {} }, setTimeout, clearTimeout
   })
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/main.js'), 'utf8'), context)
+  assert.equal(loaded.includes('./integrations/registry'), false)
+  assert.equal(handlers.has('integrations:call'), false)
   assert.equal(loaded.includes('./remote-control-server'), false)
   const sent = []
   const admin = { isDestroyed: () => false, webContents: { mainFrame: {}, send: (...args) => sent.push(args) } }

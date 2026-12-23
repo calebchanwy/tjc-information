@@ -18,7 +18,7 @@ function mainHarness(t) {
   let dialogCalls = 0
   const electron = {
     app: {
-      isPackaged: false, commandLine: { hasSwitch: () => false },
+      isPackaged: false, commandLine: { getSwitchValue: () => 'standard' },
       getPath: () => directory, on() {},
       dock: { setIcon() {} },
       whenReady: () => ({ then(callback) { ready = callback } })
@@ -31,7 +31,6 @@ function mainHarness(t) {
     electron,
     path,
     'node:url': require('node:url'),
-    './integrations/registry': require('../src/integrations/registry'),
     './presentation': { defaults: () => ({ type: 'welcome' }), normalize: data => ({ ...data }) },
     './device-settings': {},
     './settings-store': { createSettingsStore: () => store },

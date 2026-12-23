@@ -385,6 +385,8 @@
     "settings.backupFailed": "無法備份資料。請檢查儲存位置後再試。",
     "settings.restoreFailed": "無法還原投影片與設定。請檢查備份後再試。",
     "settings.appVersion": "版本：",
+    "settings.standard": "標準版",
+    "settings.extended": "擴充版",
     "settings.loading": "載入中…",
     "settings.checkUpdates": "檢查更新",
     "settings.downloadUpdate": "從 GitHub 下載",

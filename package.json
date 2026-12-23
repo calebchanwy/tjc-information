@@ -8,9 +8,13 @@
   },
   "scripts": {
     "start": "node scripts/start.cjs",
+    "start:standard": "node scripts/start.cjs --edition=standard",
+    "start:extended": "node scripts/start.cjs --edition=extended",
     "lint": "eslint src test scripts",
     "test": "node --test",
     "package": "npm run build:css && electron-builder --publish never",
+    "package:standard": "npm run package --",
+    "package:extended": "npm run package -- --config scripts/extended.cjs",
     "build:css": "tailwindcss -i src/styles/tailwind.css -o src/styles/output.css --minify",
     "watch:css": "tailwindcss -i src/styles/tailwind.css -o src/styles/output.css --watch"
   },
@@ -25,6 +29,7 @@
   },
   "homepage": "https://github.com/calebchanwy/tjc-information#readme",
   "devDependencies": {
+    "@electron/asar": "^4.3.4",
     "@eslint/js": "^9.39.5",
     "autoprefixer": "^10.4.23",
     "electron": "^45.7.0",
@@ -39,15 +44,20 @@
     "productName": "True Jesus Church Information",
     "artifactName": "TJC-Information-${version}-${os}-${arch}.${ext}",
     "publish": null,
+    "afterPack": "./scripts/verify-package.cjs",
+    "extraMetadata": {
+      "edition": "standard"
+    },
     "fileOptions": {
       "files": [
         "src/**/*",
+        "!src/integrations/**/*",
         "assets/**/*",
         "package.json"
       ]
     },
     "directories": {
-      "output": "dist"
+      "output": "dist/standard"
     },
     "mac": {
       "target": [

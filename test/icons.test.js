@@ -3,6 +3,7 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
 const { build } = require('../package.json')
+const extended = require('../scripts/extended.cjs')
 const { prepare } = require('../scripts/prepare-signing-config.cjs')
 
 test('packaged applications use the bird icon for each platform', () => {
@@ -30,6 +31,10 @@ test('signed release configurations retain their platform icons', () => {
   assert.equal(prepare('win', win, build).win.icon, build.win.icon)
 })
 
-test('release installers use the TJC-Information name', () => {
+test('both editions replace the same installed app but write distinct installers and build directories', () => {
   assert.equal(build.artifactName, 'TJC-Information-${version}-${os}-${arch}.${ext}')
+  assert.equal(extended.artifactName, 'TJC-Information-Extended-${version}-${os}-${arch}.${ext}')
+  assert.notEqual(extended.directories.output, build.directories.output)
+  assert.equal(extended.appId, build.appId)
+  assert.equal(extended.productName, build.productName)
 })

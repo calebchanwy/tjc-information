@@ -10,7 +10,7 @@ function harness() {
   let remoteOptions
   const dependencies = {
     electron: {
-      app: { isPackaged: false, getPath: () => '/test', on() {}, whenReady: () => ({ then() {} }) },
+      app: { isPackaged: false, commandLine: { getSwitchValue: () => '' }, getPath: () => '/test', on() {}, whenReady: () => ({ then() {} }) },
       ipcMain: {
         handle: (name, callback) => handlers.set(name, callback),
         on: (name, callback) => listeners.set(name, callback)

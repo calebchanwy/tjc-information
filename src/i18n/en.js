@@ -385,6 +385,8 @@
     "settings.backupFailed": "Couldn’t back up saved data. Check the save location and try again.",
     "settings.restoreFailed": "Couldn’t restore slides and settings. Check the backup and try again.",
     "settings.appVersion": "Version:",
+    "settings.standard": "Standard",
+    "settings.extended": "Extended",
     "settings.loading": "Loading…",
     "settings.checkUpdates": "Check for updates",
     "settings.downloadUpdate": "Download from GitHub",
