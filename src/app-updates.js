@@ -21,6 +21,8 @@ function installerSuffix({ platform, arch, appImage }) {
 async function checkForUpdate(installedVersion, device, fetchRelease = fetch) {
   const installed = versionPattern.exec(installedVersion)
   if (!installed) throw new Error('The installed app version could not be read.')
+  const { edition = 'standard' } = device
+  if (edition !== 'standard' && edition !== 'extended') throw new Error('Unknown application edition.')
   const suffix = installerSuffix(device)
   const response = await fetchRelease(latestReleaseApi, {
     headers: { Accept: 'application/vnd.github+json' },
@@ -38,8 +40,9 @@ async function checkForUpdate(installedVersion, device, fetchRelease = fetch) {
   }
   if (!isNewer(stable, installed)) return null
 
-  // v1.0.0 was published before the installer rename.
-  const prefix = version === '1.0.0' ? 'TJC-Service' : 'TJC-Information'
+  // The original v1.0.0 installer predates both the rename and Extended.
+  const prefix = edition === 'extended' ? 'TJC-Information-Extended'
+    : version === '1.0.0' ? 'TJC-Service' : 'TJC-Information'
   const filename = `${prefix}-${version}-${suffix}`
   if (!release.assets.some(asset => asset?.name === filename && asset.state === 'uploaded')) {
     throw new Error(`Version ${version} has no matching installer for this device.`)

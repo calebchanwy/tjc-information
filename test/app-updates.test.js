@@ -20,7 +20,7 @@ function respond(data) {
   }
 }
 
-test('chooses the browser download for the platform, architecture, and Linux package format', async () => {
+test('chooses the exact edition, platform, architecture and Linux package format regardless of asset order', async () => {
   const targets = [
     [win, 'win-x64.exe'],
     [{ platform: 'win32', arch: 'arm64' }, 'win-arm64.exe'],
@@ -29,14 +29,26 @@ test('chooses the browser download for the platform, architecture, and Linux pac
     [{ platform: 'linux', arch: 'x64' }, 'linux-amd64.deb'],
     [{ platform: 'linux', arch: 'x64', appImage: true }, 'linux-x86_64.AppImage']
   ]
-  const names = targets.map(([, suffix]) => `TJC-Information-1.10.0-${suffix}`)
+  const editions = { extended: 'TJC-Information-Extended', standard: 'TJC-Information' }
+  const names = Object.values(editions).flatMap(prefix => targets.map(([, suffix]) => `${prefix}-1.10.0-${suffix}`))
   const fetchRelease = respond(release('1.10.0', names))
-  for (const [index, [device]] of targets.entries()) {
-    assert.deepEqual(await checkForUpdate('1.9.9', device, fetchRelease), {
-      version: '1.10.0',
-      downloadUrl: `https://github.com/${repo}/releases/download/v1.10.0/${names[index]}`
-    })
+  for (const [edition, prefix] of Object.entries(editions)) {
+    for (const [device, suffix] of targets) {
+      assert.deepEqual(await checkForUpdate('1.9.9', { ...device, edition }, fetchRelease), {
+        version: '1.10.0',
+        downloadUrl: `https://github.com/${repo}/releases/download/v1.10.0/${prefix}-1.10.0-${suffix}`
+      })
+    }
   }
+})
+
+test('a missing upload never switches the installed edition', async () => {
+  const standard = 'TJC-Information-1.1.0-win-x64.exe'
+  const extended = 'TJC-Information-Extended-1.1.0-win-x64.exe'
+  for (const [edition, other] of [['extended', standard], ['standard', extended]]) {
+    await assert.rejects(checkForUpdate('1.0.0', { ...win, edition }, respond(release('1.1.0', [other]))), /no matching installer/)
+  }
+  await assert.rejects(checkForUpdate('1.0.0', { ...win, edition: 'other' }, respond(release('1.1.0', [standard]))), /Unknown application edition/)
 })
 
 test('does not downgrade and offers a stable release over its matching release candidate', async () => {
@@ -48,6 +60,7 @@ test('does not downgrade and offers a stable release over its matching release c
     version: '1.0.0',
     downloadUrl: `https://github.com/${repo}/releases/download/v1.0.0/TJC-Service-1.0.0-win-x64.exe`
   })
+  await assert.rejects(checkForUpdate('1.0.0-rc.1', { ...win, edition: 'extended' }, fetchRelease), /no matching installer/)
 })
 
 test('reports API errors, invalid releases, and missing installers instead of saying the app is up to date', async () => {
