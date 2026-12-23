@@ -185,12 +185,16 @@ window.initControl4 = function () {
     connection.hidden = false
     if (status.dataset.i18n === 'control4.refreshFailed') message('')
   }
+  function canPoll() {
+    return !busy && !polling && session && rooms.size && !document.hidden && tab.getAttribute('aria-pressed') === 'true'
+  }
   function scheduleRefresh(immediate = false) {
     // Only background reads expire on a tab change or a new command.
     const version = ++refreshVersion
     if (refreshTimer !== undefined) window.clearTimeout(refreshTimer)
-    if (busy || polling || !session || !rooms.size || document.hidden || tab.getAttribute('aria-pressed') !== 'true') return
+    if (!canPoll()) return
     refreshTimer = window.setTimeout(async () => {
+      if (version !== refreshVersion || !canPoll()) return
       polling = true
       try {
         await refreshStatuses(version)

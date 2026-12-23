@@ -367,7 +367,11 @@ test('room updates pause outside Control4 and resume on return without interrupt
   assert.equal(element('room-name').textContent, room22.name)
   assert.equal(timers.size, 0)
 
-  api.getRoomStatuses = async () => [{ id: 22, status: { ...room22.status, on: true, audioId: 95 } }]
+  let reads = 0
+  api.getRoomStatuses = async () => {
+    reads++
+    return [{ id: 22, status: { ...room22.status, on: true, audioId: 95 } }]
+  }
   tab.setAttribute('aria-pressed', 'true')
   events['admin-tab-change']()
   await tick(0)
@@ -379,6 +383,13 @@ test('room updates pause outside Control4 and resume on return without interrupt
   events.visibilitychange()
   await tick(0)
   await tick()
+  assert.equal(reads, 3)
+  // The timer may already be due when the window becomes hidden.
+  document.hidden = true
+  await tick()
+  assert.equal(reads, 3)
+  document.hidden = false
+  events.visibilitychange()
   await element('disconnect').fire('click')
   events['admin-tab-change']()
   assert.equal(timers.size, 0)
