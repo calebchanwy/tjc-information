@@ -41,7 +41,9 @@ function renderInstallInstructions(tag, assetNames, repository = defaultReposito
     'Download the file for your computer below or from **Assets**. Skip the **Source code** archives; you don\'t need Node.js or npm.',
     '',
     ...(both ? [
-      'Choose **Standard** for presentations and the phone remote. **Extended** includes those features plus optional integrations such as Control4. Enable them in **Settings → Integrations**.',
+      version.split('-')[0] === '1.6.0'
+        ? 'Choose **Standard** for presentations and the phone remote. **Extended** includes those features plus optional integrations such as Control4. Enable them in **Settings → Integrations**.'
+        : 'Choose **Standard** for presentations, PDFs and web embeds. Choose **Extended** to keep the phone or tablet remote (**Settings → Local network remote**) or use Control4 (**Settings → Integrations**).',
       '',
       'Install one edition at a time. Switching replaces the app and keeps your settings. Updates stay on your installed edition.',
       '',

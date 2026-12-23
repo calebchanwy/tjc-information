@@ -60,6 +60,22 @@ test('partial dual releases do not substitute another edition and old releases k
   assert.doesNotMatch(old, /Extended/)
 })
 
+test('the phone remote moves to Extended without changing historical v1.6.0 instructions', () => {
+  function notes(version) {
+    return withInstallInstructions('', `v${version}`, [
+      `TJC-Information-${version}-win-x64.exe`, `TJC-Information-Extended-${version}-win-x64.exe`
+    ])
+  }
+  for (const version of ['1.6.0-rc.1', '1.6.0']) {
+    assert.match(notes(version), /Choose \*\*Standard\*\* for presentations and the phone remote/)
+  }
+  for (const version of ['1.6.1-rc.1', '1.6.1', '1.7.0']) {
+    assert.match(notes(version), /Choose \*\*Extended\*\* to keep the phone or tablet remote/)
+    assert.match(notes(version), /Settings → Local network remote/)
+    assert.doesNotMatch(notes(version), /presentations and the phone remote/)
+  }
+})
+
 test('release notes update an existing installation section in place and are idempotent', () => {
   const first = withInstallInstructions(`Intro\n\n${changelog}`, 'v1.2.0', assets)
   const edited = first.replace('Download the file for your computer', 'Outdated text')
