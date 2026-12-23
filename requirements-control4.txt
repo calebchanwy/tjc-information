@@ -1,0 +1,2 @@
+pyControl4==2.0.2
+PyInstaller==6.19.0
