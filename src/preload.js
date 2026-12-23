@@ -5,6 +5,7 @@ if (process.argv.includes('--control4-admin') && process.isMainFrame) {
   contextBridge.exposeInMainWorld('control4', {
     getEnabled: () => ipcRenderer.invoke('control4:get-enabled'),
     setEnabled: enabled => ipcRenderer.invoke('control4:set-enabled', enabled),
+    getSavedController: () => ipcRenderer.invoke('control4:saved-controller'),
     connect: address => ipcRenderer.invoke('control4:connect', address),
     getRoom: roomId => ipcRenderer.invoke('control4:get-room', roomId),
     selectSource: options => ipcRenderer.invoke('control4:select-source', options),

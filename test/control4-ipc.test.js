@@ -8,18 +8,22 @@ function setup(onSetEnabled = () => {}) {
   const handlers = new Map()
   const calls = []
   let enabled = false
+  const saved = { controller: undefined }
   const backend = Object.fromEntries([
-    'connect', 'getRoom', 'selectSource', 'pressButton', 'disconnect'
+    'getRoom', 'selectSource', 'pressButton', 'disconnect'
   ].map(name => [name, async value => { calls.push([name, value]); return name }]))
+  backend.connect = async value => { calls.push(['connect', value]); return { ...value, version: '2.9.0' } }
   createControl4IPC({
     ipcMain: { handle: (name, handler) => handlers.set(name, handler) },
     isAdminFrame: event => event.admin === true,
     backend,
     getEnabled: () => enabled,
-    setEnabled: value => { onSetEnabled(value); enabled = value }
+    setEnabled: value => { onSetEnabled(value); enabled = value },
+    getController: () => saved.controller,
+    setController: value => { saved.controller = value }
   })
   const invoke = async (name, value, event = { admin: true }) => handlers.get(`control4:${name}`)(event, value)
-  return { invoke, calls, backend }
+  return { invoke, calls, backend, saved }
 }
 
 test('Control4 IPC only accepts the trusted admin frame and requires enabling', async () => {
@@ -29,7 +33,7 @@ test('Control4 IPC only accepts the trusted admin frame and requires enabling', 
   await assert.rejects(invoke('connect', address), /disabled/)
   assert.equal(await invoke('get-enabled'), false)
   assert.equal(await invoke('set-enabled', true), true)
-  assert.equal(await invoke('connect', address), 'connect')
+  assert.equal((await invoke('connect', address)).version, '2.9.0')
   assert.equal(await invoke('set-enabled', false), false)
   await assert.rejects(invoke('press-button', 9), /disabled/)
   assert.deepEqual(calls.map(call => call[0]), ['connect', 'disconnect'])
@@ -102,4 +106,21 @@ test('disabling destroys the session before persisting the disabled flag', async
   assert.deepEqual(events, ['persist:true', 'disconnect', 'persist:false'])
   assert.equal(await invoke('get-enabled'), false)
   await assert.rejects(invoke('connect', address), /disabled/)
+})
+
+test('a successful connection remembers the controller address', async t => {
+  const { invoke, backend, saved } = setup()
+  await invoke('set-enabled', true)
+  assert.equal(await invoke('saved-controller'), null)
+  await assert.rejects(invoke('saved-controller', 'x'), /Unexpected/)
+  backend.connect = async () => { throw new Error('connect ECONNREFUSED') }
+  await assert.rejects(invoke('connect', address), /ECONNREFUSED/)
+  assert.equal(await invoke('saved-controller'), null)
+  backend.connect = async value => ({ ...value, version: '2.9.0' })
+  await invoke('connect', address)
+  assert.deepEqual(await invoke('saved-controller'), address)
+  t.mock.method(console, 'error', () => {})
+  Object.defineProperty(saved, 'controller', { set() { throw new Error('disk full') }, get: () => address })
+  assert.equal((await invoke('connect', { host: '192.168.1.21', port: 5020 })).host, '192.168.1.21')
+  assert.equal(console.error.mock.callCount(), 1)
 })

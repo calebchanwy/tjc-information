@@ -44,6 +44,7 @@ function setup(api, { confirm = () => true } = {}) {
     return elements.get(id)
   }
   const tab = new Element()
+  api.getSavedController ||= async () => null
   const describe = (key, params) => params ? `${key} ${JSON.stringify(params)}` : key
   const window = {
     control4: api,
@@ -174,4 +175,15 @@ test('Control4 reports connection failures and stays on the address form', async
   assert.equal(element('login').hidden, false)
   assert.match(element('status').textContent, /control4.failed .*ECONNREFUSED/)
   assert.equal(element('connect').disabled, false)
+})
+
+test('Control4 prefills the last controller address when enabled', async () => {
+  const api = {
+    getEnabled: async () => true,
+    getSavedController: async () => ({ host: '10.0.0.5', port: 5021 })
+  }
+  const { element } = setup(api)
+  await settle()
+  assert.equal(element('host').value, '10.0.0.5')
+  assert.equal(element('port').value, '5021')
 })

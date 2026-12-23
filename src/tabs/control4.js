@@ -147,6 +147,12 @@ window.initControl4 = function () {
     const details = await api.getRoom(roomId)
     if (request === roomRequest) showRoom(details)
   }
+  async function restoreController() {
+    const saved = await api.getSavedController()
+    if (!saved || session) return
+    host.value = saved.host
+    port.value = String(saved.port)
+  }
   if (!api) {
     i18n.setText(settingStatus, 'control4.desktopOnly')
     return
@@ -161,7 +167,9 @@ window.initControl4 = function () {
       setting.checked = previous
       i18n.setText(settingStatus, 'control4.failed', { error: error.message })
       settingStatus.classList.add('error')
+      return
     }
+    if (enabled) await restoreController()
   }))
   get('connect').addEventListener('click', () => run(async () => {
     message('control4.working')
@@ -207,9 +215,10 @@ window.initControl4 = function () {
     }
     showRoomStatus()
   })
-  api.getEnabled().then(value => {
+  api.getEnabled().then(async value => {
     showEnabled(value)
     refreshButtons()
+    if (value) await restoreController()
   }).catch(error => {
     i18n.setText(settingStatus, 'control4.failed', { error: error.message })
     settingStatus.classList.add('error')

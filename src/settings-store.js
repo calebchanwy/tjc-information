@@ -162,6 +162,11 @@ function createSettingsStore(directory) {
       const device = validateDeviceSettings({ ...this.device, control4Enabled: enabled })
       persist({ format, controls: desired?.controls ?? current.controls, device })
     },
+    setControl4Controller({ host, port }) {
+      if (!current) throw new Error('Settings could not be loaded')
+      const device = validateDeviceSettings({ ...this.device, control4Controller: { host, port } })
+      persist({ format, controls: desired?.controls ?? current.controls, device })
+    },
     exportTo(destination) {
       if (!current?.controls) throw new Error('No saved settings available')
       writeJSON(destination, current)

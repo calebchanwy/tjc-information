@@ -1,4 +1,4 @@
-function createControl4IPC({ ipcMain, isAdminFrame, backend, getEnabled, setEnabled }) {
+function createControl4IPC({ ipcMain, isAdminFrame, backend, getEnabled, setEnabled, getController, setController }) {
   let queue = Promise.resolve()
 
   function register(channel, validate, action, requiresEnabled = true) {
@@ -52,7 +52,16 @@ function createControl4IPC({ ipcMain, isAdminFrame, backend, getEnabled, setEnab
     const host = text(value.host, 'controller address', 253)
     if (!Number.isInteger(value.port) || value.port < 1 || value.port > 65535) throw new Error('Invalid controller port.')
     return { host, port: value.port }
-  }, address => backend.connect(address))
+  }, async address => {
+    const session = await backend.connect(address)
+    try {
+      await setController({ host: session.host, port: session.port })
+    } catch (error) {
+      console.error('Unable to remember the Control4 controller address', error)
+    }
+    return session
+  })
+  register('saved-controller', noInput, () => getController() ?? null)
   register('get-room', id, roomId => backend.getRoom(roomId))
   register('select-source', value => {
     object(value, ['roomId', 'kind', 'sourceId'])

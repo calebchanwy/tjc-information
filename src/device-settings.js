@@ -22,10 +22,19 @@ function validateDeviceSettings(settings) {
   if (settings.control4Enabled !== undefined && typeof settings.control4Enabled !== 'boolean') {
     throw new Error('Invalid saved Control4 enabled setting.')
   }
+  const controller = settings.control4Controller
+  if (controller !== undefined && !validController(controller)) throw new Error('Invalid saved Control4 controller address.')
   return {
     projectorDisplayId, projectorAspectRatio,
-    ...(settings.control4Enabled === undefined ? {} : { control4Enabled: settings.control4Enabled })
+    ...(settings.control4Enabled === undefined ? {} : { control4Enabled: settings.control4Enabled }),
+    ...(controller === undefined ? {} : { control4Controller: { host: controller.host, port: controller.port } })
   }
+}
+
+function validController(controller) {
+  const { host } = controller ?? {}
+  return typeof host === 'string' && host.length > 0 && host.length <= 253 && [...host].every(char => char > ' ' && char !== '\x7f') &&
+    Number.isInteger(controller.port) && controller.port >= 1 && controller.port <= 65535
 }
 
 function selectDisplay(displays, savedId) {

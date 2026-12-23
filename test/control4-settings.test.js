@@ -5,14 +5,20 @@ const path = require('node:path')
 const { validateDeviceSettings } = require('../src/device-settings')
 const { createSettingsStore } = require('../src/settings-store')
 
-test('Control4 setting validates booleans and preserves older device settings', () => {
+test('Control4 settings validate the enabled flag and controller address and preserves older device settings', () => {
   const old = { projectorDisplayId: null, projectorAspectRatio: 'auto' }
   assert.deepEqual(validateDeviceSettings(old), old)
   assert.deepEqual(validateDeviceSettings({ ...old, control4Enabled: true }), { ...old, control4Enabled: true })
   assert.throws(() => validateDeviceSettings({ ...old, control4Enabled: 'true' }), /Control4/)
+  const controller = { host: '192.168.1.20', port: 5020 }
+  assert.deepEqual(validateDeviceSettings({ ...old, control4Controller: { ...controller, extra: 1 } }),
+    { ...old, control4Controller: controller })
+  for (const invalid of [null, { host: '', port: 5020 }, { host: 'a b', port: 5020 }, { host: '192.168.1.20', port: 0 }, { host: '192.168.1.20', port: '5020' }]) {
+    assert.throws(() => validateDeviceSettings({ ...old, control4Controller: invalid }), /Control4 controller/)
+  }
 })
 
-test('Control4 enabled state persists even before presentation settings exist', () => {
+test('Control4 enabled state and controller address persist even before presentation settings exist', () => {
   const originals = Object.fromEntries(['readFileSync', 'writeFileSync', 'renameSync', 'rmSync', 'mkdirSync']
     .map(name => [name, fs[name]]))
   const files = new Map()
@@ -37,7 +43,10 @@ test('Control4 enabled state persists even before presentation settings exist', 
     const second = createSettingsStore(directory)
     assert.equal(second.load().device.control4Enabled, true)
     second.setControl4Enabled(false)
-    assert.equal(createSettingsStore(directory).load().device.control4Enabled, false)
+    second.setControl4Controller({ host: '192.168.1.20', port: 5020 })
+    const third = createSettingsStore(directory).load().device
+    assert.equal(third.control4Enabled, false)
+    assert.deepEqual(third.control4Controller, { host: '192.168.1.20', port: 5020 })
     assert.throws(() => second.setControl4Enabled('false'), /Control4/)
   } finally {
     Object.assign(fs, originals)

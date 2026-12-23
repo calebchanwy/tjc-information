@@ -46,7 +46,9 @@ createControl4IPC({
     event.senderFrame.url === pathToFileURL(path.join(__dirname, 'admin.html')).href,
   backend: control4,
   getEnabled: () => store.device?.control4Enabled === true,
-  setEnabled: enabled => store.setControl4Enabled(enabled)
+  setEnabled: enabled => store.setControl4Enabled(enabled),
+  getController: () => store.device?.control4Controller,
+  setController: address => store.setControl4Controller(address)
 })
 const pdfFiles = createPDFFiles({
   dialog,
