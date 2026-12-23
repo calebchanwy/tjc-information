@@ -17,6 +17,11 @@ function harness() {
       }
     },
     path, './presentation': require('../src/presentation'),
+    'node:url': require('node:url'),
+    './control4': { createControl4: () => ({ disconnect() {} }) },
+    './control4-ipc': { createControl4IPC() {} },
+    './control4-sidecar-client': { createSidecarClient() {} },
+    './control4-credentials': { createControl4Credentials: () => ({}) },
     './settings-store': { createSettingsStore: () => ({}) },
     './device-settings': {}, './app-updates': {}, './pdf-files': { createPDFFiles: () => ({}) },
     './remote-control-bridge': { createRemoteControlBridge: () => ({ request: async () => ({ slides: [], live: { type: 'announcements' }, busy: false }) }) },
@@ -129,6 +134,7 @@ test('preload forwards lightweight YouTube state requests unchanged', async () =
   const listeners = new Map()
   const result = { ok: true, generation: 7 }
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/preload.js'), 'utf8'), {
+    process: { argv: [], isMainFrame: true },
     require: () => ({
       contextBridge: { exposeInMainWorld: (name, value) => { api = value } },
       ipcRenderer: {

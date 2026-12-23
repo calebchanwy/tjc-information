@@ -16,6 +16,11 @@ test('Remote IPC requires trusted admin frames, explicit activation and correlat
       ipcMain: { handle: (name, callback) => handlers.set(name, callback), on() {} }
     },
     path, './presentation': require('../src/presentation'),
+    'node:url': require('node:url'),
+    './control4': { createControl4: () => ({ disconnect() {} }) },
+    './control4-ipc': { createControl4IPC() {} },
+    './control4-sidecar-client': { createSidecarClient() {} },
+    './control4-credentials': { createControl4Credentials: () => ({}) },
     './settings-store': { createSettingsStore: () => ({}) },
     './device-settings': {}, './app-updates': {}, './pdf-files': { createPDFFiles: () => ({}) },
     './i18n/i18n': require('../src/i18n/i18n'),

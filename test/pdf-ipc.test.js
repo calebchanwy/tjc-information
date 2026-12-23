@@ -30,6 +30,11 @@ function mainHarness(t) {
   const dependencies = {
     electron,
     path,
+    'node:url': require('node:url'),
+    './control4': { createControl4: () => ({ disconnect() {} }) },
+    './control4-ipc': { createControl4IPC() {} },
+    './control4-sidecar-client': { createSidecarClient() {} },
+    './control4-credentials': { createControl4Credentials: () => ({}) },
     './presentation': { defaults: () => ({ type: 'welcome' }), normalize: data => ({ ...data }) },
     './device-settings': {},
     './settings-store': { createSettingsStore: () => store },
@@ -157,6 +162,7 @@ test('preload exposes only the PDF invocation methods, preserving their result s
     ipcRenderer: { async invoke(...args) { calls.push(args); return result } }
   }
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/preload.js'), 'utf8'), {
+    process: { argv: [], isMainFrame: true },
     require: name => { assert.equal(name, 'electron'); return electron }
   })
   assert.equal(await api.choosePDF(), result)

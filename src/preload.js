@@ -1,6 +1,21 @@
 const { contextBridge, ipcRenderer } = require('electron')
 let settingsRevision = 0
 
+if (process.argv.includes('--control4-admin') && process.isMainFrame) {
+  contextBridge.exposeInMainWorld('control4', {
+    getEnabled: () => ipcRenderer.invoke('control4:get-enabled'),
+    setEnabled: enabled => ipcRenderer.invoke('control4:set-enabled', enabled),
+    inspectCertificate: host => ipcRenderer.invoke('control4:inspect-certificate', host),
+    getSavedAccount: () => ipcRenderer.invoke('control4:saved-account'),
+    forgetAccount: () => ipcRenderer.invoke('control4:forget-account'),
+    connect: options => ipcRenderer.invoke('control4:connect', options),
+    getRoomSources: roomId => ipcRenderer.invoke('control4:get-room-sources', roomId),
+    activateScene: sceneId => ipcRenderer.invoke('control4:activate-scene', sceneId),
+    setRoomSources: options => ipcRenderer.invoke('control4:set-room-sources', options),
+    disconnect: () => ipcRenderer.invoke('control4:disconnect')
+  })
+}
+
 contextBridge.exposeInMainWorld('electronAPI', {
   getAppVersion: () => ipcRenderer.invoke('app:version'),
   loadSettings: () => {

@@ -1674,6 +1674,7 @@ test('preload receives latest live slide without overwriting a newer update', as
     on: (channel, callback) => { listener = callback }
   }
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/preload.js'), 'utf8'), {
+    process: { argv: [], isMainFrame: true },
     require: () => ({ contextBridge: { exposeInMainWorld: (name, value) => { api = value } }, ipcRenderer }),
     console
   })
@@ -1795,6 +1796,10 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
       : name === './pdf-files' ? require('../src/pdf-files')
       : name === './remote-control-server' ? require('../src/remote-control-server')
       : name === './remote-control-bridge' ? require('../src/remote-control-bridge')
+      : name === './control4' ? { createControl4: () => ({ disconnect() {} }) }
+      : name === './control4-ipc' ? { createControl4IPC() {} }
+      : name === './control4-sidecar-client' ? { createSidecarClient() {} }
+      : name === './control4-credentials' ? { createControl4Credentials: () => ({}) }
       : name === './settings-store' ? {
         createSettingsStore: () => ({
           get controls() { return storedControls },
