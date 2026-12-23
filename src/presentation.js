@@ -25,6 +25,8 @@
     { id: 'wide-right', label: 'Two columns, wider right', columns: 2, className: 'text-columns-wide-right' }
   ]
   const isCustomSlide = type => typeof type === 'string' && /^custom-[1-9]\d{0,14}$/.test(type)
+  // A deleted custom slide's number can be reused, so it only exists while its draft is saved.
+  const isSavedSlide = (type, drafts) => !isCustomSlide(type) || Object.hasOwn(drafts, type)
   const supportsWebsite = type => websiteSlides.includes(type) || isCustomSlide(type)
   function normalizeOutputOrder(order, slideIds) {
     const remaining = new Set(slideIds)
@@ -1113,7 +1115,7 @@
       !Array.from(host.querySelectorAll('.slide-content, .bilingual, .bible-numbers, .device-banner, .slide-reminder, .clock-date, .slide-service-label, .clock-time, .welcome-sidebar, .welcome-reminder, .welcome-clock, .welcome-next-service')).some(node => !node.hidden && overflows(node))
   }
 
-  const api = { slides, optionalSlides, projectorRatios, projectorFrameSize, layouts, isCustomSlide, supportsWebsite, normalizeOutputOrder, moveOutputSlide, reorderOutputSlide, textStyleFields, styleFieldsFor, defaults, defaultBodyZhColor, migrateLabelColors, normalize, slideForOutput, chineseText, setSlidePresets, hymnNumbers, setHymnTitles, hymnTitle, visibleHymns, communionParts, communionStyles, fontFamilies, websiteSlides, websiteURL, googleSlidesEmbedURL, youtubeURL, clock, validServiceSchedule, nextService, render, updateWelcomeClock, fit, textSizes, textLimit, textAttributes, prayerRuns }
+  const api = { slides, optionalSlides, projectorRatios, projectorFrameSize, layouts, isCustomSlide, isSavedSlide, supportsWebsite, normalizeOutputOrder, moveOutputSlide, reorderOutputSlide, textStyleFields, styleFieldsFor, defaults, defaultBodyZhColor, migrateLabelColors, normalize, slideForOutput, chineseText, setSlidePresets, hymnNumbers, setHymnTitles, hymnTitle, visibleHymns, communionParts, communionStyles, fontFamilies, websiteSlides, websiteURL, googleSlidesEmbedURL, youtubeURL, clock, validServiceSchedule, nextService, render, updateWelcomeClock, fit, textSizes, textLimit, textAttributes, prayerRuns }
   if (commonJS) module.exports = api
   else root.Presentation = api
 })(typeof window !== 'undefined' ? window : globalThis)

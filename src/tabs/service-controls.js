@@ -1952,7 +1952,7 @@ window.initServiceControls = function (bindLiveControls) {
   bindLiveControls?.({
     getSavedOutputs() {
       const { slides } = catalog.describeOutput()
-      const saved = slides.filter(({ id }) => !presentation.isCustomSlide(id) || Object.hasOwn(savedDrafts, id))
+      const saved = slides.filter(({ id }) => presentation.isSavedSlide(id, savedDrafts))
       return [...saved, { id: 'blank', label: labelFor('blank') }]
     },
     getState() {

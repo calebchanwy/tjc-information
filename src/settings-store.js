@@ -2,7 +2,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { randomUUID } = require('node:crypto')
 const { readDeviceSettings, validateDeviceSettings } = require('./device-settings')
-const { slides, isCustomSlide, validServiceSchedule, optionalSlides } = require('./presentation')
+const { slides, isCustomSlide, isSavedSlide, validServiceSchedule, optionalSlides } = require('./presentation')
 const { resolveLanguage } = require('./i18n/i18n')
 const { clearSessionData } = require('./session-data')
 
@@ -23,7 +23,7 @@ function validateControls(controls) {
       typeof shared.showReminder !== 'boolean') throw new Error('Invalid saved slides')
   for (const [order, name] of [[outputOrder, 'projector output'], [editorOrder, 'editor slide']]) {
     if (order !== undefined && (!Array.isArray(order) ||
-        order.some(id => !slideId(id) || (isCustomSlide(id) && !Object.hasOwn(drafts, id))) ||
+        order.some(id => !slideId(id) || !isSavedSlide(id, drafts)) ||
         new Set(order).size !== order.length)) throw new Error(`Invalid ${name} order`)
   }
   if (!record(settings) || !['autofill', 'enter', 'scheduleEnabled'].every(key => typeof settings[key] === 'boolean') ||
@@ -46,7 +46,7 @@ function validateBackup(data, allowEmptyControls = false) {
 // Deleted custom slide numbers can be reused, including after a switch to Standard.
 function deviceForSlides(device, { drafts }) {
   if (!device.automations?.length) return device
-  const retained = target => !isCustomSlide(target.value) || Object.hasOwn(drafts, target.value)
+  const retained = target => isSavedSlide(target.value, drafts)
   const automations = device.automations.filter(rule => retained(rule.trigger) && retained(rule.action))
   return automations.length === device.automations.length ? device : { ...device, automations }
 }

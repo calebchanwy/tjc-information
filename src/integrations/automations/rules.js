@@ -1,7 +1,7 @@
 const { randomUUID } = require('node:crypto')
 const { isDeepStrictEqual } = require('node:util')
 const { validAutomationTarget } = require('../../device-settings')
-const { isCustomSlide } = require('../../presentation')
+const { isSavedSlide } = require('../../presentation')
 
 function registerAutomations({ ipcMain, isAdminFrame, instances, store }) {
   const latest = new Map()
@@ -20,7 +20,7 @@ function registerAutomations({ ipcMain, isAdminFrame, instances, store }) {
     const { provider, value } = target
     if (provider === 'projector') {
       if (store.controls?.hiddenSlides?.includes(value)) return
-      if (isCustomSlide(value) && !Object.hasOwn(store.controls?.drafts ?? {}, value)) return
+      if (!isSavedSlide(value, store.controls?.drafts ?? {})) return
       return target
     }
     const instance = instances.get(provider)

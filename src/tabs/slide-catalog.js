@@ -42,7 +42,7 @@
       },
       snapshot(nextDrafts) {
         // Hidden slides retain their positions, but an unsaved custom slide cannot be restored.
-        const savedIds = [...fieldsBySlide.keys()].filter(id => !presentation.isCustomSlide(id) || Object.hasOwn(nextDrafts, id))
+        const savedIds = [...fieldsBySlide.keys()].filter(id => presentation.isSavedSlide(id, nextDrafts))
         return {
           hiddenSlides: [...hiddenSlides],
           outputOrder: presentation.normalizeOutputOrder(catalog.outputOrder, savedIds),
