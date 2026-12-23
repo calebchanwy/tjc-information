@@ -4,6 +4,7 @@ const path = require('node:path')
 const test = require('node:test')
 const vm = require('node:vm')
 const { registerIntegrations } = require('../src/integrations/registry')
+const { validateDeviceSettings } = require('../src/device-settings')
 const { bindAutomationResults } = require('../src/integrations/automations/settings.mjs')
 
 function setup(modules) {
@@ -12,10 +13,13 @@ function setup(modules) {
   const admin = { sender: { send(channel, data) { assert.equal(channel, 'automations:result'); results.push(data) } } }
   const integrations = {}
   const store = {
-    device: { integrations },
+    device: { projectorDisplayId: null, integrations },
     controls: { drafts: {}, hiddenSlides: [] },
     updateIntegration(id, options) { integrations[id] = { ...integrations[id], ...options } },
-    saveDevice(changes) { Object.assign(this.device, changes) }
+    saveDevice(changes) {
+      validateDeviceSettings({ ...this.device, ...changes })
+      Object.assign(this.device, changes)
+    }
   }
   const registry = registerIntegrations({
     modules, store, isAdminFrame: event => event === admin,
@@ -195,6 +199,7 @@ test('only live approved choices can be saved or run; pausing, editing and remov
   }
   await assert.rejects(save(output('custom-1'), preset), /unavailable/)
   await assert.rejects(save(preset, another), /Invalid/)
+  await assert.rejects(invoke('automations:save', { enabled: 'yes', trigger, action: preset }), /Invalid/)
   await save(trigger, preset)
   await assert.rejects(save(trigger, another), /already/)
   const [rule] = (await invoke('automations:list')).rules

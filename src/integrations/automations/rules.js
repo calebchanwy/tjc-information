@@ -41,10 +41,8 @@ function registerAutomations({ ipcMain, isAdminFrame, instances, store }) {
     const { id, trigger, action, enabled } = input ?? {}
     const saved = rules()
     const previous = saved.find(rule => rule.id === id)
-    if ((id !== undefined && !previous) || typeof enabled !== 'boolean' ||
-        !validAutomationTarget(trigger) || !validAutomationTarget(action) || trigger.provider === action.provider) {
-      throw new Error('Invalid automation.')
-    }
+    // The profile validator rejects malformed rules; only live device state is checked here.
+    if (id !== undefined && !previous) throw new Error('Invalid automation.')
     const pausing = !enabled && previous && isDeepStrictEqual(previous.trigger, trigger) && isDeepStrictEqual(previous.action, action)
     if (!pausing && (!resolve(trigger) || !resolve(action))) throw new Error('The selected output or device command is unavailable.')
     if (saved.some(rule => rule !== previous && isDeepStrictEqual(rule.trigger, trigger) && rule.action.provider === action.provider)) {
