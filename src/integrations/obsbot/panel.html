@@ -1,0 +1,118 @@
+<section data-tab-panel="OBSBOT" class="tab-panel hidden">
+  <div id="obsbot-workspace">
+    <p id="obsbot-status" class="control-status" role="status" aria-live="polite"></p>
+    <fieldset id="obsbot-setup" class="control-card" aria-labelledby="obsbot-title">
+      <h2 id="obsbot-title" data-i18n="obsbot.title">OBSBOT USB cameras</h2>
+      <p class="control-help" data-i18n="obsbot.help">Plug the camera into this computer with a USB data cable. OBSBOT Center is not required.</p>
+      <p class="control-help" data-i18n="obsbot.preview">Keep your video app open to check the shot. These controls do not capture video or audio.</p>
+      <div class="control-actions">
+        <button type="button" id="obsbot-find" class="primary" data-i18n="obsbot.find">Find cameras</button>
+      </div>
+      <div id="obsbot-picker" class="control-actions" hidden>
+        <label class="control-field" for="obsbot-camera"><span data-i18n="obsbot.camera">USB camera</span>
+          <select id="obsbot-camera"></select>
+        </label>
+        <button type="button" id="obsbot-connect" class="primary" data-i18n="obsbot.connect">Connect</button>
+      </div>
+    </fieldset>
+    <fieldset id="obsbot-controls" hidden aria-labelledby="obsbot-name">
+      <div id="obsbot-bar" class="control-actions">
+        <h2 id="obsbot-name"></h2>
+        <button type="button" id="obsbot-refresh" data-i18n="obsbot.refresh">Refresh</button>
+        <button type="button" id="obsbot-power" hidden></button>
+        <button type="button" id="obsbot-disconnect" data-i18n="obsbot.disconnect">Disconnect</button>
+      </div>
+      <p id="obsbot-notice" class="control-status warning" hidden></p>
+      <div id="obsbot-layout">
+        <section id="obsbot-framing" class="control-card">
+          <fieldset id="obsbot-motion" aria-labelledby="obsbot-pan-title">
+            <div class="obsbot-row">
+              <h2 id="obsbot-pan-title" data-i18n="obsbot.panTilt">Pan &amp; tilt</h2>
+              <label class="control-field" for="obsbot-steps"><span data-i18n="obsbot.step">Step</span>
+                <select id="obsbot-steps">
+                  <option value="1" data-i18n="obsbot.fine">Fine</option>
+                  <option value="5" selected data-i18n="obsbot.normal">Normal</option>
+                  <option value="10" data-i18n="obsbot.large">Large</option>
+                </select>
+              </label>
+            </div>
+            <div id="obsbot-pad" class="control-actions">
+              <button type="button" data-move="up" data-i18n-aria-label="obsbot.up" data-i18n-title="obsbot.up">&uarr;</button>
+              <button type="button" data-move="left" data-i18n-aria-label="obsbot.left" data-i18n-title="obsbot.left">&larr;</button>
+              <button type="button" data-move="center" data-i18n="obsbot.center">Center</button>
+              <button type="button" data-move="right" data-i18n-aria-label="obsbot.right" data-i18n-title="obsbot.right">&rarr;</button>
+              <button type="button" data-move="down" data-i18n-aria-label="obsbot.down" data-i18n-title="obsbot.down">&darr;</button>
+            </div>
+          </fieldset>
+          <div id="obsbot-zoom-group">
+            <div class="obsbot-row">
+              <label for="obsbot-zoom" data-i18n="obsbot.zoom">Zoom</label>
+              <output for="obsbot-zoom" id="obsbot-zoom-value"></output>
+            </div>
+            <div class="control-actions" id="obsbot-zoom-buttons">
+              <button type="button" id="obsbot-out" data-i18n-aria-label="obsbot.zoomOut" data-i18n-title="obsbot.zoomOut">&minus;</button>
+              <input type="range" id="obsbot-zoom" />
+              <button type="button" id="obsbot-in" data-i18n-aria-label="obsbot.zoomIn" data-i18n-title="obsbot.zoomIn">+</button>
+            </div>
+          </div>
+        </section>
+        <section id="obsbot-presets" class="control-card">
+          <div id="obsbot-onboard" hidden>
+            <h2 data-i18n="obsbot.presets">Camera presets</h2>
+            <div class="control-actions" id="obsbot-slots"></div>
+          </div>
+          <div id="obsbot-local">
+            <h2 data-i18n="obsbot.views">Saved views</h2>
+            <div class="control-actions" id="obsbot-views"></div>
+            <p class="control-help" data-i18n="obsbot.viewsHelp">Save the framing for this camera and USB port. This does not change presets on the camera.</p>
+          </div>
+        </section>
+        <section id="obsbot-settings" class="control-card">
+          <h2 data-i18n="obsbot.image">Camera settings</h2>
+          <div id="obsbot-fields">
+            <label class="control-field" id="obsbot-tracking-group" for="obsbot-tracking">
+              <span data-i18n="obsbot.tracking">AI tracking</span>
+              <select id="obsbot-tracking">
+                <option value="-1" disabled data-i18n="obsbot.other">Other mode</option>
+                <option value="0" data-i18n="obsbot.off">Off</option>
+                <option value="1" data-i18n="obsbot.person">Person</option>
+                <option value="2" data-i18n="obsbot.upper">Upper body</option>
+                <option value="3" data-i18n="obsbot.closeUp">Close-up</option>
+                <option value="4" data-i18n="obsbot.group">Group</option>
+              </select>
+            </label>
+            <label class="control-field checkbox-field" id="obsbot-auto-group"><input id="obsbot-auto" type="checkbox" /><span data-i18n="obsbot.autoFocus">Auto focus</span></label>
+            <div id="obsbot-focus-group">
+              <div class="obsbot-row">
+                <label for="obsbot-focus" data-i18n="obsbot.focus">Focus</label>
+                <output for="obsbot-focus" id="obsbot-focus-value"></output>
+              </div>
+              <input type="range" id="obsbot-focus" />
+            </div>
+            <div id="obsbot-brightness-group">
+              <div class="obsbot-row">
+                <label for="obsbot-brightness" data-i18n="obsbot.brightness">Brightness</label>
+                <output for="obsbot-brightness" id="obsbot-brightness-value"></output>
+              </div>
+              <input type="range" id="obsbot-brightness" />
+            </div>
+            <label class="control-field checkbox-field" id="obsbot-hdr-group"><input id="obsbot-hdr" type="checkbox" /><span data-i18n="obsbot.hdr">HDR</span></label>
+          </div>
+        </section>
+      </div>
+    </fieldset>
+    <dialog id="obsbot-dialog" class="control-card" aria-labelledby="obsbot-save-title">
+      <form id="obsbot-save-form">
+        <h2 id="obsbot-save-title"></h2>
+        <label class="control-field" for="obsbot-view-name"><span data-i18n="obsbot.viewName">View name (optional)</span>
+          <input id="obsbot-view-name" type="text" maxlength="40" autocomplete="off" />
+        </label>
+        <p class="control-help" data-i18n="obsbot.saveHelp">Wait for the camera to stop moving before saving the current view.</p>
+        <div class="control-actions">
+          <button id="obsbot-cancel" type="button" data-i18n="obsbot.cancel">Cancel</button>
+          <button id="obsbot-save" type="submit" class="primary" data-i18n="obsbot.save">Save</button>
+        </div>
+      </form>
+    </dialog>
+  </div>
+</section>

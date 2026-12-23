@@ -1,0 +1,53 @@
+.nav-tab[data-tab="OBSBOT"] svg { fill: currentColor; stroke: none; }
+#obsbot-workspace { min-height: 0; overflow-y: auto; padding: 2px; }
+#obsbot-workspace fieldset { min-width: 0; }
+#obsbot-workspace .control-actions { align-items: center; gap: 8px; }
+#obsbot-workspace button { line-height: 1.25; font-weight: 600; overflow-wrap: anywhere; }
+#obsbot-workspace button:not(.primary):enabled { background: white; }
+#obsbot-workspace button:not(.primary):enabled:hover { background: var(--admin-accent-surface); border-color: var(--identity-blue); }
+#obsbot-workspace button:enabled:active { transform: translateY(1px); }
+#obsbot-workspace input { accent-color: var(--identity-blue); }
+#obsbot-workspace input[type=range] { width: 100%; min-width: 0; height: 32px; cursor: pointer; }
+#obsbot-workspace input:focus-visible { outline: 2px solid var(--identity-blue); outline-offset: 2px; }
+#obsbot-setup { width: min(100%, 570px); }
+#obsbot-setup .control-help, #obsbot-local .control-help { color: #466172; font-size: 14px; }
+#obsbot-setup #obsbot-picker { align-items: flex-end; }
+#obsbot-picker label { flex: 1 1 210px; }
+#obsbot-status:not(:empty), #obsbot-notice { margin: 0 0 12px; padding: 8px 12px; border-radius: 6px; overflow-wrap: anywhere; background: var(--admin-accent-surface); }
+#obsbot-status.error { background: #fef2f2; }
+#obsbot-notice { background: #fffbeb; }
+#obsbot-controls .control-actions { margin: 0; }
+#obsbot-controls #obsbot-bar { margin-bottom: 12px; }
+#obsbot-name { display: flex; align-items: center; gap: 9px; margin-right: auto; font-size: 17px; font-weight: 600; color: var(--identity-navy); overflow-wrap: anywhere; }
+#obsbot-name::before { content: ''; width: 9px; height: 9px; flex: none; border-radius: 50%; background: #168049; }
+#obsbot-layout { display: grid; gap: 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#obsbot-layout .control-card { display: flex; flex-direction: column; gap: 14px; }
+#obsbot-layout .control-card h2 { margin: 0; }
+.obsbot-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; font-size: 14px; font-weight: 600; }
+.obsbot-row output { color: #466172; font-variant-numeric: tabular-nums; }
+.obsbot-row .control-field { display: flex; gap: 8px; align-items: center; }
+.obsbot-row .control-field select { padding: 5px; width: auto; margin: 0; }
+#obsbot-controls #obsbot-pad { display: grid; grid-template-columns: repeat(3, minmax(0, 68px)); justify-content: center; gap: 6px; margin: 10px auto 0; }
+#obsbot-pad button { height: 50px; background: white; color: var(--identity-navy); padding: 4px; font-size: 23px; border-radius: 10px; }
+#obsbot-pad [data-move=up] { grid-area: 1 / 2; }
+#obsbot-pad [data-move=left] { grid-area: 2 / 1; }
+#obsbot-pad [data-move=center] { grid-area: 2 / 2; font-size: 14px; border-color: var(--identity-blue); }
+#obsbot-pad [data-move=right] { grid-area: 2 / 3; }
+#obsbot-pad [data-move=down] { grid-area: 3 / 2; }
+#obsbot-zoom-group { margin-block: auto; }
+#obsbot-controls #obsbot-zoom-buttons { flex-wrap: nowrap; gap: 12px; margin-top: 5px; }
+#obsbot-zoom-buttons button { flex: none; font-size: 22px; width: 41px; padding: 4px; }
+#obsbot-presets > div { display: grid; gap: 8px; }
+#obsbot-slots button { flex: 1 1 0; padding: 8px; }
+#obsbot-views { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+#obsbot-views button:nth-child(odd) { text-align: left; color: var(--identity-navy); }
+#obsbot-views button:nth-child(odd):enabled { background: var(--admin-accent-surface); }
+#obsbot-local .control-help { margin: 0; font-size: 13px; }
+#obsbot-settings { grid-column: 1 / -1; }
+#obsbot-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(135px, 100%), 1fr)); align-items: center; gap: 10px 22px; }
+#obsbot-dialog { width: min(390px, 90%); margin: auto; }
+#obsbot-dialog::backdrop { background: rgb(28 42 66 / .45); }
+#obsbot-dialog .control-actions { justify-content: flex-end; }
+@container admin-workspace (max-width: 640px) {
+  #obsbot-layout { grid-template-columns: minmax(0, 1fr); }
+}
