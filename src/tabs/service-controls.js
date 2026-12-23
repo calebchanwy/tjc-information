@@ -1478,7 +1478,7 @@ window.initServiceControls = function (bindLiveControls) {
     if (pendingOutput) {
       queuedLiveUpdate = data
     } else {
-      broadcast(data, true)
+      broadcast(data, { fromEditor: true })
     }
   }
   get('reset-sermon').addEventListener('click', () => {
@@ -1567,8 +1567,9 @@ window.initServiceControls = function (bindLiveControls) {
       frame.remove()
     }
   }
-  async function broadcast(payload, fromEditor = false) {
+  async function broadcast(payload, { fromEditor = false, automated = false } = {}) {
     if (pendingOutput) {
+      if (automated) return
       queuedOutput = payload.type === pendingOutput.type && payload.type !== 'pdf' ? null : payload
       return
     }
@@ -1606,14 +1607,15 @@ window.initServiceControls = function (bindLiveControls) {
       if (data.type === 'pdf') {
         if (!data.pdfPath) throw new Error(t('pdf.noFile'))
         const metadata = await window.PDFPresenter.inspect(data.pdfPath, get('preview-slide'), data.pdfRevision)
+        if (automated && (queuedOutput || hiddenSlides.has(selectedType))) return
         if (data.pdfPage > metadata.pages) throw new Error(t('pdf.invalidPage', { pages: metadata.pages }))
         data.pdfPages = metadata.pages
       }
-      const result = await window.electronAPI.sendVerse(data, { selectedType, onlyIfLive: fromEditor })
+      const result = await window.electronAPI.sendVerse(data, { selectedType, onlyIfLive: fromEditor, automated })
       if (!result?.ok) throw new Error(result?.error || t('output.notAccepted'))
       markLive(data, selectedType)
       const draftChanged = revision !== sentRevision
-      if (!fromEditor && !queuedOutput && isGoogleSlides && !draftChanged && !hiddenSlides.has(data.type)) {
+      if (!fromEditor && !automated && !queuedOutput && isGoogleSlides && !draftChanged && !hiddenSlides.has(data.type)) {
         if (currentType !== data.type) {
           currentType = data.type
           selectSlide()
@@ -1634,7 +1636,7 @@ window.initServiceControls = function (bindLiveControls) {
       const latestUpdate = queuedLiveUpdate
       queuedLiveUpdate = null
       if (nextOutput) broadcast(nextOutput)
-      else if (latestUpdate && latestUpdate.type === liveType) broadcast(latestUpdate, true)
+      else if (latestUpdate && latestUpdate.type === liveType) broadcast(latestUpdate, { fromEditor: true })
     }
   }
   async function updateCurrentSlide(applyBibleInputs = true) {
@@ -1948,6 +1950,11 @@ window.initServiceControls = function (bindLiveControls) {
       pdfRevision: draft.pdfRevision, pdfPage: draft.pdfPage, pdfPages: draft.pdfPages })
   }
   bindLiveControls?.({
+    getSavedOutputs() {
+      const { slides } = catalog.describeOutput()
+      const saved = slides.filter(({ id }) => !presentation.isCustomSlide(id) || Object.hasOwn(savedDrafts, id))
+      return [...saved, { id: 'blank', label: labelFor('blank') }]
+    },
     getState() {
       const { slides, liveLabel } = catalog.describeOutput(liveType)
       return {
@@ -1961,11 +1968,11 @@ window.initServiceControls = function (bindLiveControls) {
         busy: Boolean(pendingOutput || queuedOutput || queuedLiveUpdate)
       }
     },
-    show: id => broadcast(id === 'blank' ? { type: 'blank' } : slideDraft(id)),
+    show: (id, options) => broadcast(id === 'blank' ? { type: 'blank' } : slideDraft(id), options),
     google: navigateGoogleSlides,
     pdf: async page => {
       const target = liveSlide
-      const result = await broadcast({ ...target, pdfPage: page }, true)
+      const result = await broadcast({ ...target, pdfPage: page }, { fromEditor: true })
       if (result?.ok && drafts.pdf?.pdfPath === target.pdfPath &&
           drafts.pdf?.pdfRevision === target.pdfRevision) {
         drafts.pdf = { ...drafts.pdf, pdfPage: page }
