@@ -37,14 +37,14 @@ function validateControls(controls) {
   }
 }
 
-function validateBackup(data) {
+function validateBackup(data, allowEmptyControls = false) {
   if (data?.format !== format) throw new Error('Unsupported settings backup')
-  validateControls(data.controls)
+  if (!allowEmptyControls || data.controls !== null) validateControls(data.controls)
   return { format, controls: data.controls, device: validateDeviceSettings(data.device) }
 }
 
-function readBackup(file) {
-  return validateBackup(JSON.parse(fs.readFileSync(file, 'utf8')))
+function readBackup(file, allowEmptyControls = false) {
+  return validateBackup(JSON.parse(fs.readFileSync(file, 'utf8')), allowEmptyControls)
 }
 
 function writeJSON(file, data) {
@@ -116,9 +116,10 @@ function createSettingsStore(directory) {
   }
   return {
     get controls() { return current?.controls },
+    get device() { return desired?.device ?? current?.device },
     load() {
       try {
-        current = readBackup(file)
+        current = readBackup(file, true)
       } catch (error) {
         if (error.code !== 'ENOENT') throw error
         current = { format, controls: null, device: readDeviceSettings(directory) }
@@ -146,14 +147,20 @@ function createSettingsStore(directory) {
       this.save(clearSessionData(controls))
     },
     saveDevice(device) {
-      this.save(desired?.controls ?? current?.controls, device)
+      this.save(desired?.controls ?? current?.controls, { ...this.device, ...device })
     },
     saveDeviceAsync(device) {
       if (!current) throw new Error('Settings could not be loaded')
-      const validated = validateDeviceSettings(device)
+      const validated = validateDeviceSettings({ ...this.device, ...device })
       const next = { format, controls: desired?.controls ?? current.controls, device: validated }
       desired = next
       return enqueueWrite(++writeVersion, next)
+    },
+    setControl4Enabled(enabled) {
+      if (typeof enabled !== 'boolean') throw new Error('Invalid Control4 enabled setting.')
+      if (!current) throw new Error('Settings could not be loaded')
+      const device = validateDeviceSettings({ ...this.device, control4Enabled: enabled })
+      persist({ format, controls: desired?.controls ?? current.controls, device })
     },
     exportTo(destination) {
       if (!current?.controls) throw new Error('No saved settings available')

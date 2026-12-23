@@ -19,7 +19,13 @@ function validateDeviceSettings(settings) {
   }
   const { projectorDisplayId, projectorAspectRatio = 'auto' } = settings
   if (!projectorRatios.includes(projectorAspectRatio)) throw new Error('Invalid saved projector aspect ratio.')
-  return { projectorDisplayId, projectorAspectRatio }
+  if (settings.control4Enabled !== undefined && typeof settings.control4Enabled !== 'boolean') {
+    throw new Error('Invalid saved Control4 enabled setting.')
+  }
+  return {
+    projectorDisplayId, projectorAspectRatio,
+    ...(settings.control4Enabled === undefined ? {} : { control4Enabled: settings.control4Enabled })
+  }
 }
 
 function selectDisplay(displays, savedId) {
