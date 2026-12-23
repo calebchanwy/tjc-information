@@ -1,6 +1,6 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
-const { createRemoteLiveControls } = require('../src/remote-live-controls')
+const { createRemoteLiveControls } = require('../src/remote/live-controls.mjs')
 
 test('Remote live controls restrict commands to available slides and the current live presentation', async () => {
   let state = { slides: [{ id: 'custom-1', label: 'Custom' }], live: { type: 'welcome' }, busy: false }

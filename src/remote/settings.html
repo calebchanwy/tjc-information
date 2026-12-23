@@ -1,0 +1,16 @@
+<section id="remote-settings" class="control-card" aria-labelledby="remote-title">
+  <link rel="stylesheet" href="remote/settings.css">
+  <h2 id="remote-title" data-i18n="remote.title">Local network remote</h2>
+  <p class="control-help" data-i18n="remote.help">Control live slides from a phone or tablet on the same Wi-Fi. Enable for this session, open the address below and enter the pairing code.</p>
+  <div class="control-actions">
+    <button id="remote-enable" type="button" class="primary" disabled data-i18n="remote.enable">Enable remote control</button>
+    <button id="remote-disable" type="button" hidden data-i18n="remote.disable">Disable &amp; disconnect devices</button>
+  </div>
+  <div id="remote-connection" hidden>
+    <p class="control-help" data-i18n="remote.scan">Scan a QR code to open the remote, then enter the pairing code. Both devices must be on the same network.</p>
+    <ul id="remote-addresses" class="remote-addresses"></ul>
+    <p><span data-i18n="remote.code">Pairing code:</span> <strong id="remote-code" class="remote-code"></strong></p>
+  </div>
+  <p id="remote-status" class="control-status" role="status" aria-live="polite"></p>
+  <p class="control-help" data-i18n="remote.warning">Use only a trusted private network. HTTP is not encrypted. Anyone with the code can control live output. Disabling disconnects all devices; remote control is off after restart. Allow the app through your firewall if needed.</p>
+</section>

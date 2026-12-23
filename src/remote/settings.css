@@ -1,0 +1,4 @@
+.remote-addresses { margin-block: 12px; overflow-wrap: anywhere; font-family: monospace; }
+.remote-addresses li + li { margin-top: 16px; }
+.remote-qr { display: block; width: 240px; max-width: 100%; height: auto; margin-top: 8px; background: white; }
+.remote-code { display: inline-block; margin-left: 8px; font-size: 22px; letter-spacing: .2em; font-variant-numeric: tabular-nums; }

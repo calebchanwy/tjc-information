@@ -1,0 +1,38 @@
+{
+  "en": {
+    "remote.title": "Local network remote",
+    "remote.help": "Control live slides from a phone or tablet on the same Wi-Fi. Enable for this session, open the address below and enter the pairing code.",
+    "remote.enable": "Enable remote control",
+    "remote.disable": "Disable & disconnect devices",
+    "remote.code": "Pairing code:",
+    "remote.scan": "Scan a QR code to open the remote, then enter the pairing code. Both devices must be on the same network.",
+    "remote.qrAlt": "QR code for remote address {url}",
+    "remote.enabled": "Remote control is enabled. Keep the desktop app open.",
+    "remote.disabled": "Remote control is off.",
+    "remote.warning": "Use only a trusted private network. HTTP is not encrypted. Anyone with the code can control live output. Disabling disconnects all devices; remote control is off after restart. Allow the app through your firewall if needed."
+  },
+  "zh-Hant": {
+    "remote.title": "區域網路遙控",
+    "remote.help": "使用同一 Wi-Fi 上的手機或平板控制即時投影。為本次操作啟用，開啟下方網址並輸入配對碼。",
+    "remote.enable": "啟用遙控",
+    "remote.disable": "停用並中斷裝置",
+    "remote.code": "配對碼：",
+    "remote.scan": "掃描 QR 碼開啟遙控頁面，再輸入配對碼。兩台裝置必須連接同一網路。",
+    "remote.qrAlt": "遙控網址 {url} 的 QR 碼",
+    "remote.enabled": "遙控已啟用。請保持桌面應用程式開啟。",
+    "remote.disabled": "遙控已關閉。",
+    "remote.warning": "僅在可信任的私人網路使用。HTTP 未加密。持有配對碼者可控制即時投影。停用會中斷所有裝置；重新啟動後遙控預設關閉。如有需要，請在防火牆允許此應用程式。"
+  },
+  "zh-Hans": {
+    "remote.title": "局域网遥控",
+    "remote.help": "使用同一 Wi-Fi 上的手机或平板控制实时投影。为本次操作启用，打开下方网址并输入配对码。",
+    "remote.enable": "启用遥控",
+    "remote.disable": "停用并断开设备",
+    "remote.code": "配对码：",
+    "remote.scan": "扫描 QR 码打开遥控页面，再输入配对码。两台设备必须连接同一网络。",
+    "remote.qrAlt": "遥控网址 {url} 的 QR 码",
+    "remote.enabled": "遥控已启用。请保持桌面应用打开。",
+    "remote.disabled": "遥控已关闭。",
+    "remote.warning": "仅在可信任的私人网络使用。HTTP 未加密。持有配对码者可控制实时投影。停用会断开所有设备；重启后遥控默认关闭。如有需要，请在防火墙允许此应用。"
+  }
+}

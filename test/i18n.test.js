@@ -12,6 +12,7 @@ const i18n = require('../src/i18n/i18n')
 const presentation = require('../src/presentation')
 
 const src = path.join(__dirname, '../src')
+i18n.addPhrases(require('../src/remote/i18n.json'))
 for (const entry of fs.readdirSync(path.join(src, 'integrations'), { withFileTypes: true })) {
   if (entry.isDirectory()) i18n.addPhrases(require(path.join(src, 'integrations', entry.name, 'i18n.json')))
 }

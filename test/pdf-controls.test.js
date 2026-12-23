@@ -80,7 +80,7 @@ test('PDF live updates synchronize loaded files and queued navigation without re
     updateLiveDraft: data => updates.push(data)
   })
   vm.runInContext(source.slice(source.indexOf('  function updatePDFPage('),
-    source.indexOf('  const remoteLive =')), context)
+    source.indexOf('  bindLiveControls?.(')), context)
   context.updatePDFPage({ ...live, pdfPage: 2 })
   assert.equal(updates[0].pdfPage, 2)
   context.liveType = 'welcome'

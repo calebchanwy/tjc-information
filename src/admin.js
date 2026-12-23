@@ -155,6 +155,17 @@ function bindServiceInputHandlers() {
   })
 }
 
+function loadRemoteControl(controls) {
+  import('./remote/settings.mjs').then(module => module.initRemoteControl(controls)).catch(error => {
+    console.error('Unable to initialize remote control', error)
+    const message = document.createElement('p')
+    message.className = 'control-status error'
+    message.setAttribute('role', 'alert')
+    i18n.setText(message, 'remote.failed')
+    $('integration-settings')?.after(message)
+  })
+}
+
 Promise.all([
   loadTabModules(), loadJsonFile('data/hymns.json'), loadJsonFile('data/books.json'), window.ServiceTypesReady
 ]).then(([panels, hymns, books]) => {
@@ -165,7 +176,7 @@ Promise.all([
   renderTabModules(panels)
   setActiveTab('Service')
   if (typeof window.initHymnPanel === 'function') window.initHymnPanel()
-  window.initServiceControls()
+  window.initServiceControls(window.electronAPI?.edition === 'extended' ? loadRemoteControl : undefined)
   bindServiceInputHandlers()
   window.initSettings()
   if (window.loadIntegrations) {

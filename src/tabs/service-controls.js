@@ -1,4 +1,4 @@
-window.initServiceControls = function () {
+window.initServiceControls = function (bindLiveControls) {
   const presentation = window.Presentation
   const i18n = window.I18n
   const t = i18n.t
@@ -2030,7 +2030,7 @@ window.initServiceControls = function () {
     updateLiveDraft({ ...target, pdfPath: draft.pdfPath, pdfName: draft.pdfName,
       pdfRevision: draft.pdfRevision, pdfPage: draft.pdfPage, pdfPages: draft.pdfPages })
   }
-  const remoteLive = window.createRemoteLiveControls({
+  bindLiveControls?.({
     getState: () => ({
       slides: outputOrder.filter(id => !hiddenSlides.has(id) && labelFor(id))
         .map(id => ({ id, label: labelFor(id) })),
@@ -2059,20 +2059,6 @@ window.initServiceControls = function () {
       }
       return result
     }
-  })
-  window.electronAPI?.onRemoteRequest?.(async ({ id, action, command }) => {
-    let result
-    try {
-      const data = action === 'state' ? remoteLive.getState()
-        : action === 'command' ? await remoteLive.execute(command) : null
-      if (!data) throw new Error('Unsupported remote request.')
-      result = { ok: true, data }
-    } catch (error) {
-      console.error('Unable to handle remote request', error)
-      result = { ok: false, error: error.message }
-    }
-    window.electronAPI.replyRemoteRequest(id, result)
-      .catch(error => console.error('Unable to acknowledge remote request', error))
   })
   window.serviceController = { updateHymnPlan, refreshDraftSaveStatus, savePreferences: () => save() }
   pdfEditor = window.initPDFControls({
