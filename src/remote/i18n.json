@@ -9,7 +9,7 @@
     "remote.qrAlt": "QR code for remote address {url}",
     "remote.enabled": "Remote control is enabled. Keep the desktop app open.",
     "remote.disabled": "Remote control is off.",
-    "remote.warning": "Use only a trusted private network. HTTP is not encrypted. Anyone with the code can control live output. Disabling disconnects all devices; remote control is off after restart. Allow the app through your firewall if needed."
+    "remote.warning": "Use only a trusted private network. HTTP is not encrypted. Anyone with the code can control live output and trigger its camera or Control4 automations. Disabling disconnects all remote devices; remote control is off after restart. Allow the app through your firewall if needed."
   },
   "zh-Hant": {
     "remote.title": "區域網路遙控",
@@ -21,7 +21,7 @@
     "remote.qrAlt": "遙控網址 {url} 的 QR 碼",
     "remote.enabled": "遙控已啟用。請保持桌面應用程式開啟。",
     "remote.disabled": "遙控已關閉。",
-    "remote.warning": "僅在可信任的私人網路使用。HTTP 未加密。持有配對碼者可控制即時投影。停用會中斷所有裝置；重新啟動後遙控預設關閉。如有需要，請在防火牆允許此應用程式。"
+    "remote.warning": "僅在可信任的私人網路使用。HTTP 未加密。持有配對碼者可控制即時投影並觸發相關的攝影機或 Control4 自動化。停用會中斷所有遙控裝置；重新啟動後遙控預設關閉。如有需要，請在防火牆允許此應用程式。"
   },
   "zh-Hans": {
     "remote.title": "局域网遥控",
@@ -33,6 +33,6 @@
     "remote.qrAlt": "遥控网址 {url} 的 QR 码",
     "remote.enabled": "遥控已启用。请保持桌面应用打开。",
     "remote.disabled": "遥控已关闭。",
-    "remote.warning": "仅在可信任的私人网络使用。HTTP 未加密。持有配对码者可控制实时投影。停用会断开所有设备；重启后遥控默认关闭。如有需要，请在防火墙允许此应用。"
+    "remote.warning": "仅在可信任的私人网络使用。HTTP 未加密。持有配对码者可控制实时投影并触发相关的摄像头或 Control4 自动化。停用会断开所有遥控设备；重启后遥控默认关闭。如有需要，请在防火墙允许此应用。"
   }
 }
