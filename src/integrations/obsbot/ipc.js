@@ -1,0 +1,238 @@
+const { createHash } = require('node:crypto')
+const manifest = require('./manifest.json')
+
+function noInput(value) {
+  if (value !== undefined) throw new Error('Unexpected OBSBOT argument.')
+}
+
+function record(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+function slotIndex(slot) {
+  if (!Number.isInteger(slot) || slot < 1 || slot > 3) throw new Error('Invalid camera preset.')
+  return slot - 1
+}
+
+function validName(name) {
+  return typeof name === 'string' && name.length <= 40 && ![...name].some(c => c < ' ' || c === '\x7f')
+}
+
+function nearest({ min, max, step }, value) {
+  const index = Math.round((value - min) / step)
+  return min + Math.max(0, Math.min(index, Math.floor((max - min) / step))) * step
+}
+
+function checkValue(range, value) {
+  if (!range || !Number.isInteger(value) || nearest(range, value) !== value) throw new Error('Invalid or unsupported camera setting.')
+}
+
+function validRange(range) {
+  if (!record(range)) return false
+  const { min, max, step, value } = range
+  return [min, max, step, value].every(Number.isSafeInteger) &&
+    step > 0 && step <= max - min && value >= min && value <= max
+}
+
+function validResponse(action, result) {
+  if (action === 'list') {
+    return Array.isArray(result) && result.every(camera =>
+      typeof camera?.name === 'string' && typeof camera.key === 'string' && camera.key.length > 0) &&
+      new Set(result.map(camera => camera.key)).size === result.length
+  }
+  if (action !== 'open' && action !== 'read') return result === true
+  if (!record(result?.controls) || !Object.values(result.controls).every(validRange)) return false
+  const { presets, tracking, hdr, asleep } = result
+  return (presets === undefined || (Array.isArray(presets) && presets.every(slot => [1, 2, 3].includes(slot)))) &&
+    (tracking === undefined || [-1, 0, 1, 2, 3, 4].includes(tracking)) &&
+    [hdr, asleep].every(flag => flag === undefined || typeof flag === 'boolean')
+}
+
+function createIntegration({ getSettings, saveSettings, createDriver = () => require('./usb').createDriver() }) {
+  let session
+
+  function disconnect() {
+    const closing = session
+    session = null
+    return closing?.driver.close()
+  }
+
+  function connected() {
+    return Boolean(session?.camera && session.driver.running)
+  }
+
+  async function request(target, action, ...args) {
+    if (session !== target) throw new Error('Camera session ended.')
+    try {
+      const response = await target.driver.request(action, ...args)
+      if (session !== target) throw new Error('Camera session ended.')
+      if (!validResponse(action, response)) throw new Error('Invalid OBSBOT camera response.')
+      return response
+    } catch (error) {
+      if (session === target) await disconnect()
+      throw error
+    }
+  }
+
+  function current({ allowSleep = false, manual = false } = {}) {
+    if (!connected()) throw new Error('Connect an OBSBOT camera first.')
+    if (!allowSleep && session.state.asleep) throw new Error('Wake the camera first.')
+    if (manual && session.state.tracking) throw new Error('Turn off AI tracking first.')
+    return session
+  }
+
+  function views(id) {
+    const saved = getSettings()?.views
+    if (saved === undefined) return [null, null, null]
+    if (!record(saved)) throw new Error('Invalid saved camera views.')
+    if (!Object.hasOwn(saved, id)) return [null, null, null]
+    const entries = saved[id]
+    if (!Array.isArray(entries) || entries.length !== 3 ||
+        entries.some(entry => entry !== null && (!record(entry) || !validName(entry.name)))) {
+      throw new Error('Invalid saved camera view.')
+    }
+    return entries.slice()
+  }
+
+  function describe({ camera, state }) {
+    return { ...state, name: camera.name, views: views(camera.id).map(view => view?.name ?? null) }
+  }
+
+  async function read(target) {
+    target.state = await request(target, 'read')
+    return describe(target)
+  }
+
+  async function aim(target, pan, tilt) {
+    const { controls } = target.state
+    await request(target, 'aim', pan, tilt)
+    controls.pan.value = pan
+    controls.tilt.value = tilt
+  }
+
+  async function setControl(target, key, value) {
+    const range = target.state.controls[key]
+    checkValue(range, value)
+    await request(target, key, value)
+    range.value = value
+    return describe(target)
+  }
+
+  async function toggle(key, value) {
+    const target = current({ allowSleep: key === 'asleep' })
+    if (typeof target.state[key] !== 'boolean' || typeof value !== 'boolean') throw new Error('Invalid camera switch.')
+    await request(target, key === 'asleep' ? 'sleep' : key, Number(value))
+    target.state[key] = value
+    return describe(target)
+  }
+
+  const actions = {
+    async listCameras(value) {
+      noInput(value)
+      if (connected()) throw new Error('Disconnect the current camera first.')
+      const previous = session
+      const target = session = { driver: createDriver(), cameras: [] }
+      await previous?.driver.close()
+      const devices = await request(target, 'list')
+      target.cameras = devices.map(({ name, key }) => ({
+        name, id: createHash('sha256').update(key).digest('hex')
+      }))
+      if (!target.cameras.length) await disconnect()
+      return target.cameras
+    },
+    async connect(id) {
+      const target = session
+      const index = target?.cameras.findIndex(camera => camera.id === id) ?? -1
+      if (index < 0 || target.camera) throw new Error('Choose a camera from the current USB list.')
+      const camera = target.cameras[index]
+      views(camera.id)
+      target.state = await request(target, 'open', index)
+      target.camera = camera
+      return describe(target)
+    },
+    async refresh(value) {
+      noInput(value)
+      return read(current({ allowSleep: true }))
+    },
+    async move(options) {
+      const target = current({ manual: true })
+      const { pan, tilt } = target.state.controls
+      const directions = { left: [1, 0], right: [-1, 0], up: [0, 1], down: [0, -1], center: [0, 0] }
+      if (!pan || !tilt || !record(options) || Object.keys(options).length !== 2 ||
+          typeof options.direction !== 'string' || !Object.hasOwn(directions, options.direction) ||
+          ![1, 5, 10].includes(options.steps)) throw new Error('Invalid or unsupported camera move.')
+      const [x, y] = directions[options.direction]
+      const next = (range, sign) => nearest(range, options.direction === 'center' ? 0 : range.value + sign * range.step * options.steps)
+      await aim(target, next(pan, x), next(tilt, y))
+      return describe(target)
+    },
+    setZoom: value => setControl(current(), 'zoom', value),
+    setBrightness: value => setControl(current(), 'brightness', value),
+    setFocus(value) {
+      const target = current()
+      if (target.state.controls.autoFocus?.value) throw new Error('Turn off auto focus first.')
+      return setControl(target, 'focus', value)
+    },
+    async setAutoFocus(value) {
+      if (typeof value !== 'boolean') throw new Error('Invalid camera auto focus.')
+      const target = current()
+      await setControl(target, 'autoFocus', Number(value))
+      return read(target)
+    },
+    setHDR: value => toggle('hdr', value),
+    setSleep: value => toggle('asleep', value),
+    async setTracking(mode) {
+      const target = current()
+      if (target.state.tracking === undefined || !Number.isInteger(mode) || mode < 0 || mode > 4) {
+        throw new Error('Invalid or unsupported camera tracking mode.')
+      }
+      await request(target, 'tracking', mode)
+      if (!mode) return read(target)
+      target.state.tracking = mode
+      return describe(target)
+    },
+    async recallPreset(slot) {
+      const target = current({ manual: true })
+      slotIndex(slot)
+      if (!target.state.presets?.includes(slot)) throw new Error('Camera preset not available.')
+      await request(target, 'preset', slot)
+      return read(target)
+    },
+    async saveView(options) {
+      const target = current({ manual: true })
+      if (!record(options) || Object.keys(options).length !== 2 || !validName(options.name)) throw new Error('Invalid camera view.')
+      const index = slotIndex(options.slot)
+      const { controls } = await read(target)
+      if (session !== target || target.state.asleep || target.state.tracking) throw new Error('Camera state changed.')
+      const entry = { name: options.name.trim() }
+      if (controls.pan && controls.tilt) {
+        entry.pan = nearest(controls.pan, controls.pan.value)
+        entry.tilt = nearest(controls.tilt, controls.tilt.value)
+      }
+      if (controls.zoom) entry.zoom = nearest(controls.zoom, controls.zoom.value)
+      if (entry.pan === undefined && entry.zoom === undefined) throw new Error('No framing controls available.')
+      const entries = views(target.camera.id)
+      entries[index] = entry
+      saveSettings({ views: { ...getSettings()?.views, [target.camera.id]: entries } })
+      return describe(target)
+    },
+    async recallView(slot) {
+      const target = current({ manual: true })
+      const view = views(target.camera.id)[slotIndex(slot)]
+      const { controls } = target.state
+      if (!view || (view.pan === undefined && view.zoom === undefined)) throw new Error('Camera view not saved.')
+      // Check the entire saved view before the first motor command, including restored backups.
+      if (view.pan !== undefined || view.tilt !== undefined) {
+        checkValue(controls.pan, view.pan)
+        checkValue(controls.tilt, view.tilt)
+      }
+      if (view.zoom !== undefined) checkValue(controls.zoom, view.zoom)
+      if (view.pan !== undefined) await aim(target, view.pan, view.tilt)
+      if (view.zoom !== undefined) await setControl(target, 'zoom', view.zoom)
+      return describe(target)
+    }
+  }
+  return { actions, get connected() { return connected() }, disconnect }
+}
+
+module.exports = { manifest, createIntegration }
