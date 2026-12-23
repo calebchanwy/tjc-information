@@ -10,7 +10,7 @@ function setup(onSetEnabled = () => {}) {
   let enabled = false
   const saved = { controller: undefined }
   const backend = Object.fromEntries([
-    'getRoom', 'selectSource', 'pressButton', 'disconnect'
+    'getRoom', 'selectSource', 'pressButton', 'roomOff', 'setMuted', 'setVolume', 'stepVolume', 'disconnect'
   ].map(name => [name, async value => { calls.push([name, value]); return name }]))
   backend.connect = async value => { calls.push(['connect', value]); return { ...value, version: '2.9.0' } }
   createControl4IPC({
@@ -50,7 +50,17 @@ test('Control4 IPC accepts only narrow request shapes and valid IDs', async () =
   await assert.rejects(invoke('get-room', -1), /ID/)
   await assert.rejects(invoke('select-source', { roomId: 3, kind: 'lights', sourceId: 4 }), /source type/)
   await assert.rejects(invoke('select-source', { roomId: 3, kind: 'video', sourceId: 4, command: 'x' }), /Invalid/)
+  await assert.rejects(invoke('room-off', 0), /ID/)
+  await assert.rejects(invoke('set-muted', { roomId: 22, muted: 1 }), /mute/)
+  await assert.rejects(invoke('set-volume', { roomId: 22, level: 100.5 }), /volume/)
+  await assert.rejects(invoke('set-volume', { roomId: 22, level: -1 }), /volume/)
+  await assert.rejects(invoke('step-volume', { roomId: 22, direction: 'left' }), /direction/)
   assert.equal(calls.length, 0)
+  await invoke('room-off', 22)
+  await invoke('set-muted', { roomId: 22, muted: true })
+  await invoke('set-volume', { roomId: 22, level: 0 })
+  await invoke('step-volume', { roomId: 22, direction: 'up' })
+  assert.deepEqual(calls.splice(0).map(call => call[0]), ['roomOff', 'setMuted', 'setVolume', 'stepVolume'])
   await invoke('connect', address)
   await invoke('press-button', 102)
   await invoke('get-room', 22)

@@ -187,3 +187,37 @@ test('Control4 prefills the last controller address when enabled', async () => {
   assert.equal(element('host').value, '10.0.0.5')
   assert.equal(element('port').value, '5021')
 })
+
+test('Control4 room power and volume controls follow the room status', async () => {
+  const calls = []
+  const on = { on: true, videoId: null, audioId: 95, volume: 40, muted: false, discreteVolume: true, discreteMute: true }
+  const api = {
+    getEnabled: async () => true,
+    connect: async () => session,
+    getRoom: async () => ({ ...structuredClone(room22), status: { ...on } }),
+    setMuted: async options => { calls.push(['mute', options.muted]); return { ...on, muted: options.muted } },
+    setVolume: async options => { calls.push(['volume', options.level]); return { ...on, volume: options.level } },
+    stepVolume: async options => { calls.push(['step', options.direction]); return { ...on, volume: 41 } },
+    roomOff: async () => { calls.push(['off']); return { ...on, on: false, audioId: null } }
+  }
+  const { element } = setup(api)
+  await settle()
+  await element('connect').fire('click')
+  assert.equal(element('off').disabled, true)
+  element('room').value = '22'
+  await element('room').fire('change')
+  await settle()
+  assert.equal(element('volume').value, '40')
+  assert.equal(element('mute').textContent, 'control4.mute')
+  await element('mute').fire('click')
+  assert.equal(element('mute').textContent, 'control4.unmute')
+  assert.match(element('room-status').textContent, /control4.muted/)
+  element('volume').value = '25'
+  await element('volume').fire('change')
+  await element('volume-up').fire('click')
+  assert.equal(element('volume').value, '41')
+  await element('off').fire('click')
+  assert.equal(element('room-status').textContent, 'control4.roomOff')
+  for (const id of ['off', 'mute', 'volume-up', 'volume-down', 'volume']) assert.equal(element(id).disabled, true, id)
+  assert.deepEqual(plain(calls), [['mute', true], ['volume', 25], ['step', 'up'], ['off']])
+})

@@ -69,6 +69,22 @@ function createControl4IPC({ ipcMain, isAdminFrame, backend, getEnabled, setEnab
     return { roomId: id(value.roomId), kind: value.kind, sourceId: id(value.sourceId) }
   }, options => backend.selectSource(options))
   register('press-button', id, buttonId => backend.pressButton(buttonId))
+  register('room-off', id, roomId => backend.roomOff(roomId))
+  register('set-muted', value => {
+    object(value, ['roomId', 'muted'])
+    if (typeof value.muted !== 'boolean') throw new Error('Invalid Control4 mute state.')
+    return { roomId: id(value.roomId), muted: value.muted }
+  }, options => backend.setMuted(options))
+  register('set-volume', value => {
+    object(value, ['roomId', 'level'])
+    if (!Number.isInteger(value.level) || value.level < 0 || value.level > 100) throw new Error('Invalid Control4 volume.')
+    return { roomId: id(value.roomId), level: value.level }
+  }, options => backend.setVolume(options))
+  register('step-volume', value => {
+    object(value, ['roomId', 'direction'])
+    if (value.direction !== 'up' && value.direction !== 'down') throw new Error('Invalid Control4 volume direction.')
+    return { roomId: id(value.roomId), direction: value.direction }
+  }, options => backend.stepVolume(options))
   register('disconnect', noInput, () => backend.disconnect(), false)
 }
 

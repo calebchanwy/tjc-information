@@ -16,6 +16,8 @@ window.initControl4 = function () {
   const audio = get('audio')
   const roomStatus = get('room-status')
   const buttonList = get('buttons')
+  const volume = get('volume')
+  const mute = get('mute')
   let enabled = false
   let busy = false
   let session = null
@@ -38,8 +40,14 @@ window.initControl4 = function () {
   function refreshButtons() {
     get('connect').disabled = busy
     get('disconnect').disabled = busy
+    const on = Boolean(current?.status.on)
     get('watch').disabled = busy || !current || !video.value
     get('listen').disabled = busy || !current || !audio.value
+    get('off').disabled = busy || !on
+    mute.disabled = busy || !on || !current.status.discreteMute
+    get('volume-down').disabled = busy || !on
+    get('volume-up').disabled = busy || !on
+    volume.disabled = busy || !on || !current.status.discreteVolume
     for (const button of buttonList.querySelectorAll('button')) button.disabled = busy
     setting.disabled = busy || !api
   }
@@ -48,6 +56,8 @@ window.initControl4 = function () {
     return list.find(source => source.id === id)?.name ?? `#${id}`
   }
   function showRoomStatus() {
+    i18n.setText(mute, current?.status.muted ? 'control4.unmute' : 'control4.mute')
+    volume.value = String(current?.status.volume ?? 0)
     if (!current) {
       i18n.setText(roomStatus, '')
       return
@@ -194,19 +204,30 @@ window.initControl4 = function () {
   })
   video.addEventListener('change', refreshButtons)
   audio.addEventListener('change', refreshButtons)
-  for (const [id, kind, select] of [['watch', 'video', video], ['listen', 'audio', audio]]) {
-    get(id).addEventListener('click', () => run(async () => {
-      if (!current || !select.value) return
+  function roomAction(request) {
+    return run(async () => {
+      if (!current) return
       const details = current
       roomRequest++
-      const state = await api.selectSource({ roomId: details.id, kind, sourceId: Number(select.value) })
+      const state = await request(details.id)
       if (current === details) {
         current = { ...details, status: state }
         showRoomStatus()
       }
       message('')
-    }))
+    })
   }
+  for (const [id, kind, select] of [['watch', 'video', video], ['listen', 'audio', audio]]) {
+    get(id).addEventListener('click', () => {
+      if (select.value) return roomAction(roomId => api.selectSource({ roomId, kind, sourceId: Number(select.value) }))
+    })
+  }
+  get('off').addEventListener('click', () => roomAction(roomId => api.roomOff(roomId)))
+  mute.addEventListener('click', () => roomAction(roomId => api.setMuted({ roomId, muted: !current.status.muted })))
+  for (const direction of ['up', 'down']) {
+    get(`volume-${direction}`).addEventListener('click', () => roomAction(roomId => api.stepVolume({ roomId, direction })))
+  }
+  volume.addEventListener('change', () => roomAction(roomId => api.setVolume({ roomId, level: Number(volume.value) })))
   document.addEventListener('language-change', () => {
     for (const select of [room, video, audio]) {
       if (select.options.length) {

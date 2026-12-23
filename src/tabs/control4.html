@@ -18,11 +18,20 @@
         <p class="control-help" data-i18n="control4.buttonsHelp">These are the custom buttons from the Control4 touch screens. Pressing one runs its programming, which may change rooms across the building.</p>
         <div id="control4-buttons"></div>
         <h3 data-i18n="control4.roomControls">Room audio and video</h3>
-        <p class="control-help" data-i18n="control4.roomHelp">Choosing a source turns the room on and switches it to that source.</p>
+        <p class="control-help" data-i18n="control4.roomHelp">Choosing a source turns the room on and switches it to that source. Volume controls work while the room is on.</p>
         <div class="control-fields">
           <label class="control-field" for="control4-room"><span data-i18n="control4.room">Room</span><select id="control4-room"></select></label>
         </div>
         <p id="control4-room-status" class="control-help" aria-live="polite"></p>
+        <div class="control-actions">
+          <button id="control4-off" type="button" data-i18n="control4.turnOff">Turn room off</button>
+          <button id="control4-mute" type="button" data-i18n="control4.mute">Mute</button>
+          <button id="control4-volume-down" type="button" data-i18n="control4.volumeDown">Volume down</button>
+          <button id="control4-volume-up" type="button" data-i18n="control4.volumeUp">Volume up</button>
+        </div>
+        <div class="control-fields">
+          <label class="control-field" for="control4-volume"><span data-i18n="control4.volume">Volume</span><input id="control4-volume" type="range" min="0" max="100" step="1" /></label>
+        </div>
         <div class="control-fields">
           <label class="control-field" for="control4-video"><span data-i18n="control4.video">Video source</span><select id="control4-video"></select></label>
           <label class="control-field" for="control4-audio"><span data-i18n="control4.audio">Audio source</span><select id="control4-audio"></select></label>

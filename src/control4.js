@@ -3,6 +3,13 @@ const { createSoapConnection, DEFAULT_PORT } = require('./control4-soap')
 const { readProject, readSources, readRoomStatus, readVersion, readButtonProgram } = require('./control4-project')
 
 const SOURCE_KINDS = { video: 'SELECT_VIDEO_DEVICE', audio: 'SELECT_AUDIO_DEVICE' }
+const VOLUME_STEPS = { up: 'PULSE_VOL_UP', down: 'PULSE_VOL_DOWN' }
+// Measured on an OS 2.9 director: mute variables update within ~150 ms and pulsed
+// volume within ~1.5 s. Other room commands update their variables before replying.
+const SETTLE = { MUTE_ON: 300, MUTE_OFF: 300, PULSE_VOL_UP: 1500, PULSE_VOL_DOWN: 1500 }
+// A room that a source turns on applies its turn-on volume ~1.5 s later, overwriting
+// any volume set before then.
+const POWER_ON_SETTLE = 2000
 
 function validateAddress({ host, port = DEFAULT_PORT } = {}) {
   if (typeof host !== 'string' || !(net.isIP(host) || /^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*$/.test(host))) {
@@ -82,8 +89,36 @@ function createControl4({ createConnection = createSoapConnection, wait = ms => 
     if (!(await sources(roomId))[kind].some(source => source.id === sourceId)) {
       throw new Error('That source is not available in this room.')
     }
+    const wasOn = (await status(roomId)).on
     await active().connection.sendToDevice(roomId, SOURCE_KINDS[kind], [['deviceid', 'INT', sourceId]])
+    if (!wasOn) await wait(POWER_ON_SETTLE)
     return status(roomId)
+  }
+
+  async function roomCommand(roomId, command, params = []) {
+    room(roomId)
+    await active().connection.sendToDevice(roomId, command, params)
+    if (SETTLE[command]) await wait(SETTLE[command])
+    return status(roomId)
+  }
+
+  function roomOff(roomId) {
+    return roomCommand(roomId, 'ROOM_OFF')
+  }
+
+  function setMuted({ roomId, muted }) {
+    if (typeof muted !== 'boolean') throw new Error('Choose whether to mute the room.')
+    return roomCommand(roomId, muted ? 'MUTE_ON' : 'MUTE_OFF')
+  }
+
+  function setVolume({ roomId, level }) {
+    if (!Number.isInteger(level) || level < 0 || level > 100) throw new Error('Choose a volume from 0 to 100.')
+    return roomCommand(roomId, 'SET_VOLUME_LEVEL', [['LEVEL', 'INT', level]])
+  }
+
+  function stepVolume({ roomId, direction }) {
+    if (!VOLUME_STEPS[direction]) throw new Error('Choose whether to turn the volume up or down.')
+    return roomCommand(roomId, VOLUME_STEPS[direction])
   }
 
   async function pressButton(buttonId) {
@@ -105,7 +140,7 @@ function createControl4({ createConnection = createSoapConnection, wait = ms => 
     session = null
   }
 
-  return { connect, disconnect, getRoom, selectSource, pressButton }
+  return { connect, disconnect, getRoom, selectSource, pressButton, roomOff, setMuted, setVolume, stepVolume }
 }
 
 module.exports = { createControl4, validateAddress }

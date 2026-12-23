@@ -56,9 +56,10 @@ test('validates controller addresses', () => {
   assert.throws(() => validateAddress({ host: '192.168.1.20', port: 0 }), /port/)
 })
 
-test('connects, reads the project and controls room sources', async () => {
+test('connects, reads the project and controls room sources, waiting when a source turns the room on', async () => {
   const director = fakeDirector()
-  const control = createControl4({ createConnection: director.createConnection })
+  const waits = []
+  const control = createControl4({ createConnection: director.createConnection, wait: async ms => waits.push(ms) })
   const session = await control.connect({ host: '192.168.1.20', port: 5020 })
   assert.deepEqual(session, {
     host: '192.168.1.20', port: 5020, version: '2.9.0.528365-res',
@@ -76,6 +77,15 @@ test('connects, reads the project and controls room sources', async () => {
   const status = await control.selectSource({ roomId: 22, kind: 'audio', sourceId: 95 })
   assert.equal(status.volume, 60)
   assert.ok(director.log.some(entry => entry.join() === 'SendToDevice,22,SELECT_AUDIO_DEVICE,deviceid,INT,95'))
+  assert.deepEqual(waits, [])
+  const onReply = replies.GetVariablesByDevice
+  replies.GetVariablesByDevice = onReply.replace('<variable name="POWER_STATE">1</variable>', '')
+  try {
+    await control.selectSource({ roomId: 22, kind: 'video', sourceId: 40 })
+  } finally {
+    replies.GetVariablesByDevice = onReply
+  }
+  assert.deepEqual(waits, [2000])
 })
 
 test('pressing a custom button replays its programming in order', async () => {
@@ -116,4 +126,26 @@ test('a failed connection is closed and leaves no session', async () => {
   await assert.rejects(control.connect({ host: '192.168.1.20' }), /did not answer/)
   assert.equal(director.connections[0].isOpen, false)
   await assert.rejects(control.getRoom(22), /not connected/)
+})
+
+test('room power and volume commands validate input and wait for the status to settle', async () => {
+  const director = fakeDirector()
+  const waits = []
+  const control = createControl4({ createConnection: director.createConnection, wait: async ms => waits.push(ms) })
+  await control.connect({ host: '192.168.1.20' })
+  director.log.length = 0
+  await control.roomOff(22)
+  await control.setMuted({ roomId: 22, muted: true })
+  await control.setMuted({ roomId: 22, muted: false })
+  const status = await control.setVolume({ roomId: 22, level: 35 })
+  await control.stepVolume({ roomId: 22, direction: 'down' })
+  assert.equal(status.volume, 60)
+  assert.deepEqual(director.log.filter(entry => entry[0] === 'SendToDevice').map(entry => entry.slice(1).join()), [
+    '22,ROOM_OFF', '22,MUTE_ON', '22,MUTE_OFF', '22,SET_VOLUME_LEVEL,LEVEL,INT,35', '22,PULSE_VOL_DOWN'
+  ])
+  assert.deepEqual(waits, [300, 300, 1500])
+  assert.throws(() => control.setVolume({ roomId: 22, level: 101 }), /0 to 100/)
+  assert.throws(() => control.setMuted({ roomId: 22, muted: 'yes' }), /mute/)
+  assert.throws(() => control.stepVolume({ roomId: 22, direction: 'sideways' }), /up or down/)
+  await assert.rejects(control.roomOff(99), /not in this Control4 project/)
 })

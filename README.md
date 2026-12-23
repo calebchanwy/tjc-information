@@ -69,9 +69,9 @@ The GitHub Pages workflow publishes the static guides from `docs/` on pushes to
 - Optional Control4 control over the controller's local network protocol,
   tested with Control4 OS 2.9. Enable it in Settings, then connect to the
   controller's address (port 5020) from the Control4 tab; no Control4 account
-  is needed. Run the touch screens' custom buttons and choose a room's video
-  and audio sources. The local protocol is not encrypted or password
-  protected, so only use it on a trusted network.
+  is needed. Run the touch screens' custom buttons, choose a room's video and
+  audio sources, adjust its volume or turn it off. The local protocol is not
+  encrypted or password protected, so only use it on a trusted network.
 
 ## Updates and backups
 
