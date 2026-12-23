@@ -13,6 +13,8 @@
     "control4.disconnect": "Disconnect",
     "control4.refresh": "Refresh",
     "control4.rooms": "Rooms",
+    "control4.volumes": "All volumes",
+    "control4.volumesHelp": "Choose a room name to change its source. Volume controls work while the room is on.",
     "control4.scenes": "Scenes",
     "control4.video": "Choose a video source",
     "control4.audio": "Choose an audio source",

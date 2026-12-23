@@ -251,3 +251,42 @@ test('Control4 room power and volume controls follow the room status', async () 
   for (const control of [element('off'), mute, up, down, slider, number]) assert.equal(control.disabled, true)
   assert.deepEqual(plain(calls), [['mute', true], ['volume', 25], ['step', 'up'], ['off']])
 })
+
+test('the mixer targets each room, including audio-only and relative-volume rooms', async () => {
+  const calls = []
+  const status = { on: true, audioId: 95, volume: 43, discreteVolume: true, discreteMute: true }
+  const relative = { on: true, volume: null, discreteVolume: false, discreteMute: false, muteKey: { remoteId: 52, keyId: 139 } }
+  const other = { id: 21, name: 'Room 1.1' }
+  const api = {
+    getEnabled: async () => true,
+    connect: async () => ({ ...session, rooms: [...session.rooms, other] }),
+    getRoomStatuses: async () => [{ id: 22, status }, { id: 21, status: relative }],
+    getRoom: async id => id === 22 ? { ...room22, video: [], status } : { ...room22, ...other, status: relative },
+    setVolume: async request => { calls.push(request); return { ...status, volume: request.level } },
+    pressKey: async request => { calls.push(request); return relative },
+    stepVolume: async request => { calls.push(request); return relative }
+  }
+  const { element } = setup(api)
+  await settle()
+  await element('connect').fire('click')
+  assert.equal(element('watch').disabled, true)
+  assert.equal(element('audio').hidden, false)
+  await element('show-volumes').fire('click')
+  const [first, second] = element('mixer').children
+  const absolute = levels(first.children[1])
+  absolute.number.value = '0'
+  await absolute.number.fire('change')
+  assert.equal(levels(element('room-volume')).slider.value, '0')
+  const tv = levels(second.children[1])
+  assert.equal(tv.slider.hidden, true)
+  assert.equal(tv.mute.textContent, 'control4.toggleMute')
+  await tv.mute.fire('click')
+  await tv.down.fire('click')
+  assert.deepEqual(plain(calls), [
+    { roomId: 22, level: 0 }, { roomId: 21, remoteId: 52, keyId: 139 }, { roomId: 21, direction: 'down' }
+  ])
+  await second.children[0].children[0].fire('click')
+  assert.equal(element('rooms').hidden, false)
+  assert.equal(element('room-name').textContent, other.name)
+  assert.equal(element('shortcuts').children[1].children[0].textContent, 'Projector On')
+})

@@ -13,6 +13,8 @@
     "control4.disconnect": "中斷連線",
     "control4.refresh": "重新整理",
     "control4.rooms": "房間",
+    "control4.volumes": "各房間音量",
+    "control4.volumesHelp": "選擇房間名稱即可切換來源。房間開啟時才可調整音量。",
     "control4.scenes": "場景",
     "control4.video": "選擇影片來源",
     "control4.audio": "選擇音訊來源",

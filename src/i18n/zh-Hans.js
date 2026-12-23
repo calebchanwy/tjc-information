@@ -13,6 +13,8 @@
     "control4.disconnect": "断开连接",
     "control4.refresh": "刷新",
     "control4.rooms": "房间",
+    "control4.volumes": "各房间音量",
+    "control4.volumesHelp": "选择房间名称即可切换信号源。房间开启时才可调节音量。",
     "control4.scenes": "场景",
     "control4.video": "选择视频源",
     "control4.audio": "选择音频源",

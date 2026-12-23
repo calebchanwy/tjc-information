@@ -14,6 +14,7 @@
     <div class="control4-toolbar">
       <div class="control-actions control4-pages">
         <button type="button" id="control4-show-rooms" aria-controls="control4-rooms" data-i18n="control4.rooms">Rooms</button>
+        <button type="button" id="control4-show-volumes" aria-controls="control4-volumes" data-i18n="control4.volumes">All volumes</button>
         <button type="button" id="control4-show-scenes" aria-controls="control4-scenes" data-i18n="control4.scenes">Scenes</button>
       </div>
       <div class="control-actions">
@@ -58,6 +59,11 @@
         <div id="control4-shortcuts"></div>
       </section>
     </div>
+    <section id="control4-volumes" class="control-card control4-scroll" aria-labelledby="control4-volumes-title" hidden>
+      <h2 id="control4-volumes-title" data-i18n="control4.volumes">All volumes</h2>
+      <p class="control-help" data-i18n="control4.volumesHelp">Choose a room name to change its source. Volume controls work while the room is on.</p>
+      <div id="control4-mixer"></div>
+    </section>
     <section id="control4-scenes" class="control-card control4-scroll" aria-labelledby="control4-scenes-title" hidden>
       <h2 id="control4-scenes-title" data-i18n="control4.buttons">Scenes and custom buttons</h2>
       <p class="control-help" data-i18n="control4.buttonsHelp">These are the custom buttons from the Control4 touch screens. Pressing one runs its programming, which may change rooms across the building.</p>

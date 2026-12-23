@@ -11,7 +11,7 @@ window.initControl4 = function () {
   const tab = document.querySelector('[data-tab="Control4"]')
   const host = get('host')
   const port = get('port')
-  const pages = ['rooms', 'scenes']
+  const pages = ['rooms', 'volumes', 'scenes']
   const activities = [['watch', 'video'], ['listen', 'audio']]
   const rooms = new Map()
   let enabled = false
@@ -140,6 +140,9 @@ window.initControl4 = function () {
     if (state.on && state.muted) i18n.setText(room.summary, 'control4.muted')
     else if (state.on && state.volume !== null) i18n.setText(room.summary, 'control4.roomLevel', { level: state.volume })
     else i18n.setText(room.summary, power)
+    i18n.setText(room.mixStatus, state.linked ? 'control4.linked' : power)
+    room.mixStatus.classList.toggle('warning', state.linked)
+    room.updateMixer(state)
     if (current !== room) return
     i18n.setText(get('room-status'), power)
     get('room-status').dataset.on = String(state.on)
@@ -211,8 +214,16 @@ window.initControl4 = function () {
       room.summary = element('span')
       room.choice.append(room.summary)
       get('room').append(room.choice)
+      const row = element('div', 'control4-mixer-row')
+      const heading = element('div')
+      room.mixStatus = element('p', 'control-status')
+      heading.append(button(name, open), room.mixStatus)
+      const level = element('div')
+      room.updateMixer = volumeControls(level, room)
+      row.append(heading, level)
+      get('mixer').append(row)
     }
-    get('show-rooms').disabled = !rooms.size
+    get('show-rooms').disabled = get('show-volumes').disabled = !rooms.size
   }
 
   function press(item, macro = false) {
@@ -253,7 +264,7 @@ window.initControl4 = function () {
     current = null
     updateRoomVolume = null
     rooms.clear()
-    for (const id of ['room', 'video', 'audio', 'room-volume', 'buttons', 'shortcuts', 'macro-list']) get(id).replaceChildren()
+    for (const id of ['room', 'mixer', 'video', 'audio', 'room-volume', 'buttons', 'shortcuts', 'macro-list']) get(id).replaceChildren()
     get('detail').hidden = true
     get('macros').open = false
     i18n.setText(get('connection'), '')

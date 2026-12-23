@@ -65,6 +65,12 @@
 #control4-macros summary { cursor: pointer; width: fit-content; }
 #control4-controls #control4-macro-list { margin-top: 10px; }
 
+#control4-mixer { margin-top: 14px; }
+.control4-mixer-row { display: grid; grid-template-columns: minmax(160px, 28%) 1fr; align-items: center; gap: 14px; border-top: 1px solid #d7e2e8; padding-block: 10px; }
+.control4-mixer-row > div:first-child button { color: var(--identity-navy); text-align: left; }
+.control4-mixer-row .control-status { font-size: 13px; margin: 2px 0 0; }
+.control4-mixer-row .control4-level strong { display: none; }
+#control4-controls .control4-mixer-row .control4-level { grid-template-columns: 38px minmax(60px, 1fr) 38px 62px 105px; }
 @container admin-workspace (max-width: 780px) {
   #control4-controls .control4-level strong { display: none; }
   #control4-controls .control4-level { grid-template-columns: 38px minmax(60px, 1fr) 38px auto auto; }
@@ -74,4 +80,5 @@
   #control4-room { display: flex; overflow-x: auto; }
   #control4-room button { flex: none; width: 150px; }
   #control4-room button + button { margin-top: 0; }
+  .control4-mixer-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
 }
