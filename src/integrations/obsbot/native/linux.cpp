@@ -78,7 +78,7 @@ public:
 
   bool extension(uint8_t selector, bool write, Packet& data) override {
     uvc_xu_control_query request{};
-    request.unit = 2;
+    request.unit = extensionUnit;
     request.selector = selector;
     request.query = write ? UVC_SET_CUR : UVC_GET_CUR;
     request.size = data.size();

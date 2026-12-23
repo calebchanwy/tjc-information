@@ -17,8 +17,12 @@ struct Range {
 using Controls = std::map<std::string, Range>;
 using Packet = std::array<uint8_t, 60>;
 
+// USB IDs and UVC extension unit of the OBSBOT Tiny 2 family.
+constexpr unsigned obsbotVendor = 0x3564, tiny2Product = 0xfef8, tiny2LiteProduct = 0xfef9;
+constexpr uint8_t extensionUnit = 2;
+
 inline bool isTiny2(unsigned vendor, unsigned product) {
-  return vendor == 0x3564 && (product == 0xfef8 || product == 0xfef9);
+  return vendor == obsbotVendor && (product == tiny2Product || product == tiny2LiteProduct);
 }
 
 inline bool isObsbot(unsigned vendor, unsigned product, std::string name) {
@@ -32,7 +36,7 @@ struct Camera {
   const bool tiny2;
 
   Camera(unsigned vendor, unsigned product, const std::string& label, const std::string& location)
-    : name(label.empty() ? (product == 0xfef9 ? "OBSBOT Tiny 2 Lite" : "OBSBOT Tiny 2") : label),
+    : name(label.empty() ? (product == tiny2LiteProduct ? "OBSBOT Tiny 2 Lite" : "OBSBOT Tiny 2") : label),
       key(std::to_string(vendor) + ":" + std::to_string(product) + ":" + location),
       tiny2(isTiny2(vendor, product)) {}
   virtual ~Camera() = default;

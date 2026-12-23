@@ -32,6 +32,10 @@ static void checksum(uint8_t* bytes, size_t size, size_t offset) {
   bytes[offset + 1] = crc >> 8;
 }
 
+// Tiny 2 extension unit selectors, and the commands sent through commandSelector.
+constexpr uint8_t commandSelector = 2, statusSelector = 6, presetSelector = 12;
+constexpr uint16_t recallPresetCommand = 0x39c4, sleepCommand = 0xa0c2;
+
 class Session {
   Camera& camera;
   Controls ranges;
@@ -53,7 +57,7 @@ class Session {
     checksum(frame.data(), 12, 6);
     frame[12] = 4;
     frame[16] = static_cast<uint8_t>(value);
-    if (command == 0x39c4) {
+    if (command == recallPresetCommand) {
       // Recall takes the zero-based slot and four little-endian 1.0 floats.
       frame[12] = 20;
       for (int i = 20; i < 36; i += 4) {
@@ -62,7 +66,7 @@ class Session {
       }
     }
     checksum(frame.data() + 12, 4 + frame[12], 2);
-    return camera.extension(2, true, frame);
+    return camera.extension(commandSelector, true, frame);
   }
 
   int setting(const std::string& input, const std::string& name) const {
@@ -99,7 +103,7 @@ public:
     }
     out << '}';
     Packet status{}, slots{};
-    hasStatus = camera.tiny2 && camera.extension(6, false, status);
+    hasStatus = camera.tiny2 && camera.extension(statusSelector, false, status);
     if (hasStatus) {
       int tracking = -1;
       for (int i = 0; i < 5; ++i) {
@@ -110,7 +114,7 @@ public:
     }
     if (ranges.empty() && !hasStatus) throw std::runtime_error("No USB controls available. Check the camera and permissions.");
     occupied.fill(false);
-    if (camera.tiny2 && camera.extension(12, false, slots)) {
+    if (camera.tiny2 && camera.extension(presetSelector, false, slots)) {
       if (slots[0] > 3) throw std::runtime_error("Invalid camera preset count.");
       out << ",\"presets\":[";
       for (int i = 1; i <= slots[0]; ++i) {
@@ -135,10 +139,10 @@ public:
       return camera.set(action, setting(input, action));
     if (action == "preset" && camera.tiny2) {
       const int index = number(input, 1, 3) - 1;
-      return occupied[index] && send(0x39c4, index);
+      return occupied[index] && send(recallPresetCommand, index);
     }
     if (!hasStatus) return false;
-    if (action == "sleep") return send(0xa0c2, number(input, 0, 1));
+    if (action == "sleep") return send(sleepCommand, number(input, 0, 1));
     Packet data{};
     if (action == "tracking") {
       const auto& mode = modes[number(input, 0, 4)];
@@ -146,7 +150,7 @@ public:
     } else if (action == "hdr") {
       data = {1, 1, static_cast<uint8_t>(number(input, 0, 1))};
     } else return false;
-    return camera.extension(6, true, data);
+    return camera.extension(statusSelector, true, data);
   }
 };
 

@@ -133,7 +133,7 @@ public:
   }
 
   bool extension(uint8_t selector, bool write, Packet& data) override {
-    return transfer(2, selector, write ? 1 : 0x81, data.data(), data.size());
+    return transfer(extensionUnit, selector, write ? 1 : 0x81, data.data(), data.size());
   }
 };
 
