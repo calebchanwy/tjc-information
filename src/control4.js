@@ -83,6 +83,10 @@ function createControl4({ createConnection = createSoapConnection, wait = ms => 
     return { ...found, ...await sources(roomId), status: await status(roomId) }
   }
 
+  async function getRoomStatuses() {
+    return Promise.all(active().rooms.map(async ({ id }) => ({ id, status: await status(id) })))
+  }
+
   async function selectSource({ roomId, kind, sourceId }) {
     room(roomId)
     if (!SOURCE_KINDS[kind]) throw new Error('Unknown Control4 source type.')
@@ -140,7 +144,7 @@ function createControl4({ createConnection = createSoapConnection, wait = ms => 
     session = null
   }
 
-  return { connect, disconnect, getRoom, selectSource, pressButton, roomOff, setMuted, setVolume, stepVolume }
+  return { connect, disconnect, getRoom, getRoomStatuses, selectSource, pressButton, roomOff, setMuted, setVolume, stepVolume }
 }
 
 module.exports = { createControl4, validateAddress }

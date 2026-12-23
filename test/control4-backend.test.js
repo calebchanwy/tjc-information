@@ -26,7 +26,7 @@ const replies = {
   SendToDevice: '<c4soap name="SendToDevice" result="1"/>'
 }
 
-function fakeDirector() {
+function fakeDirector(responses = replies) {
   const log = []
   const connections = []
   function createConnection(address) {
@@ -35,11 +35,11 @@ function fakeDirector() {
       async open() { connection.isOpen = true },
       async call(method, params = []) {
         log.push([method, ...params.map(param => param.value)])
-        return parseXML(replies[method])
+        return parseXML(responses[method])
       },
       async sendToDevice(deviceId, command, params = []) {
         log.push(['SendToDevice', deviceId, command, ...params.flat()])
-        return parseXML(replies[command] ?? replies.SendToDevice)
+        return parseXML(responses[command] ?? responses.SendToDevice)
       },
       close() { connection.isOpen = false }
     }
@@ -100,6 +100,22 @@ test('pressing a custom button replays its programming in order', async () => {
   assert.match(director.log[1][2], /<command>ROOM_OFF<\/command>/)
   assert.match(director.log[2][2], /<command>MUTE_ON<\/command>/)
   assert.deepEqual(waits, [1500])
+})
+
+test('the volume overview reads only visible rooms without loading or changing sources', async () => {
+  const director = fakeDirector({
+    ...replies,
+    GetItems: replies.GetItems.replace('<subitems>', `<subitems>
+      <item><id>17</id><type>8</type><name>Chapel</name></item>
+      <item><id>20</id><type>8</type><name>AV Rack</name><state><room><RoomHidden>True</RoomHidden></room></state></item>`)
+  })
+  const control = createControl4({ createConnection: director.createConnection })
+  await assert.rejects(control.getRoomStatuses(), /not connected/)
+  await control.connect({ host: 'director.local' })
+  director.log.length = 0
+  const states = await control.getRoomStatuses()
+  assert.deepEqual(states.map(({ id, status }) => [id, status.volume]), [[17, 60], [22, 60]])
+  assert.deepEqual(director.log, [['GetVariablesByDevice', 17], ['GetVariablesByDevice', 22]])
 })
 
 test('disconnecting closes the session and reconnecting replaces it', async () => {

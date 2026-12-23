@@ -40,7 +40,11 @@ test('reads room status and the Director version', () => {
     variable('POWER_STATE', 1), variable('CURRENT_VIDEO_DEVICE', 298), variable('CURRENT_AUDIO_DEVICE', 0),
     variable('CURRENT_VOLUME', 35), variable('IS_MUTED', 1), variable('HAS_DISCRETE_VOLUME', 1), variable('HAS_DISCRETE_MUTE', 0)
   ].join('')}</variables></c4soap>`)
-  assert.deepEqual(readRoomStatus(status), { on: true, videoId: 298, audioId: null, volume: 35, muted: true, discreteVolume: true, discreteMute: false })
+  assert.deepEqual(readRoomStatus(status), { on: true, videoId: 298, audioId: null, volume: 35, muted: true, discreteVolume: true, discreteMute: false, linked: false })
+  const linked = readRoomStatus(parseXML(`<variables>${variable('CURRENT_VOLUME', -1)}${variable('MUTE_IS_LINKED', 1)}</variables>`))
+  assert.equal(linked.volume, null)
+  assert.equal(linked.linked, true)
+  assert.equal(readRoomStatus(parseXML(`<variables>${variable('CURRENT_VOLUME', 0)}</variables>`)).volume, 0)
   const version = parseXML('<c4soap name="GetVersionInfo" result="1"><versions><version name="Navigator" version="1"/><version name="Director" version="2.9.0.528365-res"/></versions></c4soap>')
   assert.equal(readVersion(version), '2.9.0.528365-res')
 })

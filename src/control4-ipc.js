@@ -63,6 +63,7 @@ function createControl4IPC({ ipcMain, isAdminFrame, backend, getEnabled, setEnab
   })
   register('saved-controller', noInput, () => getController() ?? null)
   register('get-room', id, roomId => backend.getRoom(roomId))
+  register('get-room-statuses', noInput, () => backend.getRoomStatuses())
   register('select-source', value => {
     object(value, ['roomId', 'kind', 'sourceId'])
     if (value.kind !== 'video' && value.kind !== 'audio') throw new Error('Invalid Control4 source type.')

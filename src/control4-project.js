@@ -79,18 +79,17 @@ function readSources(reply, names) {
 function readRoomStatus(reply) {
   const values = {}
   for (const variable of descendants(reply, 'variable')) values[variable.attributes.name] = textOf(variable).trim()
-  const number = name => {
-    const value = Number(values[name])
-    return Number.isFinite(value) ? value : null
-  }
+  // A relative-only output on OS 2.9 reports -1, not a volume of zero.
+  const volume = values.CURRENT_VOLUME ? Number(values.CURRENT_VOLUME) : null
   return {
     on: values.POWER_STATE === '1',
     videoId: positiveId(values.CURRENT_VIDEO_DEVICE),
     audioId: positiveId(values.CURRENT_AUDIO_DEVICE),
-    volume: number('CURRENT_VOLUME'),
+    volume: Number.isFinite(volume) && volume >= 0 && volume <= 100 ? volume : null,
     muted: values.IS_MUTED === '1',
     discreteVolume: values.HAS_DISCRETE_VOLUME === '1',
-    discreteMute: values.HAS_DISCRETE_MUTE === '1'
+    discreteMute: values.HAS_DISCRETE_MUTE === '1',
+    linked: ['VOLUME_IS_LINKED', 'MUTE_IS_LINKED', 'ROOMOFF_IS_LINKED', 'SELECTIONS_LINKED'].some(key => values[key] === '1')
   }
 }
 

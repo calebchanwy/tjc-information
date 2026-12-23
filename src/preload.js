@@ -8,6 +8,7 @@ if (process.argv.includes('--control4-admin') && process.isMainFrame) {
     getSavedController: () => ipcRenderer.invoke('control4:saved-controller'),
     connect: address => ipcRenderer.invoke('control4:connect', address),
     getRoom: roomId => ipcRenderer.invoke('control4:get-room', roomId),
+    getRoomStatuses: () => ipcRenderer.invoke('control4:get-room-statuses'),
     selectSource: options => ipcRenderer.invoke('control4:select-source', options),
     pressButton: buttonId => ipcRenderer.invoke('control4:press-button', buttonId),
     roomOff: roomId => ipcRenderer.invoke('control4:room-off', roomId),
