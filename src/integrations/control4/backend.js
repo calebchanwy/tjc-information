@@ -23,7 +23,7 @@ const number = (name, value) => ({ name, type: 'number', value })
 
 function createControl4({ createConnection = createSoapConnection, wait = ms => new Promise(resolve => setTimeout(resolve, ms)) } = {}) {
   let session = null
-  let generation = 0
+  let connecting = null
 
   function active() {
     if (!session?.connection.isOpen) {
@@ -68,13 +68,13 @@ function createControl4({ createConnection = createSoapConnection, wait = ms => 
   async function connect(address) {
     const { host, port } = validateAddress(address)
     disconnect()
-    const request = ++generation
     const connection = createConnection({ host, port })
+    connecting = connection
     try {
       await connection.open()
       const version = readVersion(await connection.call('GetVersionInfo'))
       const project = readProject(await connection.call('GetItems', [number('filter', 0)], { timeout: 60000 }))
-      if (request !== generation) throw new Error('Control4 connection was cancelled.')
+      if (connecting !== connection) throw new Error('Control4 connection was cancelled.')
       session = { connection, ...project, sources: new Map() }
       return {
         host, port, version,
@@ -85,6 +85,8 @@ function createControl4({ createConnection = createSoapConnection, wait = ms => 
     } catch (error) {
       connection.close()
       throw error
+    } finally {
+      if (connecting === connection) connecting = null
     }
   }
 
@@ -180,12 +182,16 @@ function createControl4({ createConnection = createSoapConnection, wait = ms => 
   }
 
   function disconnect() {
-    generation++
+    connecting?.close()
+    connecting = null
     session?.connection.close()
     session = null
   }
 
-  return { connect, disconnect, getRoom, getRoomStatuses, selectSource, pressKey, pressButton, runMacro, roomOff, setMuted, setVolume, stepVolume }
+  return {
+    get connected() { return Boolean(session?.connection.isOpen) },
+    connect, disconnect, getRoom, getRoomStatuses, selectSource, pressKey, pressButton, runMacro, roomOff, setMuted, setVolume, stepVolume
+  }
 }
 
 module.exports = { createControl4, validateAddress }

@@ -201,6 +201,23 @@ test('disconnecting closes the session and reconnecting replaces it', async () =
   await assert.rejects(control.pressButton(102), /not connected/)
 })
 
+test('shutdown cancels discovery immediately and status tracks the live socket without reconnecting', async () => {
+  const director = fakeDirector()
+  const control = createControl4({ createConnection: director.createConnection })
+  assert.equal(control.connected, false)
+  assert.equal(director.connections.length, 0)
+  const pending = control.connect({ host: 'director.local' })
+  assert.equal(control.connected, false)
+  control.disconnect()
+  assert.equal(director.connections[0].isOpen, false)
+  await assert.rejects(pending, /cancelled/)
+  await control.connect({ host: 'director.local' })
+  assert.equal(control.connected, true)
+  director.connections[1].close()
+  assert.equal(control.connected, false)
+  assert.equal(director.connections.length, 2)
+})
+
 test('a failed connection is closed and leaves no session', async () => {
   const director = fakeDirector()
   const control = createControl4({
