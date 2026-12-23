@@ -319,11 +319,17 @@ test('a failed async settings replacement preserves the previous profile and rem
   const rename = t.mock.method(fs, 'renameSync', () => { throw new Error('Disk full') })
 
   await assert.rejects(store.saveAsync({ ...savedSlides(), language: 'en' }), /Disk full/)
+  await assert.rejects(store.saveDeviceAsync({ projectorDisplayId: 42 }), /Disk full/)
 
   assert.deepEqual(store.controls, previous.controls)
+  assert.deepEqual(store.device, previous.device)
   assert.deepEqual(readBackup(file), previous)
   assert.deepEqual(fs.readdirSync(directory), ['profile.json'])
   rename.mock.restore()
+  store.updateIntegration('control4', { enabled: true })
+  const saved = readBackup(file)
+  assert.deepEqual(saved.controls, previous.controls)
+  assert.deepEqual(saved.device, { ...previous.device, integrations: { control4: { enabled: true } } })
 })
 
 test('invalid restores, failed saves and startup after corruption preserve the original file', t => {

@@ -99,7 +99,9 @@ function createSettingsStore(directory) {
       throw error
     }
   }
-  function enqueueWrite(version, next) {
+  function enqueueWrite(next) {
+    const version = ++writeVersion
+    desired = next
     const operation = writes.then(async () => {
       if (!current) throw new Error('Settings could not be loaded')
       if (version === writeVersion) {
@@ -111,7 +113,10 @@ function createSettingsStore(directory) {
       }
       return true
     })
-    writes = operation.catch(() => {})
+    // A later integration update must not flush a rejected snapshot.
+    writes = operation.catch(() => {
+      if (version === writeVersion) desired = current
+    })
     return operation
   }
   return {
@@ -136,9 +141,7 @@ function createSettingsStore(directory) {
     saveAsync(controls) {
       if (!current) throw new Error('Settings could not be loaded')
       validateControls(controls)
-      const next = { format, controls, device: desired?.device ?? current.device }
-      desired = next
-      return enqueueWrite(++writeVersion, next)
+      return enqueueWrite({ format, controls, device: desired?.device ?? current.device })
     },
     clearSession() {
       if (!current) throw new Error('Settings could not be loaded')
@@ -152,9 +155,7 @@ function createSettingsStore(directory) {
     saveDeviceAsync(device) {
       if (!current) throw new Error('Settings could not be loaded')
       const validated = validateDeviceSettings({ ...this.device, ...device })
-      const next = { format, controls: desired?.controls ?? current.controls, device: validated }
-      desired = next
-      return enqueueWrite(++writeVersion, next)
+      return enqueueWrite({ format, controls: desired?.controls ?? current.controls, device: validated })
     },
     updateIntegration(id, changes) {
       if (!current) throw new Error('Settings could not be loaded')
