@@ -8,7 +8,8 @@ const groups = [
     ['bible.html', 'Bible references'], ['slides.html', 'Welcome and notices'],
     ['pdf.html', 'PDF documents'], ['google-slides.html', 'Websites and videos']
   ]],
-  ['Run the service', [['displaying.html', 'Display and update'], ['remote.html', 'Phone or tablet remote']]],
+  ['Run the service', [['displaying.html', 'Display and update'], ['remote.html', 'Phone or tablet remote'],
+    ['control4.html', 'Control4 room control']]],
   ['Maintain', [['settings.html', 'Settings, updates and backups']]]
 ]
 const guideNav = sidebar.querySelector('nav')

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Control4 room control | True Jesus Church Information</title><link rel="stylesheet" href="guides.css"><script defer src="guides.js"></script></head>
+<body>
+  <header><a href="index.html"><img class="brand-logo" src="images/service_eng_white.png" width="2100" height="425" alt="True Jesus Church Information"></a><button id="menu" hidden aria-controls="sidebar" aria-expanded="false">Guides</button><a href="https://github.com/calebchanwy/tjc-information/releases/latest">Download</a></header>
+  <div class="sidebar" id="sidebar"><nav aria-label="User guides"><a href="index.html">All guides</a></nav></div>
+  <main>
+    <h1>Control4 room control</h1>
+    <p>If your church uses a Control4 system, run its touch-screen scenes and choose each room's video, audio and volume from the Control Center. The app connects directly to the Control4 controller on the church network; no Control4 account is needed. It has been tested with Control4 OS 2.9.</p>
+    <aside><strong>Trusted private networks only:</strong> the controller's local connection is not encrypted or password protected. Anyone on the same network can already control the system this way, so never expose the controller to guest Wi-Fi or the internet.</aside>
+    <h2 id="connect">1. Enable and connect</h2>
+    <p>In Settings &rarr; Control4, select Enable Control4 integration; a Control4 tab appears. Open it, enter the controller's IP address (ask your Control4 installer, or check your router) and keep port 5020 unless your installer says otherwise, then select Connect. The app shows the controller's OS version when connected and remembers the address for next time.</p>
+    <figure><a href="images/guide-control4-connect.png"><img src="images/guide-control4-connect.png" alt="Control4 tab connected to a controller, showing scene buttons and a projector screen's buttons."></a><figcaption>Example rooms, sources and buttons; yours come from your church's Control4 project.</figcaption></figure>
+    <h2 id="buttons">2. Run scenes and custom buttons</h2>
+    <p>The buttons are the custom buttons programmed for your Control4 touch screens, grouped by screen. Building-wide screens such as Scenes are listed first by name; room screens show the room name too. Select a button and confirm to run it. Its programming can turn rooms on or off and change sources anywhere in the building, exactly as on the touch screen.</p>
+    <figure><a href="images/guide-control4-connect.png"><img loading="lazy" src="images/guide-control4-connect.png" alt="Scenes and room projector custom buttons in the Control4 tab."></a><figcaption>The app runs a button's programmed steps in order, including delays. Buttons that use conditions or loops are refused rather than run partly.</figcaption></figure>
+    <h2 id="rooms">3. Choose a room's sources and volume</h2>
+    <p>Choose a room to see whether it is on and what it is playing. Pick a video source and select Watch, or an audio source and select Listen; this turns the room on if needed. While the room is on, use Mute, Volume down/up or the volume slider, and Turn room off when finished. Rooms hidden on the touch screens are not listed.</p>
+    <figure><a href="images/guide-control4-room.png"><img loading="lazy" src="images/guide-control4-room.png" alt="Room status with power, mute and volume controls, and video and audio source choices."></a><figcaption>When a source turns a room on, Control4 applies the room's turn-on volume a moment later; the app waits for it before showing the volume.</figcaption></figure>
+    <h2 id="troubleshoot">4. Disconnect and troubleshoot</h2>
+    <p>Select Disconnect, or turn the integration off in Settings, to close the connection; closing the Control Center also disconnects. If connecting is refused or times out, check the address, that this computer is on the same network as the controller, and that no firewall blocks port 5020. If a room or source is missing, it is hidden or not set up for that room in the Control4 project.</p>
+    <figure><a href="images/guide-control4-connect.png"><img loading="lazy" src="images/guide-control4-connect.png" alt="Disconnect button and connected controller version in the Control4 tab."></a><figcaption>Changes made in the app also appear on the Control4 touch screens and remotes.</figcaption></figure>
+    <footer><a href="remote.html">Phone or tablet remote</a><a href="settings.html">Settings and backups</a></footer>
+  </main>
+</body>
+</html>
