@@ -3,10 +3,8 @@ const i18n = window.I18n
 i18n.apply(document)
 
 const moduleRegistry = window.adminTabModules || {}
-const tabOrder = ['Service', 'Personalisation', 'Control4', 'Settings']
+const tabOrder = ['Service', 'Personalisation', 'Settings']
 
-let navTabs = []
-let tabPanels = []
 const adminPanelTitle = document.getElementById('admin-panel-title')
 const sidebar = document.getElementById('sidebar')
 const sidebarToggle = document.getElementById('sidebar-toggle')
@@ -44,13 +42,10 @@ function renderTabModules(panels) {
   const tabContent = document.getElementById('tab-content')
   tabContent.innerHTML = panels.join('')
   i18n.apply(tabContent)
-  navTabs = Array.from(document.querySelectorAll('.nav-tab'))
-  tabPanels = Array.from(document.querySelectorAll('.tab-panel'))
-  if (navTabs.length) {
-    navTabs.forEach((button) => {
-      button.addEventListener('click', () => setActiveTab(button.dataset.tab))
-    })
-  }
+  $('sidebar-nav').addEventListener('click', event => {
+    const button = event.target.closest('.nav-tab')
+    if (button && !button.hidden) setActiveTab(button.dataset.tab)
+  })
 }
 
 function setSidebarCollapsed(collapsed) {
@@ -72,7 +67,7 @@ syncLanguage()
 document.addEventListener('language-change', syncLanguage)
 
 function setActiveTab(tabName) {
-  navTabs.forEach((button) => {
+  document.querySelectorAll('.nav-tab').forEach((button) => {
     const isActive = button.dataset.tab === tabName
     button.classList.toggle('bg-white/10', isActive)
     button.classList.toggle('font-semibold', isActive)
@@ -84,7 +79,7 @@ function setActiveTab(tabName) {
     button.setAttribute('aria-pressed', String(isActive))
   })
 
-  tabPanels.forEach((panel) => {
+  document.querySelectorAll('.tab-panel').forEach((panel) => {
     const isVisible = panel.dataset.tabPanel === tabName
     panel.classList.toggle('hidden', !isVisible)
   })
@@ -173,9 +168,13 @@ Promise.all([
   window.initServiceControls()
   bindServiceInputHandlers()
   window.initSettings()
-  window.loadIntegrations?.().then(entries => {
-    for (const { tab, api } of entries) moduleRegistry[tab]?.init(api)
-  }).catch(error => console.error('Unable to initialize integrations', error))
+  if (window.loadIntegrations) {
+    import('./integrations/manager.mjs').then(module => module.initIntegrations()).catch(error => {
+      console.error('Unable to initialize integrations', error)
+      $('integration-settings').hidden = false
+      i18n.setText($('integration-error'), 'integrations.unavailable')
+    })
+  }
 }).catch(error => {
   console.error('Unable to initialize admin controls', error)
   const message = document.createElement('p')

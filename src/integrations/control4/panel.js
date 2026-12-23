@@ -1,20 +1,16 @@
 window.adminTabModules = window.adminTabModules || {}
-window.adminTabModules.Control4 = { file: 'integrations/control4/panel.html' }
+window.adminTabModules.Control4 = { init: initControl4 }
 
-window.adminTabModules.Control4.init = function (api) {
+function initControl4({ api, tab, onBusy }) {
   const i18n = window.I18n
   const get = id => document.getElementById(`control4-${id}`)
-  const setting = get('enabled')
-  const settingStatus = get('setting-status')
   const status = get('status')
   const connection = get('connection')
-  const tab = document.querySelector('[data-tab="Control4"]')
   const host = get('host')
   const port = get('port')
   const pages = ['rooms', 'volumes', 'scenes']
   const activities = [['watch', 'video'], ['listen', 'audio']]
   const rooms = new Map()
-  let enabled = false
   let busy = false
   let session = null
   let current = null
@@ -31,7 +27,7 @@ window.adminTabModules.Control4.init = function (api) {
     busy = value
     get('login').disabled = busy
     get('controls').disabled = busy
-    setting.disabled = busy || !api
+    onBusy(busy)
     scheduleRefresh()
   }
   async function run(action) {
@@ -440,39 +436,12 @@ window.adminTabModules.Control4.init = function (api) {
     get('login').hidden = false
     get('controls').hidden = true
   }
-  function showEnabled(value) {
-    enabled = value
-    setting.checked = value
-    tab.hidden = !value
-    if (!value) {
-      reset()
-      if (tab.getAttribute('aria-pressed') === 'true') document.querySelector('[data-tab="Settings"]').click()
-    }
-  }
   async function restoreController() {
     const saved = await api.getSavedController()
     if (!saved || session) return
     host.value = saved.host
     port.value = String(saved.port)
   }
-  if (!api) {
-    i18n.setText(settingStatus, 'control4.desktopOnly')
-    return
-  }
-  setting.addEventListener('change', () => run(async () => {
-    const previous = enabled
-    try {
-      showEnabled(await api.setEnabled(setting.checked))
-      i18n.setText(settingStatus, '')
-      settingStatus.classList.remove('error')
-    } catch (error) {
-      setting.checked = previous
-      i18n.setText(settingStatus, 'control4.failed', { error: error.message })
-      settingStatus.classList.add('error')
-      return
-    }
-    if (enabled) await restoreController()
-  }))
   get('connect').addEventListener('click', () => run(async () => {
     message('control4.working')
     session = await api.connect({ host: host.value.trim(), port: Number(port.value) })
@@ -499,12 +468,12 @@ window.adminTabModules.Control4.init = function (api) {
   get('remote').addEventListener('click', () => showActivity('remotes'))
   document.addEventListener('visibilitychange', () => scheduleRefresh(true))
   document.addEventListener('admin-tab-change', () => scheduleRefresh(true))
-  api.getState().then(async state => {
-    showEnabled(state.enabled)
-    setBusy(false)
-    if (state.enabled) await restoreController()
-  }).catch(error => {
-    i18n.setText(settingStatus, 'control4.failed', { error: error.message })
-    settingStatus.classList.add('error')
-  })
+  return {
+    enable: restoreController,
+    disable() {
+      reset()
+      message('')
+      scheduleRefresh()
+    }
+  }
 }

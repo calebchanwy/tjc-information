@@ -1,10 +1,26 @@
 <section data-tab-panel="Settings" class="tab-panel hidden">
   <div class="settings-workspace">
-    <section class="control-card" aria-labelledby="control4-setting-title">
-      <h2 id="control4-setting-title" data-i18n="control4.title">Control4</h2>
-      <label class="control-field checkbox-field"><input id="control4-enabled" type="checkbox" disabled /><span data-i18n="control4.enable">Enable Control4 integration</span></label>
-      <p class="control-help" data-i18n="control4.enableHelp">Enable to show the Control4 tab. Disabling disconnects the controller.</p>
-      <p id="control4-setting-status" class="control-status" role="status" aria-live="polite"></p>
+    <section id="integration-settings" hidden class="control-card" aria-labelledby="integration-title">
+      <h2 id="integration-title" data-i18n="integrations.title">Integrations</h2>
+      <p class="control-help" data-i18n="integrations.help">Enable an integration to add it to the sidebar. Choose Configure to connect. Disabling it disconnects the device.</p>
+      <p id="integration-error" class="control-status error" role="alert"></p>
+      <div id="integration-list"></div>
+      <template id="integration-card">
+        <article class="integration-card">
+          <div class="integration-info">
+            <div class="integration-heading">
+              <h3></h3>
+              <span class="integration-state" role="status" data-i18n="settings.loading">Loading…</span>
+            </div>
+            <p class="control-help"></p>
+            <p class="control-status error" role="alert"></p>
+          </div>
+          <div class="control-actions">
+            <label><input type="checkbox" role="switch" disabled /><span data-i18n="integrations.enable">Enable</span></label>
+            <button type="button" class="primary" disabled data-i18n="integrations.configure">Configure</button>
+          </div>
+        </article>
+      </template>
     </section>
     <section class="control-card" aria-labelledby="remote-title">
       <h2 id="remote-title" data-i18n="remote.title">Local network remote</h2>

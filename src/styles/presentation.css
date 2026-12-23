@@ -537,6 +537,21 @@ html:has(> .admin-page) { height: 100%; overflow: hidden; }
 }
 .settings-workspace { display: grid; gap: 16px; }
 .settings-workspace h3 { margin-top: 14px; font-size: 15px; font-weight: 600; }
+#integration-settings { grid-column: 1 / -1; }
+.integration-card { margin-top: 14px; padding: 14px; border: 1px solid #d7e2e8; border-radius: 8px; background: #f8fafc; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; }
+.integration-info { flex: 1 1 280px; min-width: 0; overflow-wrap: anywhere; }
+.integration-heading, .integration-card label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.integration-heading h3 { margin: 0; font-size: 16px; color: var(--identity-navy); }
+.integration-state { padding: 2px 9px; border-radius: 12px; background: #e2e8f0; color: #475569; font-size: 13px; font-weight: 600; }
+.integration-state[data-connected=true] { background: #dcfce7; color: #166534; }
+.settings-workspace .integration-card .control-actions { align-items: center; gap: 18px; margin: 0; }
+.integration-card label { font-size: 14px; cursor: pointer; }
+.admin-page .integration-card input[role=switch] { appearance: none; width: 36px; height: 21px; border: 2px solid transparent; border-radius: 12px; background: #64748b; }
+.integration-card input[role=switch]::before { content: ''; display: block; width: 17px; height: 17px; border-radius: 50%; background: white; }
+.admin-page .integration-card input[role=switch]:checked { background: var(--identity-blue); }
+.integration-card input[role=switch]:checked::before { transform: translateX(15px); }
+.integration-card input:disabled { opacity: .55; }
+.integration-card :is(input, button):focus-visible { outline: 2px solid var(--identity-blue); outline-offset: 3px; }
 .settings-workspace .control-fields { margin-top: 14px; }
 .remote-addresses { margin-block: 12px; overflow-wrap: anywhere; font-family: monospace; }
 .remote-addresses li + li { margin-top: 16px; }

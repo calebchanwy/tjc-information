@@ -76,9 +76,9 @@ function setup(api, { confirm = () => true } = {}) {
   }
   const context = vm.createContext({ window, document })
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/integrations/control4/panel.js'), 'utf8'), context)
-  api.getState = async () => ({ enabled: await api.getEnabled() })
-  window.adminTabModules.Control4.init(api)
-  return { element: id => element(`control4-${id}`), tab, document, events, timers, tick }
+  const panel = window.adminTabModules.Control4.init({ api, tab, onBusy() {} })
+  const ready = panel.enable()
+  return { element: id => element(`control4-${id}`), tab, document, events, timers, tick, panel, ready }
 }
 
 const plain = value => JSON.parse(JSON.stringify(value))
@@ -110,23 +110,18 @@ function levels(container) {
 test('Control4 connects to the entered address and lists custom buttons by screen', async () => {
   const calls = []
   const api = {
-    getEnabled: async () => false,
-    setEnabled: async enabled => { calls.push(['enabled', enabled]); return enabled },
     connect: async address => { calls.push(['connect', address]); return session },
     pressButton: async id => calls.push(['press', id]),
     runMacro: async id => calls.push(['macro', id]),
     disconnect: async () => calls.push(['disconnect'])
   }
-  const { element, tab } = setup(api)
-  await settle()
-  assert.equal(tab.hidden, true)
-  element('enabled').checked = true
-  await element('enabled').fire('change')
-  assert.equal(tab.hidden, false)
+  const { element, panel, ready } = setup(api)
+  await ready
+  assert.equal(calls.length, 0)
   element('host').value = ' 192.168.1.20 '
   element('port').value = '5020'
   await element('connect').fire('click')
-  assert.deepEqual(plain(calls[1]), ['connect', { host: '192.168.1.20', port: 5020 }])
+  assert.deepEqual(plain(calls[0]), ['connect', { host: '192.168.1.20', port: 5020 }])
   assert.equal(element('controls').hidden, false)
   assert.equal(element('login').hidden, true)
   assert.match(element('connection').textContent, /2\.9\.0/)
@@ -144,9 +139,7 @@ test('Control4 connects to the entered address and lists custom buttons by scree
   assert.deepEqual(calls.at(-1), ['press', 112])
   await element('macro-list').children[0].fire('click')
   assert.deepEqual(calls.at(-1), ['macro', 16])
-  element('enabled').checked = false
-  await element('enabled').fire('change')
-  assert.equal(tab.hidden, true)
+  panel.disable()
   assert.equal(element('controls').hidden, true)
   assert.equal(element('buttons').children.length, 0)
 })
@@ -154,7 +147,6 @@ test('Control4 connects to the entered address and lists custom buttons by scree
 test('Control4 only runs custom buttons and macros after confirmation', async () => {
   const pressed = []
   const api = {
-    getEnabled: async () => true,
     connect: async () => session,
     pressButton: async id => pressed.push(id),
     runMacro: async id => pressed.push(id)
@@ -170,7 +162,6 @@ test('Control4 only runs custom buttons and macros after confirmation', async ()
 test('Watch and Listen expose choices without changing the room until a source is pressed', async () => {
   const calls = []
   const api = {
-    getEnabled: async () => true,
     connect: async () => session,
     getRoom: async id => { calls.push(['room', id]); return structuredClone(room22) },
     selectSource: async options => {
@@ -206,7 +197,6 @@ test('Watch and Listen expose choices without changing the room until a source i
 
 test('Control4 reports connection failures and stays on the address form', async () => {
   const api = {
-    getEnabled: async () => true,
     connect: async () => { throw new Error('connect ECONNREFUSED 192.168.1.20:5020') }
   }
   const { element } = setup(api)
@@ -219,7 +209,6 @@ test('Control4 reports connection failures and stays on the address form', async
 
 test('Control4 prefills the last controller address when enabled', async () => {
   const api = {
-    getEnabled: async () => true,
     getSavedController: async () => ({ host: '10.0.0.5', port: 5021 })
   }
   const { element } = setup(api)
@@ -232,7 +221,6 @@ test('Control4 room power and volume controls follow the room status', async () 
   const calls = []
   const on = { on: true, videoId: null, audioId: 95, volume: 40, muted: false, discreteVolume: true, discreteMute: true }
   const api = {
-    getEnabled: async () => true,
     connect: async () => session,
     getRoom: async () => ({ ...structuredClone(room22), status: { ...on } }),
     setMuted: async options => { calls.push(['mute', options.muted]); return { ...on, muted: options.muted } },
@@ -272,7 +260,6 @@ test('the mixer targets each room, including audio-only and relative-volume room
   const relative = { on: true, volume: null, discreteVolume: false, discreteMute: false, muteKey: { remoteId: 52, keyId: 139 } }
   const other = { id: 21, name: 'Room 1.1' }
   const api = {
-    getEnabled: async () => true,
     connect: async () => ({ ...session, rooms: [...session.rooms, other] }),
     getRoomStatuses: async () => [{ id: 22, status }, { id: 21, status: relative }],
     getRoom: async id => id === 22 ? { ...room22, video: [], status } : { ...room22, ...other, status: relative },
@@ -313,7 +300,6 @@ test('remotes follow the active source, retain room devices and confirm direct p
   const tv = { id: 52, name: 'TV', source: false, keys: [{ id: 101, name: 'Power On' }, { id: 113, name: 'Up' }] }
   const on = { ...room22.status, on: true, videoId: 40 }
   const api = {
-    getEnabled: async () => true,
     connect: async () => session,
     getRoom: async () => ({ ...room22, remotes: [tv, player] }),
     selectSource: async () => on,
@@ -350,7 +336,6 @@ test('remotes follow the active source, retain room devices and confirm direct p
 test('room updates pause outside Control4 and resume on return without interrupting a connection', async () => {
   const initial = Promise.withResolvers()
   const api = {
-    getEnabled: async () => true,
     connect: async () => session,
     getRoomStatuses: () => initial.promise,
     disconnect: async () => {}
@@ -398,7 +383,6 @@ test('room updates pause outside Control4 and resume on return without interrupt
 test('a slow room update cannot overlap another poll or undo a newer command', async () => {
   const on = { ...room22.status, on: true }
   const api = {
-    getEnabled: async () => true,
     connect: async () => session,
     getRoom: async () => ({ ...room22, status: on }),
     roomOff: async () => room22.status
@@ -423,7 +407,6 @@ test('a slow room update cannot overlap another poll or undo a newer command', a
 test('updates preserve a volume edit while keeping other controls in sync', async () => {
   const on = { on: true, volume: 40, discreteVolume: true, discreteMute: true }
   const api = {
-    getEnabled: async () => true,
     connect: async () => session,
     getRoom: async () => ({ ...room22, status: on }),
     setVolume: async ({ level }) => ({ ...on, volume: level })
@@ -455,7 +438,7 @@ test('updates preserve a volume edit while keeping other controls in sync', asyn
 })
 
 test('a failed poll flags stale state and stops until a successful retry', async () => {
-  const api = { getEnabled: async () => true, connect: async () => session }
+  const api = { connect: async () => session }
   const { element, tab, timers, tick } = setup(api)
   await settle()
   tab.setAttribute('aria-pressed', 'true')

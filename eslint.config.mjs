@@ -6,7 +6,7 @@ export default [
     ignores: ['dist/**', 'node_modules/**']
   },
   {
-    files: ['**/*.js', '**/*.cjs'],
+    files: ['**/*.js', '**/*.cjs', '**/*.mjs'],
     languageOptions: {
       ecmaVersion: 'latest',
       sourceType: 'commonjs',
@@ -16,5 +16,9 @@ export default [
       }
     },
     rules: js.configs.recommended.rules
+  },
+  {
+    files: ['**/*.mjs'],
+    languageOptions: { sourceType: 'module' }
   }
 ]

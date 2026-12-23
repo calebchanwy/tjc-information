@@ -10,7 +10,6 @@
     <link rel="stylesheet" href="../node_modules/quill/dist/quill.core.css">
     <link rel="stylesheet" href="styles/identity.css">
     <link rel="stylesheet" href="styles/presentation.css">
-    <link rel="stylesheet" href="integrations/control4/styles.css">
     <link rel="stylesheet" href="styles/schedule.css">
   </head>
   <body class="admin-page bg-slate-100 text-slate-800">
@@ -46,14 +45,16 @@
             <span class="nav-label" data-i18n="tabs.Personalisation">Personalisation</span>
           </button>
 
-          <button type="button" data-tab="Control4" hidden title="Control4" data-i18n-title="tabs.Control4" class="nav-tab flex w-full items-center gap-3 rounded-lg px-4 py-3 text-left text-slate-200 transition hover:bg-white/5">
-            <span class="inline-flex h-7 w-7 items-center justify-center rounded-md bg-white/10">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-5 w-5" aria-hidden="true">
-                <rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 15h4"/>
-              </svg>
-            </span>
-            <span class="nav-label" data-i18n="tabs.Control4">Control4</span>
-          </button>
+          <template id="integration-tab">
+            <button type="button" hidden aria-pressed="false" class="nav-tab flex w-full items-center gap-3 rounded-lg px-4 py-3 text-left text-slate-200 transition hover:bg-white/5">
+              <span class="inline-flex h-7 w-7 items-center justify-center rounded-md bg-white/10">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-5 w-5" aria-hidden="true">
+                  <path />
+                </svg>
+              </span>
+              <span class="nav-label"></span>
+            </button>
+          </template>
 
           <button type="button" data-tab="Settings" title="Settings" data-i18n-title="tabs.Settings" class="nav-tab flex w-full items-center gap-3 rounded-lg px-4 py-3 text-left text-slate-200 transition hover:bg-white/5">
             <span class="inline-flex h-7 w-7 items-center justify-center rounded-md bg-white/10">
@@ -103,7 +104,6 @@
     <script src="tabs/editor-slide-order.js"></script>
     <script src="tabs/service-controls.js"></script>
     <script src="tabs/personalisation.js"></script>
-    <script src="integrations/control4/panel.js"></script>
     <script src="tabs/settings.js"></script>
     <script src="tabs/schedule.js"></script>
     <script src="admin.js"></script>

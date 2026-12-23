@@ -28,7 +28,7 @@ function sourceFiles(directory = src) {
   return fs.readdirSync(directory, { withFileTypes: true }).flatMap(entry => {
     const file = path.join(directory, entry.name)
     if (entry.isDirectory()) return ['styles', 'i18n'].includes(entry.name) ? [] : sourceFiles(file)
-    return /\.(?:js|html)$/.test(entry.name) ? [file] : []
+    return /\.(?:m?js|html)$/.test(entry.name) || entry.name === 'manifest.json' ? [file] : []
   })
 }
 
@@ -151,6 +151,7 @@ test('every phrase the Control Center and projector use exists', () => {
   const used = new Set()
   for (const file of sourceFiles()) {
     const text = fs.readFileSync(file, 'utf8')
+    if (path.basename(file) === 'manifest.json') used.add(`tabs.${JSON.parse(text).tab}`)
     for (const [, key] of text.matchAll(/data-i18n(?:-(?:title|aria-label|placeholder|alt))?="([^"]+)"/g)) used.add(key)
     for (const [, key] of text.matchAll(/['"]([A-Za-z][A-Za-z0-9]*\.[\w-]+)['"]/g)) {
       if (namespaces.has(key.split('.')[0]) && key !== 'youtube.com') used.add(key)
