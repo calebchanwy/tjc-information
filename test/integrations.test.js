@@ -45,7 +45,8 @@ test('only the Control Center main frame receives specific methods from the bund
     for (const frame of others) assert.equal(Object.hasOwn(frame.electronAPI, method), false)
   }
   assert.throws(() => handlers.get('integrations:list')({}), /Control Center/)
-  const [{ api, id }] = await extended.loadIntegrations()
+  const catalog = await extended.loadIntegrations()
+  const { api, id } = catalog.find(entry => entry.id === 'control4')
   assert.equal(id, 'control4')
   assert.equal(api.invoke, undefined)
   assert.equal(api.sendToDevice, undefined)
@@ -55,6 +56,15 @@ test('only the Control Center main frame receives specific methods from the bund
   assert.deepEqual(await api.getState(), { enabled: true, connected: false })
   await assert.rejects(invoke('integrations:call', id, 'constructor'), /Unknown/)
   await assert.rejects(invoke('integrations:call', 'missing', 'setEnabled', true), /Unknown/)
+
+  const camera = catalog.find(entry => entry.id === 'obsbot').api
+  await assert.rejects(camera.listCameras(), /disabled/)
+  await camera.setEnabled(true)
+  assert.deepEqual(await camera.getState(), { enabled: true, connected: false })
+  await assert.rejects(camera.connect('unknown'), /camera/i)
+  await assert.rejects(invoke('integrations:call', 'obsbot', 'write'), /Unknown/)
+  await camera.setEnabled(false)
+  assert.equal((await api.getState()).enabled, true)
 })
 
 test('a failed module and a slow command do not block other integrations or shutdown', async t => {

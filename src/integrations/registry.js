@@ -1,5 +1,6 @@
 const bundled = {
-  control4: () => require('./control4/ipc')
+  control4: () => require('./control4/ipc'),
+  obsbot: () => require('./obsbot/ipc')
 }
 
 function registerIntegrations({ ipcMain, isAdminFrame, store, modules = bundled }) {
