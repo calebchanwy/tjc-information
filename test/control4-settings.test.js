@@ -5,16 +5,18 @@ const path = require('node:path')
 const { validateDeviceSettings } = require('../src/device-settings')
 const { createSettingsStore } = require('../src/settings-store')
 
-test('Control4 settings validate the enabled flag and controller address and preserves older device settings', () => {
+test('legacy Control4 preferences migrate without enabling profiles that only remember an address', () => {
   const old = { projectorDisplayId: null, projectorAspectRatio: 'auto' }
   assert.deepEqual(validateDeviceSettings(old), old)
-  assert.deepEqual(validateDeviceSettings({ ...old, control4Enabled: true }), { ...old, control4Enabled: true })
-  assert.throws(() => validateDeviceSettings({ ...old, control4Enabled: 'true' }), /Control4/)
+  assert.deepEqual(validateDeviceSettings({ ...old, control4Enabled: true }),
+    { ...old, integrations: { control4: { enabled: true } } })
+  assert.throws(() => validateDeviceSettings({ ...old, control4Enabled: 'true' }), /control4/)
   const controller = { host: '192.168.1.20', port: 5020 }
   assert.deepEqual(validateDeviceSettings({ ...old, control4Controller: { ...controller, extra: 1 } }),
-    { ...old, control4Controller: controller })
+    { ...old, integrations: { control4: { enabled: false, endpoint: controller } } })
   for (const invalid of [null, { host: '', port: 5020 }, { host: 'a b', port: 5020 }, { host: '192.168.1.20', port: 0 }, { host: '192.168.1.20', port: '5020' }]) {
-    assert.throws(() => validateDeviceSettings({ ...old, control4Controller: invalid }), /Control4 controller/)
+    assert.throws(() => validateDeviceSettings({ ...old, control4Controller: invalid }), /control4 address/)
+    assert.throws(() => validateDeviceSettings({ ...old, integrations: { control4: { enabled: true, endpoint: invalid } } }), /control4 address/)
   }
 })
 
@@ -37,17 +39,17 @@ test('Control4 enabled state and controller address persist even before presenta
   try {
     const directory = path.join(__dirname, 'control4-test-profile')
     const first = createSettingsStore(directory)
-    assert.equal(first.load().device.control4Enabled, undefined)
-    first.setControl4Enabled(true)
-    assert.equal(first.device.control4Enabled, true)
+    assert.equal(first.load().device.integrations, undefined)
+    first.updateIntegration('control4', { enabled: true })
+    assert.equal(first.device.integrations.control4.enabled, true)
     const second = createSettingsStore(directory)
-    assert.equal(second.load().device.control4Enabled, true)
-    second.setControl4Enabled(false)
-    second.setControl4Controller({ host: '192.168.1.20', port: 5020 })
-    const third = createSettingsStore(directory).load().device
-    assert.equal(third.control4Enabled, false)
-    assert.deepEqual(third.control4Controller, { host: '192.168.1.20', port: 5020 })
-    assert.throws(() => second.setControl4Enabled('false'), /Control4/)
+    assert.equal(second.load().device.integrations.control4.enabled, true)
+    second.updateIntegration('control4', { endpoint: { host: '192.168.1.20', port: 5020 } })
+    second.updateIntegration('control4', { enabled: false })
+    const third = createSettingsStore(directory).load().device.integrations.control4
+    assert.equal(third.enabled, false)
+    assert.deepEqual(third.endpoint, { host: '192.168.1.20', port: 5020 })
+    assert.throws(() => second.updateIntegration('control4', { enabled: 'false' }), /control4/)
   } finally {
     Object.assign(fs, originals)
   }

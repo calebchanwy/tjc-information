@@ -156,15 +156,12 @@ function createSettingsStore(directory) {
       desired = next
       return enqueueWrite(++writeVersion, next)
     },
-    setControl4Enabled(enabled) {
-      if (typeof enabled !== 'boolean') throw new Error('Invalid Control4 enabled setting.')
+    updateIntegration(id, changes) {
       if (!current) throw new Error('Settings could not be loaded')
-      const device = validateDeviceSettings({ ...this.device, control4Enabled: enabled })
-      persist({ format, controls: desired?.controls ?? current.controls, device })
-    },
-    setControl4Controller({ host, port }) {
-      if (!current) throw new Error('Settings could not be loaded')
-      const device = validateDeviceSettings({ ...this.device, control4Controller: { host, port } })
+      if (typeof id !== 'string' || !record(changes)) throw new Error('Invalid integration settings.')
+      const integrations = this.device.integrations ?? {}
+      const options = { enabled: false, ...integrations[id], ...changes }
+      const device = validateDeviceSettings({ ...this.device, integrations: { ...integrations, [id]: options } })
       persist({ format, controls: desired?.controls ?? current.controls, device })
     },
     exportTo(destination) {

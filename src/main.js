@@ -45,10 +45,10 @@ createControl4IPC({
   isAdminFrame: event => isAdminFrame(event) &&
     event.senderFrame.url === pathToFileURL(path.join(__dirname, 'admin.html')).href,
   backend: control4,
-  getEnabled: () => store.device?.control4Enabled === true,
-  setEnabled: enabled => store.setControl4Enabled(enabled),
-  getController: () => store.device?.control4Controller,
-  setController: address => store.setControl4Controller(address)
+  getEnabled: () => store.device?.integrations?.control4?.enabled === true,
+  setEnabled: enabled => store.updateIntegration('control4', { enabled }),
+  getController: () => store.device?.integrations?.control4?.endpoint,
+  setController: endpoint => store.updateIntegration('control4', { endpoint })
 })
 const pdfFiles = createPDFFiles({
   dialog,

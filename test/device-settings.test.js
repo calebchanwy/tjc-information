@@ -129,6 +129,33 @@ test('saved slides, preferences and projector survive restart and a backup round
   assert.deepEqual(readBackup(path.join(directory, 'before-restore.json')), changed)
 })
 
+test('presentation saves and backups preserve settings for integrations absent from the running edition', async t => {
+  const directory = temporaryProfile(t)
+  const file = path.join(directory, 'backup.json')
+  const endpoint = { host: 'director.local', port: 5020 }
+  const other = { enabled: true, options: { scene: 'Welcome' } }
+  fs.writeFileSync(path.join(directory, 'profile.json'), JSON.stringify({
+    format: 'tjc-information/1', controls: savedSlides(),
+    device: { projectorDisplayId: 7, control4Enabled: true, control4Controller: endpoint, integrations: { other } }
+  }))
+  const store = createSettingsStore(directory)
+  store.load()
+  store.clearSession()
+  await store.saveDeviceAsync({ projectorDisplayId: 9 })
+  store.exportTo(file)
+  const backup = readBackup(file)
+  assert.deepEqual(backup.device.integrations, { control4: { enabled: true, endpoint }, other })
+  assert.equal(Object.hasOwn(backup.device, 'control4Enabled'), false)
+  const pending = store.saveAsync({ ...savedSlides(), language: 'en' })
+  store.updateIntegration('control4', { enabled: false })
+  await pending
+  const saved = createSettingsStore(directory).load()
+  assert.equal(saved.controls.language, 'en')
+  assert.deepEqual(saved.device.integrations, { control4: { enabled: false, endpoint }, other })
+  store.restore(backup)
+  assert.deepEqual(createSettingsStore(directory).load(), backup)
+})
+
 test('settings rejects invalid projector language pairs without changing the saved profile', t => {
   const store = createSettingsStore(temporaryProfile(t))
   store.load()

@@ -19,22 +19,37 @@ function validateDeviceSettings(settings) {
   }
   const { projectorDisplayId, projectorAspectRatio = 'auto' } = settings
   if (!projectorRatios.includes(projectorAspectRatio)) throw new Error('Invalid saved projector aspect ratio.')
-  if (settings.control4Enabled !== undefined && typeof settings.control4Enabled !== 'boolean') {
-    throw new Error('Invalid saved Control4 enabled setting.')
+  const device = { projectorDisplayId, projectorAspectRatio }
+  const { integrations = {}, control4Enabled, control4Controller } = settings
+  if (!record(integrations)) throw new Error('Invalid saved integrations.')
+  const entries = { ...integrations }
+  // Migrate pre-edition profiles even when opening them in Standard.
+  if (!Object.hasOwn(entries, 'control4') && (control4Enabled !== undefined || control4Controller !== undefined)) {
+    entries.control4 = { enabled: control4Enabled === undefined ? false : control4Enabled }
+    if (control4Controller !== undefined) entries.control4.endpoint = control4Controller
   }
-  const controller = settings.control4Controller
-  if (controller !== undefined && !validController(controller)) throw new Error('Invalid saved Control4 controller address.')
-  return {
-    projectorDisplayId, projectorAspectRatio,
-    ...(settings.control4Enabled === undefined ? {} : { control4Enabled: settings.control4Enabled }),
-    ...(controller === undefined ? {} : { control4Controller: { host: controller.host, port: controller.port } })
+  for (const [id, options] of Object.entries(entries)) {
+    if (!/^[a-z][a-z0-9-]*$/.test(id) || !record(options) || typeof options.enabled !== 'boolean') {
+      throw new Error(`Invalid saved integration settings for ${id}.`)
+    }
+    if (options.endpoint !== undefined) {
+      if (!validEndpoint(options.endpoint)) throw new Error(`Invalid saved ${id} address.`)
+      const { host, port } = options.endpoint
+      entries[id] = { ...options, endpoint: { host, port } }
+    }
   }
+  if (Object.keys(entries).length) device.integrations = entries
+  return device
 }
 
-function validController(controller) {
-  const { host } = controller ?? {}
+function record(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+function validEndpoint(endpoint) {
+  const { host, port } = endpoint ?? {}
   return typeof host === 'string' && host.length > 0 && host.length <= 253 && [...host].every(char => char > ' ' && char !== '\x7f') &&
-    Number.isInteger(controller.port) && controller.port >= 1 && controller.port <= 65535
+    Number.isInteger(port) && port >= 1 && port <= 65535
 }
 
 function selectDisplay(displays, savedId) {
