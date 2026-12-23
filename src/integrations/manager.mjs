@@ -1,3 +1,5 @@
+import { createPanelRefresh } from './panel-refresh.mjs'
+
 const i18n = window.I18n
 const settingsTab = document.querySelector('[data-tab="Settings"]')
 
@@ -25,7 +27,7 @@ async function loadPanel(entry, tab, onBusy) {
     if (panel?.dataset.tabPanel !== entry.tab) throw new Error(`Missing panel for ${entry.id}`)
     i18n.apply(panel)
     document.getElementById('tab-content').append(panel)
-    return await window.adminTabModules[entry.tab].init({ api: entry.api, tab, onBusy })
+    return await window.adminTabModules[entry.tab].init({ api: entry.api, tab, onBusy, createPanelRefresh })
   } catch (error) {
     panel?.remove()
     link.remove()

@@ -3,6 +3,7 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
+const { createPanelRefresh } = require('../src/integrations/panel-refresh.mjs')
 
 function setup(api, { confirm = () => true } = {}) {
   class Element {
@@ -74,9 +75,12 @@ function setup(api, { confirm = () => true } = {}) {
     createElement: tag => new Element(tag),
     addEventListener: (name, listener) => { events[name] = listener }
   }
+  window.document = document
   const context = vm.createContext({ window, document })
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/integrations/control4/panel.js'), 'utf8'), context)
-  const panel = window.adminTabModules.Control4.init({ api, tab, onBusy() {} })
+  const panel = window.adminTabModules.Control4.init({
+    api, tab, onBusy() {}, createPanelRefresh: options => createPanelRefresh(options, window)
+  })
   const ready = panel.enable()
   return { element: id => element(`control4-${id}`), tab, document, events, timers, tick, panel, ready }
 }

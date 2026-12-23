@@ -1,7 +1,7 @@
 window.adminTabModules = window.adminTabModules || {}
 window.adminTabModules.Control4 = { init: initControl4 }
 
-function initControl4({ api, tab, onBusy }) {
+function initControl4({ api, tab, onBusy, createPanelRefresh }) {
   const i18n = window.I18n
   const get = id => document.getElementById(`control4-${id}`)
   const status = get('status')
@@ -15,9 +15,6 @@ function initControl4({ api, tab, onBusy }) {
   let session = null
   let current = null
   let updateRoomVolume
-  let refreshTimer
-  let refreshVersion = 0
-  let polling = false
 
   function message(key, error = false, params) {
     i18n.setText(status, key, params)
@@ -173,38 +170,22 @@ function initControl4({ api, tab, onBusy }) {
     i18n.setText(get('room-help'), !hasSources ? 'control4.noChoices' : state.on ? 'control4.switchHelp' : 'control4.roomHelp')
     updateRemotes(room)
   }
-  async function refreshStatuses(version) {
-    const snapshot = await api.getRoomStatuses()
-    if (version !== undefined && version !== refreshVersion) return
+  function showStatuses(snapshot) {
     for (const { id, status: state } of snapshot) showStatus(rooms.get(id), state)
     connection.hidden = false
     if (status.dataset.i18n === 'control4.refreshFailed') message('')
   }
-  function canPoll() {
-    return !busy && !polling && session && rooms.size && !document.hidden && tab.getAttribute('aria-pressed') === 'true'
+  async function refreshStatuses() {
+    showStatuses(await api.getRoomStatuses())
   }
-  function scheduleRefresh(immediate = false) {
-    // Only background reads expire on a tab change or a new command.
-    const version = ++refreshVersion
-    if (refreshTimer !== undefined) window.clearTimeout(refreshTimer)
-    if (!canPoll()) return
-    refreshTimer = window.setTimeout(async () => {
-      if (version !== refreshVersion || !canPoll()) return
-      polling = true
-      try {
-        await refreshStatuses(version)
-      } catch (error) {
-        if (version === refreshVersion) {
-          connection.hidden = true
-          message('control4.refreshFailed', true, { error: error.message })
-          return
-        }
-      } finally {
-        polling = false
-      }
-      scheduleRefresh(version !== refreshVersion)
-    }, immediate ? 0 : 8000)
-  }
+  const scheduleRefresh = createPanelRefresh({
+    tab, ready: () => !busy && session && rooms.size,
+    read: () => api.getRoomStatuses(), render: showStatuses,
+    onError(error) {
+      connection.hidden = true
+      message('control4.refreshFailed', true, { error: error.message })
+    }
+  })
   async function refresh() {
     await refreshStatuses()
     if (!current && rooms.size) {
@@ -466,8 +447,6 @@ function initControl4({ api, tab, onBusy }) {
   for (const page of pages) get(`show-${page}`).addEventListener('click', () => showPage(page))
   for (const [id, kind] of activities) get(id).addEventListener('click', () => showActivity(kind))
   get('remote').addEventListener('click', () => showActivity('remotes'))
-  document.addEventListener('visibilitychange', () => scheduleRefresh(true))
-  document.addEventListener('admin-tab-change', () => scheduleRefresh(true))
   return {
     enable: restoreController,
     disable() {

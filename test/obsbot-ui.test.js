@@ -3,6 +3,7 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
+const { createPanelRefresh } = require('../src/integrations/panel-refresh.mjs')
 
 const directory = path.join(__dirname, '../src/integrations/obsbot')
 const markup = fs.readFileSync(path.join(directory, 'panel.html'), 'utf8')
@@ -51,8 +52,13 @@ function setup(api) {
   const tab = { active: true, getAttribute() { return String(this.active) } }
   const timers = new Set()
   const window = {
+    document,
     confirm: () => true,
-    setTimeout(callback) { timers.add(callback); return callback },
+    setTimeout(callback, delay) {
+      const timer = { callback, delay }
+      timers.add(timer)
+      return timer
+    },
     clearTimeout: id => timers.delete(id),
     I18n: {
       t: key => key,
@@ -64,13 +70,16 @@ function setup(api) {
   function Option(text, value) { this.text = text; this.value = value }
   vm.runInNewContext(script, { window, document, Option, console })
   const busy = []
-  const panel = window.adminTabModules.OBSBOT.init({ api, tab, onBusy: value => busy.push(value) })
+  const panel = window.adminTabModules.OBSBOT.init({
+    api, tab, onBusy: value => busy.push(value), createPanelRefresh: options => createPanelRefresh(options, window)
+  })
   panel.enable()
-  function tick() {
+  function tick(delay = 1200) {
     assert.equal(timers.size, 1)
-    const [callback] = timers
-    timers.delete(callback)
-    return callback()
+    const [timer] = timers
+    assert.equal(timer.delay, delay)
+    timers.delete(timer)
+    return timer.callback()
   }
   return { get, panel, timers, tick, document, tab, busy }
 }
@@ -159,19 +168,61 @@ test('a late refresh cannot replace a newer command, poll a hidden tab or reopen
   read.resolve(tiny)
   await pending
   assert.equal(get('zoom').valueAsNumber, 160)
+  assert.equal([...timers][0].delay, 1200)
   tab.active = false
   document.fire('admin-tab-change')
   assert.equal(timers.size, 0)
   tab.active = true
   document.fire('admin-tab-change')
   read = Promise.withResolvers()
-  const last = tick()
+  const last = tick(0)
   panel.disable()
   panel.enable()
   read.resolve(tiny)
   await last
   assert.equal(get('controls').hidden, true)
   assert.equal(timers.size, 0)
+})
+
+test('a camera read spanning a tab switch is discarded and refreshed on return', async () => {
+  const first = Promise.withResolvers()
+  let reads = 0
+  const { get, tick, tab, document } = setup({
+    connect: () => tiny,
+    refresh: () => ++reads === 1 ? first.promise : { ...tiny, tracking: 2 }
+  })
+  await get('connect').fire()
+  const pending = tick()
+  tab.active = false
+  document.fire('admin-tab-change')
+  tab.active = true
+  document.fire('admin-tab-change')
+  first.resolve({ ...tiny, asleep: true })
+  await pending
+  assert.equal(get('layout').hidden, false)
+  await tick(0)
+  assert.equal(get('tracking').value, '2')
+  document.hidden = true
+  await tick(8000)
+  assert.equal(reads, 2)
+})
+
+test('hiding the document pauses reads without forgetting an explicit camera connection', async () => {
+  const camera = Promise.withResolvers()
+  const { get, tick, timers, document } = setup({
+    connect: () => camera.promise, refresh: () => ({ ...tiny, asleep: true })
+  })
+  const connecting = get('connect').fire()
+  document.hidden = true
+  document.fire('visibilitychange')
+  camera.resolve(tiny)
+  await connecting
+  assert.equal(get('controls').hidden, false)
+  assert.equal(timers.size, 0)
+  document.hidden = false
+  document.fire('visibilitychange')
+  await tick(0)
+  assert.equal(get('layout').hidden, true)
 })
 
 test('disabling during discovery discards results; connection loss restores the search and the Settings switch', async () => {

@@ -1,7 +1,7 @@
 window.adminTabModules = window.adminTabModules || {}
 window.adminTabModules.OBSBOT = { init: initOBSBOT }
 
-function initOBSBOT({ api, tab, onBusy }) {
+function initOBSBOT({ api, tab, onBusy, createPanelRefresh }) {
   const i18n = window.I18n
   const get = id => document.getElementById(`obsbot-${id}`)
   const status = get('status')
@@ -13,9 +13,11 @@ function initOBSBOT({ api, tab, onBusy }) {
   let busy = false
   let editing
   let slotToSave
-  let timer
-  let reading = false
   let revision = 0
+  const schedule = createPanelRefresh({
+    tab, ready: () => enabled && state && !busy && !dialog.open,
+    read: () => api.refresh(), render, onError: failed
+  })
 
   function message(key, params, error = false) {
     i18n.setText(status, key, params)
@@ -26,7 +28,7 @@ function initOBSBOT({ api, tab, onBusy }) {
     revision++
     state = null
     editing = null
-    window.clearTimeout(timer)
+    schedule()
     dialog.close()
     viewName.value = ''
     camera.replaceChildren()
@@ -37,34 +39,17 @@ function initOBSBOT({ api, tab, onBusy }) {
     get('find').classList.add('primary')
   }
 
-  async function failed(error, version) {
-    if (version !== revision) return
+  async function failed(error, current) {
+    if (!current()) return
     const connection = await api.getState().catch(reason => {
       console.error('Unable to check the OBSBOT connection', reason)
     })
-    if (version !== revision) return
+    if (!current()) return
     if (connection?.connected === false) reset()
     else if (state) render(state)
     const detail = error.message.replace(/^Error invoking remote method 'integrations:call': (?:Error: )?/, '')
     message('obsbot.failed', { error: detail }, true)
-  }
-
-  function schedule(delay = 8000) {
-    window.clearTimeout(timer)
-    if (!enabled || !state || busy || reading || dialog.open || document.hidden || tab.getAttribute('aria-pressed') !== 'true') return
-    timer = window.setTimeout(async () => {
-      const version = revision
-      reading = true
-      try {
-        const next = await api.refresh()
-        if (version === revision && !dialog.open) render(next)
-      } catch (error) {
-        await failed(error, version)
-      } finally {
-        reading = false
-        schedule()
-      }
-    }, delay)
+    return Boolean(state)
   }
 
   async function run(action, update = render, progress = '') {
@@ -72,7 +57,7 @@ function initOBSBOT({ api, tab, onBusy }) {
     const version = ++revision
     const focused = document.activeElement
     busy = true
-    window.clearTimeout(timer)
+    schedule()
     onBusy(true)
     get('setup').disabled = get('controls').disabled = true
     message(progress)
@@ -80,7 +65,7 @@ function initOBSBOT({ api, tab, onBusy }) {
       const result = await action()
       if (version === revision) update(result)
     } catch (error) {
-      await failed(error, version)
+      await failed(error, () => version === revision)
     } finally {
       busy = false
       get('setup').disabled = get('controls').disabled = false
@@ -137,7 +122,7 @@ function initOBSBOT({ api, tab, onBusy }) {
       i18n.setText(get('save-title'), name === null ? 'obsbot.saveView' : 'obsbot.replaceView', { slot })
       dialog.showModal()
       viewName.select()
-      window.clearTimeout(timer)
+      schedule()
     })
     return { slot, preset, view, save }
   })
@@ -233,8 +218,6 @@ function initOBSBOT({ api, tab, onBusy }) {
       message('obsbot.saved', { slot })
     })
   })
-  document.addEventListener('admin-tab-change', () => schedule(0))
-  document.addEventListener('visibilitychange', () => schedule(0))
   return {
     enable() { enabled = true },
     disable() {

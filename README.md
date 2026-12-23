@@ -172,8 +172,13 @@ and assets in `src/integrations/<id>/`, not in the core tabs or preload.
    `{ host, port }`. Validate any module-specific fields before using them.
 4. Supply `styles.css`, a hidden `.tab-panel` in `panel.html` with a matching
    `data-tab-panel`, and `panel.js`. Register `window.adminTabModules[tab].init`
-   to accept `{ api, tab, onBusy }` and return `enable()` and `disable()`.
+   to accept `{ api, tab, onBusy, createPanelRefresh }` and return `enable()` and `disable()`.
    Restore local preferences on enable; clear UI state and timers on disable.
+   For background reads, use [createPanelRefresh](src/integrations/panel-refresh.mjs)
+   with `{ tab, ready, read, render, onError }`. Call the returned scheduler
+   when readiness changes or a command starts or finishes. Only the visible
+   panel polls, and a newer request supersedes a pending read. Return `true`
+   from `onError` to retry; otherwise polling waits for the next request.
 5. Add a lazy loader to [the registry](src/integrations/registry.js). There
    is no filesystem plugin discovery or third-party installation. Test the
    actions with simulated equipment and check both builds. Electron Builder
