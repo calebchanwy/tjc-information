@@ -9,7 +9,7 @@ const groups = [
     ['pdf.html', 'PDF documents'], ['google-slides.html', 'Websites and videos']
   ]],
   ['Run the service', [['displaying.html', 'Display and update'], ['remote.html', 'Phone or tablet remote'],
-    ['control4.html', 'Control4 room control']]],
+    ['control4.html', 'Control4 room control (Extended)']]],
   ['Maintain', [['settings.html', 'Settings, updates and backups']]]
 ]
 const guideNav = sidebar.querySelector('nav')

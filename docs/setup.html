@@ -8,14 +8,20 @@
     <h1>Install and connect</h1>
     <p>Use the computer running the service. Ordinary slides and local PDFs work offline; online embeds and update checks need internet.</p>
     <h2 id="install">1. Install the correct download</h2>
-    <p>Open the <a href="https://github.com/calebchanwy/tjc-information/releases/latest">latest release</a> and choose an installer, not source code.</p>
+    <p>Open the <a href="https://github.com/calebchanwy/tjc-information/releases/latest">latest release</a> and choose an installer, not source code. If you need Control4, use a release that lists an Extended download. Older releases have only one column.</p>
+    <ul>
+      <li><strong>Standard</strong> includes presentations, PDFs, web embeds and the phone remote. Choose <code>TJC-Information-X.Y.Z-&hellip;</code>.</li>
+      <li><strong>Extended</strong> adds optional device integrations such as <a href="control4.html">Control4</a>. Choose <code>TJC-Information-Extended-X.Y.Z-&hellip;</code>, then <a href="settings.html#integrations">enable only what you need</a>.</li>
+    </ul>
+    <p>Choose the row for your computer:</p>
     <ul>
       <li><strong>Windows 10/11:</strong> check Settings &rarr; System &rarr; About &rarr; System type. Run <code>-win-x64.exe</code> for Intel/AMD or <code>-win-arm64.exe</code> for Arm.</li>
       <li><strong>Mac:</strong> check Apple menu &rarr; About This Mac. Open <code>-mac-arm64.dmg</code> for Apple silicon or <code>-mac-x64.dmg</code> for Intel; drag the app to Applications.</li>
       <li><strong>Linux:</strong> install <code>-linux-amd64.deb</code> on Debian/Ubuntu, or make <code>-linux-x86_64.AppImage</code> executable and open it.</li>
     </ul>
-    <figure><a href="images/downloads.png"><img src="images/downloads.png" alt="Example GitHub release downloads; choose the installer matching your system."></a><figcaption>Illustrative release download list. Use the latest version, not the version pictured.</figcaption></figure>
-    <aside>Installers are unsigned; Mac downloads are not notarized. Use only this repository with your organisation's approval. Ask your administrator about publisher warnings; follow <a href="https://support.apple.com/en-us/102445">Apple's guidance</a> on Mac. Do not bypass a damaged-app warning.</aside>
+    <figure><a href="images/downloads.png"><img src="images/downloads.png" alt="Example download table with Standard and Extended columns for Windows, Mac and Linux."></a><figcaption>X.Y.Z stands for the release version. Use the column for your edition.</figcaption></figure>
+    <p>Install one edition at a time. To switch, <a href="settings.html#backups">back up</a>, quit and replace the app with the other edition using the same account. Keep the app data. Both use the same saved slides and settings. Standard keeps integration preferences but cannot connect to the devices.</p>
+    <aside>Downloads are not signed by a verified publisher. Mac downloads are not notarized. Use only this repository with your organisation's approval. Ask your administrator about publisher warnings; follow <a href="https://support.apple.com/en-us/102445">Apple's guidance</a> on Mac. Do not bypass a damaged-app warning.</aside>
     <h2 id="projector">2. Extend your display and select the projector</h2>
     <p>Connect and power on the projector. In your operating system, choose <strong>Extend</strong>, not mirroring: Windows <kbd>Win</kbd> + <kbd>P</kbd>; Mac System Settings &rarr; Displays. Open the app, then Settings &rarr; Projector and preview &rarr; Projector monitor &rarr; <strong>Apply &amp; save</strong>.</p>
     <figure><a href="images/guide-settings-languages-display.png"><img src="images/guide-settings-languages-display.png" alt="App settings for projector monitor and preview aspect ratios."></a><figcaption>Choose your external screen; display names depend on your computer. OS display controls are outside the app.</figcaption></figure>
