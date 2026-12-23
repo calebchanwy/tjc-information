@@ -100,11 +100,11 @@ The GitHub Pages workflow publishes the static guides from `docs/` on pushes to
   can also expose onboard presets, tracking, HDR and sleep/wake. No OBSBOT
   Center, account or network connection is required. Use your video app for
   the picture; the Control Center does not capture video or audio.
-- **Extended:** connect equipment, then use **Settings → Integrations →
-  Automations**. For example, show Hymnal to recall one OBSBOT view and
-  Service hymns to recall another, or use a Control4 button to show a slide.
-  Desktop and paired remote output changes count. Only device commands made
-  in the app count, and automatic actions never start another rule.
+- **Extended v1.6.3 or later:** connect equipment, then use **Settings →
+  Integrations → Automations**. For example, show Hymnal to recall one OBSBOT
+  view and Service hymns to recall another, or use a Control4 button to show a
+  slide. Desktop and paired remote output changes count. Only device commands
+  made in the app count, and automatic actions never start another rule.
 
 ## Updates and backups
 
