@@ -1,6 +1,6 @@
 const net = require('node:net')
-const { createSoapConnection, DEFAULT_PORT } = require('./control4-soap')
-const { readProject, readSources, readRoomStatus, readVersion, readButtonProgram } = require('./control4-project')
+const { createSoapConnection, DEFAULT_PORT } = require('./soap')
+const { readProject, readSources, readRoomStatus, readVersion, readButtonProgram } = require('./project')
 
 const SOURCE_KINDS = { video: 'SELECT_VIDEO_DEVICE', audio: 'SELECT_AUDIO_DEVICE' }
 const VOLUME_STEPS = { up: 'PULSE_VOL_UP', down: 'PULSE_VOL_DOWN' }

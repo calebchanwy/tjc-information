@@ -1,7 +1,7 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
-const { parseXML, escapeXML } = require('../src/control4-xml')
-const { createControl4, validateAddress } = require('../src/control4')
+const { parseXML, escapeXML } = require('../src/integrations/control4/xml')
+const { createControl4, validateAddress } = require('../src/integrations/control4/backend')
 
 const buttons = escapeXML(`<screens><screen roomid="0"><id>1</id><name>Scenes</name><buttons>
   <button><id>102</id><name>Friday Night</name></button></buttons></screen></screens>`)

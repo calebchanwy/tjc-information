@@ -1,6 +1,6 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
-const { createControl4IPC } = require('../src/control4-ipc')
+const { createControl4IPC } = require('../src/integrations/control4/ipc')
 
 const address = { host: '192.168.1.20', port: 5020 }
 

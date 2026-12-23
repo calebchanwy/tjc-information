@@ -1,6 +1,6 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
-const { escapeXML, parseXML, serializeXML, child, childText, children, descendants } = require('../src/control4-xml')
+const { escapeXML, parseXML, serializeXML, child, childText, children, descendants } = require('../src/integrations/control4/xml')
 
 test('reads Director replies with attributes, entities, CDATA and nesting', () => {
   const root = parseXML(`<?xml version="1.0"?><!-- reply --><c4soap name="GetItems" result='1'>

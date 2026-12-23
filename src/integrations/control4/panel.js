@@ -1,5 +1,5 @@
 window.adminTabModules = window.adminTabModules || {}
-window.adminTabModules.Control4 = { file: 'tabs/control4.html' }
+window.adminTabModules.Control4 = { file: 'integrations/control4/panel.html' }
 
 window.initControl4 = function () {
   const api = window.control4

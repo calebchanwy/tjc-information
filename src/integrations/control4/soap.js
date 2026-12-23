@@ -1,5 +1,5 @@
 const net = require('node:net')
-const { escapeXML, parseXML, children, descendants, textOf } = require('./control4-xml')
+const { escapeXML, parseXML, children, descendants, textOf } = require('./xml')
 
 const DEFAULT_PORT = 5020
 const DEFAULT_TIMEOUT = 15000

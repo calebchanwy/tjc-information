@@ -1,8 +1,8 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
 const net = require('node:net')
-const { createSoapConnection, encodeCall, encodeDeviceCommand } = require('../src/control4-soap')
-const { childText } = require('../src/control4-xml')
+const { createSoapConnection, encodeCall, encodeDeviceCommand } = require('../src/integrations/control4/soap')
+const { childText } = require('../src/integrations/control4/xml')
 
 async function director(onMessage) {
   const received = []

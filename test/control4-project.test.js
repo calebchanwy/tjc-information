@@ -1,7 +1,7 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
-const { parseXML, escapeXML } = require('../src/control4-xml')
-const { readProject, readSources, readRoomStatus, readVersion, readButtonProgram } = require('../src/control4-project')
+const { parseXML, escapeXML } = require('../src/integrations/control4/xml')
+const { readProject, readSources, readRoomStatus, readVersion, readButtonProgram } = require('../src/integrations/control4/project')
 
 const roomState = hidden => escapeXML(`<RoomDeviceData><RoomHidden>${hidden}</RoomHidden><OrderedWatchList/></RoomDeviceData>`)
 const buttons = escapeXML(`<screens><screen roomid="0"><id>1</id><name>Scenes</name><buttons>

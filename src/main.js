@@ -7,8 +7,8 @@ const { checkForUpdate } = require('./app-updates')
 const { createPDFFiles } = require('./pdf-files')
 const { createRemoteControlBridge } = require('./remote-control-bridge')
 const { pathToFileURL } = require('node:url')
-const { createControl4 } = require('./control4')
-const { createControl4IPC } = require('./control4-ipc')
+const { createControl4 } = require('./integrations/control4/backend')
+const { createControl4IPC } = require('./integrations/control4/ipc')
 const i18n = require('./i18n/i18n')
 
 const iconFile = { darwin: 'tjcbird-mac.png', win32: 'tjcbird.ico' }

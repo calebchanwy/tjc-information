@@ -76,7 +76,7 @@ function setup(api, { confirm = () => true } = {}) {
     addEventListener: (name, listener) => { events[name] = listener }
   }
   const context = vm.createContext({ window, document })
-  vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/tabs/control4.js'), 'utf8'), context)
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/integrations/control4/panel.js'), 'utf8'), context)
   window.initControl4()
   return { element: id => element(`control4-${id}`), tab, document, events, timers, tick }
 }

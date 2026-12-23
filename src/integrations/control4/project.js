@@ -1,4 +1,4 @@
-const { parseXML, serializeXML, children, child, childText, textOf, descendants } = require('./control4-xml')
+const { parseXML, serializeXML, children, child, childText, textOf, descendants } = require('./xml')
 
 const ITEM_DRIVER = '6'
 const ITEM_PROXY = '7'
