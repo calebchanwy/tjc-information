@@ -1,0 +1,77 @@
+#control4-login { width: min(100%, 620px); overflow-y: auto; }
+#control4-login .control-fields { grid-template-columns: minmax(0, 1fr) min(100px, 30%); margin-block: 16px; }
+#control4-login [data-i18n="control4.securityHelp"] { padding: 10px 12px; background: #fffbeb; color: #854d0e; border-radius: 6px; }
+#control4-status:not(:empty) { flex: none; margin: 0 0 10px; padding: 8px 12px; border-radius: 6px; background: var(--admin-accent-surface); overflow-wrap: anywhere; }
+#control4-status.error { background: #fef2f2; }
+#control4-controls { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+#control4-controls .control-actions { align-items: center; gap: 8px; margin: 0; }
+#control4-controls button { overflow-wrap: anywhere; line-height: 1.25; font-weight: 600; }
+#control4-controls button:enabled:hover { background: var(--admin-accent-surface); border-color: var(--identity-blue); }
+#control4-controls :is(button, input, summary):focus-visible { outline: 2px solid var(--identity-blue); outline-offset: 2px; }
+#control4-controls svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#control4-controls h3, #control4-macros summary { font-size: 15px; font-weight: 600; margin-block: 16px 8px; color: var(--identity-navy); }
+.control4-scroll { min-height: 0; min-width: 0; overflow-y: auto; }
+.control4-toolbar, .control4-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.control4-toolbar { flex: none; justify-content: space-between; }
+.control4-toolbar button, #control4-off { display: inline-flex; align-items: center; gap: 6px; background: white; }
+#control4-controls .control4-toolbar button { padding: 7px 12px; min-height: 36px; }
+#control4-controls .control4-pages { gap: 2px; padding: 3px; border-radius: 8px; background: #e1e9ef; }
+#control4-controls .control4-pages button { background: transparent; border-color: transparent; color: #39516a; }
+#control4-controls .control4-pages button[aria-pressed=true] { background: white; color: var(--identity-navy); box-shadow: 0 1px 4px #23356f20; }
+#control4-connection { font-size: 13px; color: #466172; margin-right: 4px; overflow-wrap: anywhere; }
+#control4-connection::before, #control4-room span::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: #168049; }
+
+#control4-rooms { display: grid; grid-template-columns: clamp(180px, 23%, 300px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 14px; flex: 1; min-height: 0; }
+#control4-room { padding: 8px; }
+#control4-room button { display: block; width: 100%; text-align: left; padding: 9px 12px; border: 1px solid transparent; border-radius: 6px; font-size: 15px; }
+#control4-room button + button { margin-top: 3px; }
+@media (max-height: 720px) {
+  #control4-room button { padding-block: 6px; }
+}
+#control4-room span { display: block; margin-top: 4px; font-size: 13px; font-weight: 400; color: #486071; }
+#control4-room [data-on=false] span::before { background: #97a9b7; }
+#control4-room [aria-pressed=true], .control4-activities button[aria-pressed=true] { border-color: var(--identity-blue); color: var(--identity-navy); background: var(--admin-accent-surface); box-shadow: inset 3px 0 var(--identity-blue); }
+.control4-heading h2 { margin: 0; font-size: 21px; overflow-wrap: anywhere; }
+#control4-room-status { border-radius: 20px; background: #edf1f5; color: #435871; padding: 2px 10px; font-weight: 600; font-size: 13px; }
+#control4-room-status[data-on=true] { color: #166534; background: #dcfce7; }
+#control4-controls .control4-heading .control-actions { margin-left: auto; }
+#control4-off:enabled { color: #b91c1c; border-color: #fca5a5; }
+#control4-off:enabled:hover { background: #fef2f2; border-color: #ef4444; }
+#control4-controls .control4-level { display: grid; grid-template-columns: auto 38px minmax(60px, 1fr) 38px auto auto; font-size: 14px; }
+#control4-controls #control4-room-volume { padding: 12px; margin-block: 14px; background: #f3f7fa; border-radius: 8px; }
+.control4-level button { background: white; }
+.control4-level button:not(:last-child) { padding: 0; font-size: 22px; }
+.control4-level button:last-child { grid-column: -2; min-width: 80px; }
+.control4-level button[aria-pressed=true] { color: #92400e; background: #fffbeb; border-color: #e6bb74; }
+.control4-level input[type=range] { width: 100%; min-width: 0; height: 36px; accent-color: var(--identity-blue); }
+.control4-level input[type=range]:enabled { cursor: pointer; }
+.control4-level input[type=number] { width: 62px; min-height: 39px; padding-right: 16px; text-align: center; border-radius: 6px; border: 1px solid #bccdd7; font-variant-numeric: tabular-nums; }
+.control4-level input[type=number]::-webkit-inner-spin-button { appearance: none; }
+.control4-percent { position: relative; }
+.control4-percent::after { content: '%'; position: absolute; right: 8px; top: 50%; transform: translateY(-50%); color: #536677; pointer-events: none; }
+.control4-level .control-help { margin: 0; text-align: center; }
+
+#control4-controls .control4-activities { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(135px, 100%), 1fr)); align-items: stretch; }
+.control4-activities button { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; align-content: center; text-align: left; padding: 12px; }
+#control4-controls .control4-activities svg { grid-row: span 2; align-self: center; color: var(--identity-blue); width: 24px; height: 24px; }
+.control4-activities strong { font-size: 17px; }
+.control4-activities span { color: #476071; font-size: 13px; font-weight: 400; }
+#control4-room-help { margin-block: 14px 8px; }
+#control4-controls .control4-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr)); align-items: stretch; }
+.control4-tiles button { min-height: 45px; padding: 9px 12px; }
+.control4-tiles button[aria-pressed=true] { background: #f0fdf4; border-color: #168049; color: #166534; }
+.control4-tiles button[aria-pressed=true]::before { content: ''; display: inline-block; width: 7px; height: 12px; margin: 0 9px 1px 0; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+#control4-shortcuts:not(:empty), #control4-macros { margin-top: 18px; border-top: 1px solid #d7e2e8; }
+#control4-macros summary { cursor: pointer; width: fit-content; }
+#control4-controls #control4-macro-list { margin-top: 10px; }
+
+@container admin-workspace (max-width: 780px) {
+  #control4-controls .control4-level strong { display: none; }
+  #control4-controls .control4-level { grid-template-columns: 38px minmax(60px, 1fr) 38px auto auto; }
+}
+@container admin-workspace (max-width: 630px) {
+  #control4-rooms { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  #control4-room { display: flex; overflow-x: auto; }
+  #control4-room button { flex: none; width: 150px; }
+  #control4-room button + button { margin-top: 0; }
+}

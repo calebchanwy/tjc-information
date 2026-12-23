@@ -1,47 +1,72 @@
 <section data-tab-panel="Control4" class="tab-panel hidden">
-  <div class="settings-workspace">
-    <section class="control-card" aria-labelledby="control4-title">
-      <h2 id="control4-title" data-i18n="control4.title">Control4</h2>
-      <p class="control-help" data-i18n="control4.help">Connects directly to the Control4 controller on this network. No Control4 account is needed.</p>
-      <p class="control-help" data-i18n="control4.securityHelp">The controller's local connection is not encrypted or password protected. Only use it on a trusted network.</p>
-      <div id="control4-login">
-        <div class="control-fields">
-          <label class="control-field" for="control4-host"><span data-i18n="control4.host">Controller address</span><input id="control4-host" type="text" value="192.168.1.20" autocomplete="off" spellcheck="false" /></label>
-          <label class="control-field" for="control4-port"><span data-i18n="control4.port">Port</span><input id="control4-port" type="number" min="1" max="65535" value="5020" /></label>
-        </div>
-        <div class="control-actions"><button id="control4-connect" type="button" class="primary" data-i18n="control4.connect">Connect</button></div>
+  <fieldset id="control4-login" class="control-card" aria-labelledby="control4-title">
+    <h2 id="control4-title" data-i18n="control4.title">Control4</h2>
+    <p class="control-help" data-i18n="control4.help">Connects directly to the Control4 controller on this network. No Control4 account is needed.</p>
+    <div class="control-fields">
+      <label class="control-field" for="control4-host"><span data-i18n="control4.host">Controller address</span><input id="control4-host" type="text" value="192.168.1.20" autocomplete="off" spellcheck="false" /></label>
+      <label class="control-field" for="control4-port"><span data-i18n="control4.port">Port</span><input id="control4-port" type="number" min="1" max="65535" value="5020" /></label>
+    </div>
+    <p class="control-help" data-i18n="control4.securityHelp">The controller's local connection is not encrypted or password protected. Only use it on a trusted network.</p>
+    <div class="control-actions"><button id="control4-connect" type="button" class="primary" data-i18n="control4.connect">Connect</button></div>
+  </fieldset>
+  <p id="control4-status" class="control-status" role="status" aria-live="polite"></p>
+  <fieldset id="control4-controls" hidden>
+    <div class="control4-toolbar">
+      <div class="control-actions control4-pages">
+        <button type="button" id="control4-show-rooms" aria-controls="control4-rooms" data-i18n="control4.rooms">Rooms</button>
+        <button type="button" id="control4-show-scenes" aria-controls="control4-scenes" data-i18n="control4.scenes">Scenes</button>
       </div>
-      <div id="control4-controls" hidden>
+      <div class="control-actions">
         <p id="control4-connection"></p>
-        <div class="control-actions"><button id="control4-disconnect" type="button" data-i18n="control4.disconnect">Disconnect</button></div>
-        <h3 data-i18n="control4.buttons">Scenes and custom buttons</h3>
-        <p class="control-help" data-i18n="control4.buttonsHelp">These are the custom buttons from the Control4 touch screens. Pressing one runs its programming, which may change rooms across the building.</p>
-        <div id="control4-buttons"></div>
-        <h3 data-i18n="control4.roomControls">Room audio and video</h3>
-        <p class="control-help" data-i18n="control4.roomHelp">Choosing a source turns the room on and switches it to that source. Volume controls work while the room is on.</p>
-        <div class="control-fields">
-          <label class="control-field" for="control4-room"><span data-i18n="control4.room">Room</span><select id="control4-room"></select></label>
-        </div>
-        <p id="control4-room-status" class="control-help" aria-live="polite"></p>
-        <div class="control-actions">
-          <button id="control4-off" type="button" data-i18n="control4.turnOff">Turn room off</button>
-          <button id="control4-mute" type="button" data-i18n="control4.mute">Mute</button>
-          <button id="control4-volume-down" type="button" data-i18n="control4.volumeDown">Volume down</button>
-          <button id="control4-volume-up" type="button" data-i18n="control4.volumeUp">Volume up</button>
-        </div>
-        <div class="control-fields">
-          <label class="control-field" for="control4-volume"><span data-i18n="control4.volume">Volume</span><input id="control4-volume" type="range" min="0" max="100" step="1" /></label>
-        </div>
-        <div class="control-fields">
-          <label class="control-field" for="control4-video"><span data-i18n="control4.video">Video source</span><select id="control4-video"></select></label>
-          <label class="control-field" for="control4-audio"><span data-i18n="control4.audio">Audio source</span><select id="control4-audio"></select></label>
-        </div>
-        <div class="control-actions">
-          <button id="control4-watch" type="button" data-i18n="control4.watch">Watch</button>
-          <button id="control4-listen" type="button" data-i18n="control4.listen">Listen</button>
-        </div>
+        <button id="control4-refresh" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4v6h-6M4 20v-6h6M20 10a8.2 8.2 0 0 0-15-2M4 14a8.2 8.2 0 0 0 15 2"/></svg>
+          <span data-i18n="control4.refresh">Refresh</span>
+        </button>
+        <button id="control4-disconnect" type="button" data-i18n="control4.disconnect">Disconnect</button>
       </div>
-      <p id="control4-status" class="control-status" role="status" aria-live="polite"></p>
+    </div>
+    <div id="control4-rooms" hidden>
+      <nav class="control-card control4-scroll" id="control4-room" aria-label="Rooms" data-i18n-aria-label="control4.rooms"></nav>
+      <section id="control4-detail" class="control-card control4-scroll" aria-labelledby="control4-room-name" hidden>
+        <div class="control4-heading">
+          <h2 id="control4-room-name"></h2>
+          <span id="control4-room-status" aria-live="polite"></span>
+          <div class="control-actions">
+            <button id="control4-off" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v10m-6-7a9 9 0 1 0 12 0"/></svg>
+              <span data-i18n="control4.turnOff">Turn room off</span>
+            </button>
+          </div>
+        </div>
+        <p id="control4-linked" class="control-status warning" data-i18n="control4.linked" hidden>Linked controls may also affect other rooms.</p>
+        <div id="control4-room-volume"></div>
+        <div class="control-actions control4-activities">
+          <button id="control4-watch" type="button" aria-controls="control4-video">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8m-4-4v4M10 7l5 3-5 3z"/></svg>
+            <strong data-i18n="control4.watch">Watch</strong>
+            <span id="control4-video-name"></span>
+          </button>
+          <button id="control4-listen" type="button" aria-controls="control4-audio">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 15v-2a9 9 0 0 1 18 0v2"/><rect x="3" y="13" width="5" height="8" rx="2"/><rect x="16" y="13" width="5" height="8" rx="2"/></svg>
+            <strong data-i18n="control4.listen">Listen</strong>
+            <span id="control4-audio-name"></span>
+          </button>
+        </div>
+        <p id="control4-room-help" class="control-help"></p>
+        <div class="control-actions control4-tiles" id="control4-video" role="group" aria-labelledby="control4-watch"></div>
+        <div class="control-actions control4-tiles" id="control4-audio" role="group" aria-labelledby="control4-listen" hidden></div>
+        <div id="control4-shortcuts"></div>
+      </section>
+    </div>
+    <section id="control4-scenes" class="control-card control4-scroll" aria-labelledby="control4-scenes-title" hidden>
+      <h2 id="control4-scenes-title" data-i18n="control4.buttons">Scenes and custom buttons</h2>
+      <p class="control-help" data-i18n="control4.buttonsHelp">These are the custom buttons from the Control4 touch screens. Pressing one runs its programming, which may change rooms across the building.</p>
+      <div id="control4-buttons"></div>
+      <details id="control4-macros" hidden>
+        <summary data-i18n="control4.macros">Advanced: programmed macros</summary>
+        <p class="control-help" data-i18n="control4.macrosHelp">Only run macros you recognise. They can change equipment in several rooms.</p>
+        <div class="control-actions control4-tiles" id="control4-macro-list"></div>
+      </details>
     </section>
-  </div>
+  </fieldset>
 </section>

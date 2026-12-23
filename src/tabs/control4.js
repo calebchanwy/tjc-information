@@ -11,114 +11,254 @@ window.initControl4 = function () {
   const tab = document.querySelector('[data-tab="Control4"]')
   const host = get('host')
   const port = get('port')
-  const room = get('room')
-  const video = get('video')
-  const audio = get('audio')
-  const roomStatus = get('room-status')
-  const buttonList = get('buttons')
-  const volume = get('volume')
-  const mute = get('mute')
+  const pages = ['rooms', 'scenes']
+  const activities = [['watch', 'video'], ['listen', 'audio']]
+  const rooms = new Map()
   let enabled = false
   let busy = false
   let session = null
   let current = null
-  let roomRequest = 0
+  let updateRoomVolume
 
   function message(key, error = false, params) {
     i18n.setText(status, key, params)
     status.classList.toggle('error', error)
   }
-  function failure(error) {
-    message('control4.failed', true, { error: error.message })
-  }
-  function options(select, choices, selected) {
-    select.replaceChildren()
-    select.add(new Option(i18n.t(choices.length ? 'control4.choose' : 'control4.noChoices'), ''))
-    for (const choice of choices) select.add(new Option(choice.name, String(choice.id)))
-    select.value = choices.some(choice => choice.id === selected) ? String(selected) : ''
-  }
-  function refreshButtons() {
-    get('connect').disabled = busy
-    get('disconnect').disabled = busy
-    const on = Boolean(current?.status.on)
-    get('watch').disabled = busy || !current || !video.value
-    get('listen').disabled = busy || !current || !audio.value
-    get('off').disabled = busy || !on
-    mute.disabled = busy || !on || !current.status.discreteMute
-    get('volume-down').disabled = busy || !on
-    get('volume-up').disabled = busy || !on
-    volume.disabled = busy || !on || !current.status.discreteVolume
-    for (const button of buttonList.querySelectorAll('button')) button.disabled = busy
+  function setBusy(value) {
+    busy = value
+    get('login').disabled = busy
+    get('controls').disabled = busy
     setting.disabled = busy || !api
   }
-  function sourceName(list, id) {
-    if (!id) return i18n.t('control4.none')
-    return list.find(source => source.id === id)?.name ?? `#${id}`
+  async function run(action) {
+    if (busy) return
+    setBusy(true)
+    message('')
+    try {
+      await action()
+    } catch (error) {
+      message('control4.failed', true, { error: error.message })
+    } finally {
+      setBusy(false)
+    }
   }
-  function showRoomStatus() {
-    i18n.setText(mute, current?.status.muted ? 'control4.unmute' : 'control4.mute')
-    volume.value = String(current?.status.volume ?? 0)
-    if (!current) {
-      i18n.setText(roomStatus, '')
-      return
+  function element(tag, className) {
+    const node = document.createElement(tag)
+    if (className) node.className = className
+    return node
+  }
+  function button(label, action) {
+    const node = element('button')
+    node.type = 'button'
+    node.textContent = label
+    node.addEventListener('click', action)
+    return node
+  }
+  function showPage(page) {
+    for (const name of pages) {
+      get(name).hidden = name !== page
+      get(`show-${name}`).setAttribute('aria-pressed', String(name === page))
     }
-    const { status: state, video: videoSources, audio: audioSources } = current
-    if (!state.on) {
-      i18n.setText(roomStatus, 'control4.roomOff')
-      return
+  }
+  function showActivity(kind) {
+    for (const [id, panel] of activities) {
+      get(id).setAttribute('aria-pressed', String(panel === kind))
+      get(panel).hidden = panel !== kind
     }
-    i18n.setText(roomStatus, 'control4.roomOn', {
-      video: sourceName(videoSources, state.videoId),
-      audio: sourceName(audioSources, state.audioId),
-      volume: state.muted ? i18n.t('control4.muted') : String(state.volume ?? '–')
+  }
+
+  function roomAction(room, perform) {
+    return run(async () => {
+      const linked = room.status.linked
+      const state = await perform()
+      showStatus(room, state)
+      if (linked || state.linked) await refreshStatuses()
     })
   }
-  function showRoom(details) {
-    current = details
-    options(video, details?.video ?? [], details?.status.on ? details.status.videoId : null)
-    options(audio, details?.audio ?? [], details?.status.on ? details.status.audioId : null)
-    showRoomStatus()
-  }
-  function showButtons(buttons) {
-    const groups = new Map()
-    for (const button of buttons) {
-      const key = `${button.room ?? ''}\n${button.screen}`
-      if (!groups.has(key)) groups.set(key, { room: button.room, screen: button.screen, buttons: [] })
-      groups.get(key).buttons.push(button)
+  function volumeControls(container, room) {
+    const roomId = room.id
+    const range = element('input')
+    range.type = 'range'
+    const number = element('input')
+    number.type = 'number'
+    number.placeholder = '–'
+    for (const input of [range, number]) {
+      input.min = '0'
+      input.max = '100'
+      input.step = '1'
+      i18n.setAttribute(input, 'aria-label', 'control4.roomVolume', { room: room.name })
+      input.addEventListener('change', async () => {
+        const level = input.value === '' ? NaN : Number(input.value)
+        if (!Number.isInteger(level) || level < 0 || level > 100) message('control4.invalidLevel', true)
+        else await roomAction(room, () => api.setVolume({ roomId, level }))
+        update(room.status)
+      })
     }
-    buttonList.replaceChildren()
-    if (!groups.size) {
-      const empty = document.createElement('p')
-      empty.className = 'control-help'
+    range.addEventListener('input', () => { number.value = range.value })
+    const level = element('span', 'control4-percent')
+    level.append(number)
+    const relative = element('span', 'control-help')
+    i18n.setText(relative, 'control4.relative')
+    const step = direction => roomAction(room, () => api.stepVolume({ roomId, direction }))
+    const down = button('−', () => step('down'))
+    const up = button('+', () => step('up'))
+    i18n.setAttribute(down, 'aria-label', 'control4.volumeDown')
+    i18n.setAttribute(up, 'aria-label', 'control4.volumeUp')
+    const mute = button('', () => roomAction(room, () => room.status.muteKey
+      ? api.pressKey({ roomId, ...room.status.muteKey })
+      : api.setMuted({ roomId, muted: !room.status.muted })))
+    const label = element('strong')
+    i18n.setText(label, 'control4.volume')
+    container.className = 'control-actions control4-level'
+    container.setAttribute('role', 'group')
+    i18n.setAttribute(container, 'aria-label', 'control4.roomVolume', { room: room.name })
+    container.replaceChildren(label, down, range, relative, up, level, mute)
+
+    function update(state) {
+      const on = Boolean(state?.on)
+      const canSetLevel = on && state.discreteVolume
+      down.disabled = !on
+      up.disabled = !on
+      range.disabled = !canSetLevel
+      number.disabled = !canSetLevel
+      range.hidden = level.hidden = on && !canSetLevel
+      relative.hidden = !range.hidden
+      range.value = String(on ? state.volume ?? 0 : 0)
+      number.value = on && state.volume !== null ? String(state.volume) : ''
+      mute.disabled = !on || !(state.discreteMute || state.muteKey)
+      mute.setAttribute('aria-pressed', String(Boolean(on && state.discreteMute && state.muted)))
+      i18n.setText(mute, state?.muteKey ? 'control4.toggleMute' : on && state.muted ? 'control4.unmute' : 'control4.mute')
+    }
+    update(room.status)
+    return update
+  }
+
+  function showStatus(room, state) {
+    room.status = state
+    room.choice.dataset.on = String(state.on)
+    const power = state.on ? 'control4.roomOn' : 'control4.roomOff'
+    if (state.on && state.muted) i18n.setText(room.summary, 'control4.muted')
+    else if (state.on && state.volume !== null) i18n.setText(room.summary, 'control4.roomLevel', { level: state.volume })
+    else i18n.setText(room.summary, power)
+    if (current !== room) return
+    i18n.setText(get('room-status'), power)
+    get('room-status').dataset.on = String(state.on)
+    get('linked').hidden = !state.linked
+    get('off').disabled = !state.on
+    updateRoomVolume(state)
+    for (const [id, kind] of activities) {
+      const sourceId = state.on ? state[`${kind}Id`] : null
+      const caption = get(`${kind}-name`)
+      const choices = room[kind]
+      get(id).disabled = !choices.length
+      if (sourceId) i18n.setPlainText(caption, choices.find(source => source.id === sourceId)?.name ?? `#${sourceId}`)
+      else i18n.setText(caption, !choices.length ? 'control4.noChoices' : kind === 'video' ? 'control4.video' : 'control4.audio')
+      for (const option of get(kind).children) option.setAttribute('aria-pressed', String(Number(option.dataset.id) === sourceId))
+    }
+    const hasSources = room.video.length || room.audio.length
+    i18n.setText(get('room-help'), !hasSources ? 'control4.noChoices' : state.on ? 'control4.switchHelp' : 'control4.roomHelp')
+  }
+  async function refreshStatuses() {
+    const snapshot = await api.getRoomStatuses()
+    for (const { id, status: state } of snapshot) showStatus(rooms.get(id), state)
+  }
+  async function refresh() {
+    await refreshStatuses()
+    if (!current && rooms.size) {
+      const list = [...rooms.values()]
+      await openRoom(list.find(entry => entry.status.on) ?? list[0])
+    }
+  }
+  function chooseSource(room, kind, source) {
+    return roomAction(room, async () => {
+      const params = { room: room.name, source: source.name }
+      message('control4.switching', false, params)
+      const state = await api.selectSource({ roomId: room.id, kind, sourceId: source.id })
+      if (state.on && state[`${kind}Id`] === source.id) message('')
+      else message('control4.notReported', true, params)
+      return state
+    })
+  }
+  async function openRoom(room) {
+    const { video, audio, status: state } = await api.getRoom(room.id)
+    for (const entry of rooms.values()) entry.choice.setAttribute('aria-pressed', String(entry === room))
+    current = room
+    room.video = video
+    room.audio = audio
+    get('room-name').textContent = room.name
+    updateRoomVolume = volumeControls(get('room-volume'), room)
+    for (const [, kind] of activities) {
+      get(kind).replaceChildren(...room[kind].map(source => {
+        const option = button(source.name, () => chooseSource(room, kind, source))
+        option.dataset.id = String(source.id)
+        return option
+      }))
+    }
+    showActivity(audio.length && (!video.length || (state.on && state.audioId && !state.videoId)) ? 'audio' : 'video')
+    showButtons(get('shortcuts'), session.buttons.filter(item => item.roomId === room.id), true)
+    showStatus(room, state)
+    get('detail').hidden = false
+    get('detail').scrollTop = 0
+    showPage('rooms')
+    room.choice.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }
+  function listRooms() {
+    for (const { id, name } of session.rooms) {
+      const room = { id, name }
+      rooms.set(id, room)
+      const open = () => run(() => openRoom(room))
+      room.choice = button(name, open)
+      room.summary = element('span')
+      room.choice.append(room.summary)
+      get('room').append(room.choice)
+    }
+    get('show-rooms').disabled = !rooms.size
+  }
+
+  function press(item, macro = false) {
+    const params = { name: item.name }
+    if (!window.confirm(i18n.t('control4.confirmPress', params))) return
+    return run(async () => {
+      message('control4.running', false, params)
+      if (macro) await api.runMacro(item.id)
+      else await api.pressButton(item.id)
+      message('control4.pressed', false, params)
+      await refreshStatuses()
+    })
+  }
+  function showButtons(target, buttons, local = false) {
+    const groups = new Map()
+    for (const item of buttons) {
+      const key = `${item.roomId}:${item.screen}`
+      if (!groups.has(key)) groups.set(key, { room: item.room, screen: item.screen, buttons: [] })
+      groups.get(key).buttons.push(item)
+    }
+    target.replaceChildren()
+    if (!groups.size && !local) {
+      const empty = element('p', 'control-help')
       i18n.setText(empty, 'control4.noButtons')
-      buttonList.append(empty)
+      target.append(empty)
     }
     for (const group of groups.values()) {
-      const heading = document.createElement('h4')
-      if (group.room) i18n.setText(heading, 'control4.roomScreen', { room: group.room, screen: group.screen })
+      const heading = element('h3')
+      if (group.room && !local) i18n.setText(heading, 'control4.roomScreen', { room: group.room, screen: group.screen })
       else i18n.setPlainText(heading, group.screen)
-      const actions = document.createElement('div')
-      actions.className = 'control-actions'
-      for (const button of group.buttons) {
-        const element = document.createElement('button')
-        element.type = 'button'
-        element.textContent = button.name
-        element.addEventListener('click', () => press(button))
-        actions.append(element)
-      }
-      buttonList.append(heading, actions)
+      const actions = element('div', 'control-actions control4-tiles')
+      for (const item of group.buttons) actions.append(button(item.name, () => press(item)))
+      target.append(heading, actions)
     }
   }
   function reset() {
-    roomRequest++
     session = null
-    showRoom(null)
-    options(room, [])
-    buttonList.replaceChildren()
+    current = null
+    updateRoomVolume = null
+    rooms.clear()
+    for (const id of ['room', 'video', 'audio', 'room-volume', 'buttons', 'shortcuts', 'macro-list']) get(id).replaceChildren()
+    get('detail').hidden = true
+    get('macros').open = false
     i18n.setText(get('connection'), '')
     get('login').hidden = false
     get('controls').hidden = true
-    refreshButtons()
   }
   function showEnabled(value) {
     enabled = value
@@ -128,34 +268,6 @@ window.initControl4 = function () {
       reset()
       if (tab.getAttribute('aria-pressed') === 'true') document.querySelector('[data-tab="Settings"]').click()
     }
-  }
-  async function run(action) {
-    if (busy) return
-    busy = true
-    refreshButtons()
-    try { await action() } catch (error) { failure(error) }
-    finally {
-      busy = false
-      refreshButtons()
-    }
-  }
-  function press(button) {
-    if (!window.confirm(i18n.t('control4.confirmPress', { name: button.name }))) return
-    return run(async () => {
-      await api.pressButton(button.id)
-      message('control4.pressed', false, { name: button.name })
-      if (current) await loadRoom()
-    })
-  }
-  async function loadRoom() {
-    const request = ++roomRequest
-    const roomId = Number(room.value)
-    if (!roomId) {
-      showRoom(null)
-      return
-    }
-    const details = await api.getRoom(roomId)
-    if (request === roomRequest) showRoom(details)
   }
   async function restoreController() {
     const saved = await api.getSavedController()
@@ -184,12 +296,15 @@ window.initControl4 = function () {
   get('connect').addEventListener('click', () => run(async () => {
     message('control4.working')
     session = await api.connect({ host: host.value.trim(), port: Number(port.value) })
-    options(room, session.rooms)
-    showRoom(null)
-    showButtons(session.buttons)
+    listRooms()
+    showButtons(get('buttons'), session.buttons)
+    get('macros').hidden = !session.macros.length
+    for (const macro of session.macros) get('macro-list').append(button(macro.name, () => press(macro, true)))
     i18n.setText(get('connection'), 'control4.connected', { host: session.host, version: session.version ?? '?' })
     get('login').hidden = true
     get('controls').hidden = false
+    showPage(rooms.size ? 'rooms' : 'scenes')
+    if (rooms.size) await refresh()
     message('')
   }))
   get('disconnect').addEventListener('click', () => run(async () => {
@@ -197,48 +312,13 @@ window.initControl4 = function () {
     reset()
     message('control4.disconnected')
   }))
-  room.addEventListener('change', () => {
-    showRoom(null)
-    refreshButtons()
-    loadRoom().catch(failure).finally(refreshButtons)
-  })
-  video.addEventListener('change', refreshButtons)
-  audio.addEventListener('change', refreshButtons)
-  function roomAction(request) {
-    return run(async () => {
-      if (!current) return
-      const details = current
-      roomRequest++
-      const state = await request(details.id)
-      if (current === details) {
-        current = { ...details, status: state }
-        showRoomStatus()
-      }
-      message('')
-    })
-  }
-  for (const [id, kind, select] of [['watch', 'video', video], ['listen', 'audio', audio]]) {
-    get(id).addEventListener('click', () => {
-      if (select.value) return roomAction(roomId => api.selectSource({ roomId, kind, sourceId: Number(select.value) }))
-    })
-  }
-  get('off').addEventListener('click', () => roomAction(roomId => api.roomOff(roomId)))
-  mute.addEventListener('click', () => roomAction(roomId => api.setMuted({ roomId, muted: !current.status.muted })))
-  for (const direction of ['up', 'down']) {
-    get(`volume-${direction}`).addEventListener('click', () => roomAction(roomId => api.stepVolume({ roomId, direction })))
-  }
-  volume.addEventListener('change', () => roomAction(roomId => api.setVolume({ roomId, level: Number(volume.value) })))
-  document.addEventListener('language-change', () => {
-    for (const select of [room, video, audio]) {
-      if (select.options.length) {
-        select.options[0].textContent = i18n.t(select.options.length > 1 ? 'control4.choose' : 'control4.noChoices')
-      }
-    }
-    showRoomStatus()
-  })
+  get('refresh').addEventListener('click', () => run(refresh))
+  get('off').addEventListener('click', () => roomAction(current, () => api.roomOff(current.id)))
+  for (const page of pages) get(`show-${page}`).addEventListener('click', () => showPage(page))
+  for (const [id, kind] of activities) get(id).addEventListener('click', () => showActivity(kind))
   api.getEnabled().then(async value => {
     showEnabled(value)
-    refreshButtons()
+    setBusy(false)
     if (value) await restoreController()
   }).catch(error => {
     i18n.setText(settingStatus, 'control4.failed', { error: error.message })

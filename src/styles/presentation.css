@@ -536,9 +536,6 @@ html:has(> .admin-page) { height: 100%; overflow: hidden; }
   }
 }
 .settings-workspace { display: grid; gap: 16px; }
-#control4-connection { margin-top: 12px; font-weight: 600; }
-#control4-buttons h4 { margin-top: 12px; font-size: 14px; font-weight: 600; }
-#control4-buttons .control-actions { margin-top: 8px; }
 .settings-workspace h3 { margin-top: 14px; font-size: 15px; font-weight: 600; }
 .settings-workspace .control-fields { margin-top: 14px; }
 .remote-addresses { margin-block: 12px; overflow-wrap: anywhere; font-family: monospace; }
