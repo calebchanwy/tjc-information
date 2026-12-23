@@ -57,7 +57,6 @@ function setup(api, { confirm = () => true } = {}) {
   }
   const describe = (key, params) => params ? `${key} ${JSON.stringify(params)}` : key
   const window = {
-    control4: api,
     confirm,
     setTimeout: (callback, delay) => { timers.set(++nextTimer, { callback, delay }); return nextTimer },
     clearTimeout: id => timers.delete(id),
@@ -77,7 +76,8 @@ function setup(api, { confirm = () => true } = {}) {
   }
   const context = vm.createContext({ window, document })
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/integrations/control4/panel.js'), 'utf8'), context)
-  window.initControl4()
+  api.getState = async () => ({ enabled: await api.getEnabled() })
+  window.adminTabModules.Control4.init(api)
   return { element: id => element(`control4-${id}`), tab, document, events, timers, tick }
 }
 

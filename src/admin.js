@@ -172,8 +172,10 @@ Promise.all([
   if (typeof window.initHymnPanel === 'function') window.initHymnPanel()
   window.initServiceControls()
   bindServiceInputHandlers()
-  window.initControl4()
   window.initSettings()
+  window.loadIntegrations?.().then(entries => {
+    for (const { tab, api } of entries) moduleRegistry[tab]?.init(api)
+  }).catch(error => console.error('Unable to initialize integrations', error))
 }).catch(error => {
   console.error('Unable to initialize admin controls', error)
   const message = document.createElement('p')

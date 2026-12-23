@@ -1,8 +1,7 @@
 window.adminTabModules = window.adminTabModules || {}
 window.adminTabModules.Control4 = { file: 'integrations/control4/panel.html' }
 
-window.initControl4 = function () {
-  const api = window.control4
+window.adminTabModules.Control4.init = function (api) {
   const i18n = window.I18n
   const get = id => document.getElementById(`control4-${id}`)
   const setting = get('enabled')
@@ -500,10 +499,10 @@ window.initControl4 = function () {
   get('remote').addEventListener('click', () => showActivity('remotes'))
   document.addEventListener('visibilitychange', () => scheduleRefresh(true))
   document.addEventListener('admin-tab-change', () => scheduleRefresh(true))
-  api.getEnabled().then(async value => {
-    showEnabled(value)
+  api.getState().then(async state => {
+    showEnabled(state.enabled)
     setBusy(false)
-    if (value) await restoreController()
+    if (state.enabled) await restoreController()
   }).catch(error => {
     i18n.setText(settingStatus, 'control4.failed', { error: error.message })
     settingStatus.classList.add('error')

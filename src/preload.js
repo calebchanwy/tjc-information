@@ -1,23 +1,15 @@
 const { contextBridge, ipcRenderer } = require('electron')
 let settingsRevision = 0
 
-if (process.argv.includes('--control4-admin') && process.isMainFrame) {
-  contextBridge.exposeInMainWorld('control4', {
-    getEnabled: () => ipcRenderer.invoke('control4:get-enabled'),
-    setEnabled: enabled => ipcRenderer.invoke('control4:set-enabled', enabled),
-    getSavedController: () => ipcRenderer.invoke('control4:saved-controller'),
-    connect: address => ipcRenderer.invoke('control4:connect', address),
-    getRoom: roomId => ipcRenderer.invoke('control4:get-room', roomId),
-    getRoomStatuses: () => ipcRenderer.invoke('control4:get-room-statuses'),
-    selectSource: options => ipcRenderer.invoke('control4:select-source', options),
-    pressButton: buttonId => ipcRenderer.invoke('control4:press-button', buttonId),
-    runMacro: macroId => ipcRenderer.invoke('control4:run-macro', macroId),
-    pressKey: options => ipcRenderer.invoke('control4:press-key', options),
-    roomOff: roomId => ipcRenderer.invoke('control4:room-off', roomId),
-    setMuted: options => ipcRenderer.invoke('control4:set-muted', options),
-    setVolume: options => ipcRenderer.invoke('control4:set-volume', options),
-    stepVolume: options => ipcRenderer.invoke('control4:step-volume', options),
-    disconnect: () => ipcRenderer.invoke('control4:disconnect')
+if (process.argv.includes('--integrations-admin') && process.isMainFrame) {
+  contextBridge.exposeInMainWorld('loadIntegrations', async () => {
+    const catalog = await ipcRenderer.invoke('integrations:list')
+    return catalog.map(({ id, methods, ...manifest }) => ({
+      ...manifest, id,
+      api: Object.fromEntries(methods.map(method => [
+        method, value => ipcRenderer.invoke('integrations:call', id, method, value)
+      ]))
+    }))
   })
 }
 

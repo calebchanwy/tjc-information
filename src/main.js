@@ -7,8 +7,6 @@ const { checkForUpdate } = require('./app-updates')
 const { createPDFFiles } = require('./pdf-files')
 const { createRemoteControlBridge } = require('./remote-control-bridge')
 const { pathToFileURL } = require('node:url')
-const { createControl4 } = require('./integrations/control4/backend')
-const { createControl4IPC } = require('./integrations/control4/ipc')
 const i18n = require('./i18n/i18n')
 
 const iconFile = { darwin: 'tjcbird-mac.png', win32: 'tjcbird.ico' }
@@ -39,17 +37,16 @@ let language = i18n.defaultLanguage
 const settingsDirectory = process.platform === 'darwin' && app.isPackaged && !app.commandLine.hasSwitch('user-data-dir')
   ? path.join(app.getPath('appData'), 'tjc-information') : app.getPath('userData')
 const store = createSettingsStore(settingsDirectory)
-const control4 = createControl4()
-createControl4IPC({
-  ipcMain,
-  isAdminFrame: event => isAdminFrame(event) &&
-    event.senderFrame.url === pathToFileURL(path.join(__dirname, 'admin.html')).href,
-  backend: control4,
-  getEnabled: () => store.device?.integrations?.control4?.enabled === true,
-  setEnabled: enabled => store.updateIntegration('control4', { enabled }),
-  getController: () => store.device?.integrations?.control4?.endpoint,
-  setController: endpoint => store.updateIntegration('control4', { endpoint })
-})
+let integrations
+try {
+  integrations = require('./integrations/registry').registerIntegrations({
+    ipcMain, store,
+    isAdminFrame: event => isAdminFrame(event) &&
+      event.senderFrame.url === pathToFileURL(path.join(__dirname, 'admin.html')).href
+  })
+} catch (error) {
+  console.error('Unable to initialize integrations', error)
+}
 const pdfFiles = createPDFFiles({
   dialog,
   getAdminWindow: () => adminWindow,
@@ -186,7 +183,7 @@ function createWindows() {
     minHeight: 700,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
-      additionalArguments: ['--control4-admin'],
+      additionalArguments: ['--integrations-admin'],
       contextIsolation: true,
       nodeIntegration: false
     },
@@ -194,6 +191,10 @@ function createWindows() {
     // explicitly set a non-deprecated title bar style on macOS
     titleBarStyle: process.platform === 'darwin' ? 'default' : undefined,
     icon: iconPath
+  })
+  adminWindow.webContents.on('render-process-gone', () => integrations?.disconnectAll())
+  adminWindow.webContents.on('did-start-navigation', details => {
+    if (details.isMainFrame && !details.isSameDocument) integrations?.disconnectAll()
   })
   adminWindow.loadFile(path.join(__dirname, 'admin.html'))
   adminWindow.webContents.once('did-finish-load', () => {
@@ -270,7 +271,7 @@ function createWindows() {
   })
 
   adminWindow.on('closed', () => {
-    control4.disconnect()
+    integrations?.disconnectAll()
     stopRemoteControl().catch(error => console.error('Unable to stop remote control', error))
     adminWindow = null
     if (projectorWindow && !projectorWindow.isDestroyed()) projectorWindow.close()
@@ -402,7 +403,7 @@ ipcMain.handle('settings:restore', async event => {
     defaultId: 0, cancelId: 0, message: t('settings.confirmRestore'), detail: t('settings.restoreWarning')
   })
   if (response !== 1) return
-  control4.disconnect()
+  await integrations?.disconnectAll()
   store.restore(backup)
   app.relaunch()
   app.exit(0)
