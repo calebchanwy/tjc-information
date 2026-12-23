@@ -19,7 +19,10 @@ using the phone or tablet remote.** Updating Standard does not switch editions.
 | Edition | Installer name starts with | Includes |
 | --- | --- | --- |
 | **Standard** | `TJC-Information-X.Y.Z-` | Presentations, PDFs, web embeds and desktop projector controls. |
-| **Extended** | `TJC-Information-Extended-X.Y.Z-` | Everything in Standard plus the phone/tablet remote and optional integrations such as Control4. |
+| **Extended** | `TJC-Information-Extended-X.Y.Z-` | Everything in Standard plus the phone/tablet remote and optional integrations for Control4 and OBSBOT USB cameras. |
+
+For OBSBOT camera control, install **Extended v1.6.2 or later** and enable
+**Settings → Integrations → OBSBOT**.
 
 `X.Y.Z` is the release version. The editions share one installation and user
 profile. To switch, back up, quit the app and install the other edition using
@@ -53,6 +56,7 @@ Never bypass a macOS “app is damaged” warning.
 - [Websites and videos](https://calebchanwy.github.io/tjc-information/google-slides.html) — embedding and Google Slides.
 - [Phone or tablet remote](https://calebchanwy.github.io/tjc-information/remote.html) (Extended) — QR pairing, live preview and navigation.
 - [Control4 room control](https://calebchanwy.github.io/tjc-information/control4.html) (Extended) — Watch, Listen, room volumes, device remotes and scenes.
+- [OBSBOT cameras](https://calebchanwy.github.io/tjc-information/obsbot.html) (Extended) — connect over USB, frame the shot and recall presets.
 - [Settings and backups](https://calebchanwy.github.io/tjc-information/settings.html) — languages, preferences, updates and restore.
 
 The GitHub Pages workflow publishes the static guides from `docs/` on pushes to
@@ -88,6 +92,13 @@ The GitHub Pages workflow publishes the static guides from `docs/` on pushes to
   is unencrypted and has no password; use only a trusted private network.
   Enabling adds the sidebar tab but never connects automatically. Disabling
   disconnects the controller and hides the tab without forgetting its address.
+- **Extended:** enable OBSBOT under **Settings → Integrations**. Choose
+  **Configure → Find cameras**, select a USB webcam and click **Connect**.
+  Pan, tilt, zoom, focus and brightness depend on the controls reported by
+  the device. Save up to three named views per camera. Tiny 2 Lite and Tiny 2
+  can also expose onboard presets, tracking, HDR and sleep/wake. No OBSBOT
+  Center, account or network connection is required. Use your video app for
+  the picture; the Control Center does not capture video or audio.
 
 ## Updates and backups
 
@@ -122,6 +133,23 @@ Both builds verify the contents of `app.asar` before signing. Use
 to check an unpacked app without building installers.
 Standard excludes `src/remote/`, the `qrcode` dependency and `src/integrations/`.
 In Extended the remote is a session control, not a saved integration switch.
+
+### Building OBSBOT support
+
+Extended builds the [USB helper](src/integrations/obsbot/native/) on the target
+operating system. Development builds compile it on the first **Find cameras**.
+Use Xcode Command Line Tools on macOS, a C++17 compiler and Linux V4L2/UVC
+headers on Linux, or CMake and Visual Studio C++ tools with the Windows SDK
+and target architecture installed on Windows. Packaged users do not need
+build tools. Extended bundles the executable outside `app.asar`; Standard
+includes neither the helper nor the integration.
+
+The helper uses IOKit, V4L2 or DirectShow for standard webcam controls.
+Model-specific USB commands are restricted to `3564:fef9` and `3564:fef8`.
+See the [Tiny 2 Lite protocol measurements](https://github.com/Domatix/obsbot-control/blob/main/docs/PROTOCOL.md)
+and [Tiny 2 USB protocol notes](https://github.com/lxman/obsbot-mcp/blob/master/PROTOCOL.md).
+The automated camera tests use simulated devices. Check direction, preset
+recall and concurrent access with the actual video app and camera before use.
 
 ### Adding a first-party integration
 
