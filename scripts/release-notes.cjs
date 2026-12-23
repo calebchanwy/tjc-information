@@ -20,33 +20,48 @@ const knownIssues = {
   'v1.0.4': 'The Apple silicon Mac app in this release has an invalid signature, so macOS may report it as damaged. Don\'t bypass that warning; install a later release instead.'
 }
 
-function findAssets(assetNames) {
-  return Object.fromEntries(downloads.map(({ key, suffix }) => [key, assetNames.find(name => name.endsWith(suffix))]))
+function findAssets(assetNames, prefix) {
+  return Object.fromEntries(downloads.map(({ key, suffix }) => [key, assetNames.find(name => name === prefix + suffix)]))
 }
 
 function renderInstallInstructions(tag, assetNames, repository = defaultRepository) {
-  const assets = findAssets(assetNames)
+  const version = tag.replace(/^v/, '')
+  const standard = findAssets(assetNames, `${version === '1.0.0' ? 'TJC-Service' : 'TJC-Information'}-${version}`)
+  const extended = findAssets(assetNames, `TJC-Information-Extended-${version}`)
+  const both = Object.values(extended).some(Boolean)
+  const filesFor = key => [standard[key], extended[key]].filter(Boolean)
   const releasesUrl = `https://github.com/${repository}/releases`
-  const link = name => `[${name}](${releasesUrl}/download/${tag}/${encodeURIComponent(name)})`
-  const rows = downloads.filter(({ key }) => assets[key]).map(({ key, label }) => `| ${label} | ${link(assets[key])} |`)
+  const link = name => name ? `[${name}](${releasesUrl}/download/${tag}/${encodeURIComponent(name)})` : '—'
+  const rows = downloads.filter(({ key }) => filesFor(key).length).map(({ key, label }) =>
+    both ? `| ${label} | ${link(standard[key])} | ${link(extended[key])} |` : `| ${label} | ${link(standard[key])} |`)
   const lines = [
     startMarker,
     '## Install',
     '',
     'Download the file for your computer below or from **Assets**. Skip the **Source code** archives; you don\'t need Node.js or npm.',
     '',
-    '| Your computer | File to download |',
-    '| --- | --- |',
+    ...(both ? [
+      'Choose **Standard** for presentations and the phone remote. **Extended** includes those features plus optional integrations such as Control4. Enable them in **Settings → Integrations**.',
+      '',
+      'Install one edition at a time. Switching replaces the app and keeps your settings. Updates stay on your installed edition.',
+      '',
+      '| Your computer | Standard | Extended |',
+      '| --- | --- | --- |'
+    ] : ['| Your computer | File to download |', '| --- | --- |']),
     ...rows,
     '',
     `These builds aren't signed by a verified publisher, so your browser, Windows or macOS may warn you before opening them. Only continue if you downloaded the file from this release page on \`github.com/${repository}\`.`
   ]
   if (knownIssues[tag]) lines.push('', `> [!WARNING]\n> ${knownIssues[tag]}`)
-  if (assets.windows || assets.windowsArm) {
-    const files = [assets.windows, assets.windowsArm].filter(Boolean)
-    const choose = files.length === 2
-      ? `Check **Settings → System → About → System type**. For an ARM-based processor, download **${assets.windowsArm}**. For an x64-based processor, download **${assets.windows}**.`
-      : `Download **${files[0]}**.`
+  const x64 = filesFor('windows')
+  const arm = filesFor('windowsArm')
+  if (x64.length || arm.length) {
+    const files = [...x64, ...arm]
+    const choose = both
+      ? 'Check **Settings → System → About → System type**. Choose the x64 or ARM64 row for that processor and the column for your edition.'
+      : x64.length && arm.length
+        ? `Check **Settings → System → About → System type**. For an ARM-based processor, download **${arm[0]}**. For an x64-based processor, download **${x64[0]}**.`
+        : `Download **${files[0]}**.`
     lines.push(
       '',
       '### Windows 10 or 11',
@@ -65,7 +80,7 @@ function renderInstallInstructions(tag, assetNames, repository = defaultReposito
       ...files.map(file => `- \`Get-FileHash "$HOME\\Downloads\\${file}"\``)
     )
   }
-  if (assets.macArm || assets.macIntel) {
+  if (filesFor('macArm').length || filesFor('macIntel').length) {
     lines.push(
       '',
       '### macOS',
@@ -76,10 +91,15 @@ function renderInstallInstructions(tag, assetNames, repository = defaultReposito
       'To check which Mac you have, open **Apple menu → About This Mac**. To update, save your drafts, quit with **Command-Q**, drag the new app into **Applications** and choose **Replace**. Keep the app’s data in **Library → Application Support**.'
     )
   }
-  if (assets.deb || assets.appImage) {
+  if (filesFor('deb').length || filesFor('appImage').length) {
     lines.push('', '### Linux', '')
-    if (assets.deb) lines.push(`- **Debian or Ubuntu:** open the \`.deb\` in your software installer, or run \`sudo apt install ./${assets.deb}\`.`)
-    if (assets.appImage) lines.push(`- **Other distributions:** run \`chmod +x ${assets.appImage}\`, then open it. AppImages may need FUSE, such as the \`libfuse2\` package.`)
+    for (const [label, assets] of [['Standard', standard], ['Extended', extended]]) {
+      if (!assets.deb && !assets.appImage) continue
+      if (both) lines.push(`**${label}**`, '')
+      if (assets.deb) lines.push(`- **Debian or Ubuntu:** open the \`.deb\` in your software installer, or run \`sudo apt install ./${assets.deb}\`.`)
+      if (assets.appImage) lines.push(`- **Other distributions:** run \`chmod +x ${assets.appImage}\`, then open it. AppImages may need FUSE, such as the \`libfuse2\` package.`)
+      if (both) lines.push('')
+    }
   }
   lines.push(
     '',

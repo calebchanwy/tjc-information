@@ -29,6 +29,37 @@ test('Windows on Arm has a separate installer link, selection guidance and check
   for (const file of [arm, x64]) assert.ok(body.includes(`Get-FileHash "$HOME\\Downloads\\${file}"`))
 })
 
+test('download columns, checksums and Linux instructions distinguish editions regardless of asset order', () => {
+  const suffixes = ['win-x64.exe', 'win-arm64.exe', 'linux-amd64.deb', 'linux-x86_64.AppImage', 'mac-arm64.dmg', 'mac-x64.dmg']
+  const standard = suffixes.map(suffix => `TJC-Information-1.6.0-rc.1-${suffix}`)
+  const extended = suffixes.map(suffix => `TJC-Information-Extended-1.6.0-rc.1-${suffix}`)
+  const files = [...extended, ...standard, 'TJC-Information-1.5.4-win-x64.exe']
+  const body = withInstallInstructions(changelog, 'v1.6.0-rc.1', files)
+  assert.match(body, /\| Your computer \| Standard \| Extended \|/)
+  for (const [index, name] of standard.entries()) {
+    const row = body.split('\n').find(line => line.includes(`[${name}]`))
+    assert.ok(row.includes(`/${name}) | [${extended[index]}]`))
+  }
+  assert.doesNotMatch(body, /1\.5\.4-win-x64/)
+  for (const names of [standard, extended]) {
+    assert.ok(body.includes(`Get-FileHash "$HOME\\Downloads\\${names[0]}"`))
+    assert.ok(body.includes(`Get-FileHash "$HOME\\Downloads\\${names[1]}"`))
+    assert.ok(body.includes(`sudo apt install ./${names[2]}`))
+    assert.ok(body.includes(`chmod +x ${names[3]}`))
+  }
+  assert.equal(withInstallInstructions(body, 'v1.6.0-rc.1', files.reverse()), body)
+})
+
+test('partial dual releases do not substitute another edition and old releases keep a single column', () => {
+  const mac = 'TJC-Information-Extended-1.2.0-mac-x64.dmg'
+  const partial = withInstallInstructions('', 'v1.2.0', [mac, ...assets])
+  assert.ok(partial.includes(`Mac with an Intel processor | — | [${mac}]`))
+  const old = withInstallInstructions('', 'v1.0.0', ['TJC-Service-1.0.0-win-x64.exe'])
+  assert.match(old, /File to download/)
+  assert.match(old, /\[TJC-Service-1\.0\.0-win-x64\.exe\]/)
+  assert.doesNotMatch(old, /Extended/)
+})
+
 test('release notes update an existing installation section in place and are idempotent', () => {
   const first = withInstallInstructions(`Intro\n\n${changelog}`, 'v1.2.0', assets)
   const edited = first.replace('Download the file for your computer', 'Outdated text')
