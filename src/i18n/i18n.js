@@ -40,7 +40,18 @@
     return text.replace(/\{(\w+)\}/g, (match, name) => Object.hasOwn(params, name) ? String(params[name]) : match)
   }
 
-  const core = { defaultLanguage, languages, resolveLanguage, resolveSlideLanguage, resolveProjectorLanguages, translate }
+  function addPhrases (translations) {
+    for (const { id } of languages) {
+      for (const [key, text] of Object.entries(translations[id])) {
+        if (typeof text !== 'string' || Object.hasOwn(catalogue[id].phrases, key)) {
+          throw new Error(`Invalid or duplicate phrase: ${id} ${key}`)
+        }
+      }
+    }
+    for (const { id } of languages) Object.assign(catalogue[id].phrases, translations[id])
+  }
+
+  const core = { defaultLanguage, languages, resolveLanguage, resolveSlideLanguage, resolveProjectorLanguages, translate, addPhrases }
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = core
     return

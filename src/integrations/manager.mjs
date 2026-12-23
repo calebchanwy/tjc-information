@@ -111,30 +111,39 @@ export async function initIntegrations() {
   if (!catalog.length) return
   document.getElementById('integration-settings').hidden = false
   const refreshers = []
-  for (const entry of catalog) {
+  await Promise.all(catalog.map(async entry => {
     const card = clone('integration-card')
     document.getElementById('integration-list').append(card)
     const title = card.querySelector('h3')
     title.id = `integration-${entry.id}-name`
-    title.textContent = entry.id
+    title.textContent = entry.tab || entry.id
     i18n.apply(card)
     if (entry.unavailable) {
       i18n.setText(card.querySelector('.integration-state'), 'integrations.unavailable')
-      continue
+      return
     }
-    const key = `tabs.${entry.tab}`
-    i18n.setText(title, key)
-    i18n.setText(card.querySelector('.control-help'), entry.description)
-    for (const input of card.querySelectorAll('input, button')) input.setAttribute('aria-describedby', title.id)
     const tab = clone('integration-tab')
-    tab.dataset.tab = entry.tab
-    tab.querySelector('path').setAttribute('d', entry.icon)
-    i18n.setAttribute(tab, 'title', key)
-    i18n.setAttribute(tab, 'aria-label', key)
-    i18n.setText(tab.querySelector('.nav-label'), key)
     settingsTab.before(tab)
-    refreshers.push(manage(entry, card, tab))
-  }
+    try {
+      const response = await fetch(`integrations/${entry.id}/i18n.json`)
+      if (!response.ok) throw new Error(`Unable to load translations: ${response.status}`)
+      i18n.addPhrases(await response.json())
+      const key = `tabs.${entry.tab}`
+      i18n.setText(title, key)
+      i18n.setText(card.querySelector('.control-help'), entry.description)
+      for (const input of card.querySelectorAll('input, button')) input.setAttribute('aria-describedby', title.id)
+      tab.dataset.tab = entry.tab
+      tab.querySelector('path').setAttribute('d', entry.icon)
+      i18n.setAttribute(tab, 'title', key)
+      i18n.setAttribute(tab, 'aria-label', key)
+      i18n.setText(tab.querySelector('.nav-label'), key)
+      refreshers.push(manage(entry, card, tab))
+    } catch (error) {
+      console.error(`Unable to initialize ${entry.id}`, error)
+      tab.remove()
+      i18n.setText(card.querySelector('.integration-state'), 'integrations.unavailable')
+    }
+  }))
 
   // Check local session state only while Settings is on screen, never poll equipment here.
   let timer

@@ -12,6 +12,9 @@ const i18n = require('../src/i18n/i18n')
 const presentation = require('../src/presentation')
 
 const src = path.join(__dirname, '../src')
+for (const entry of fs.readdirSync(path.join(src, 'integrations'), { withFileTypes: true })) {
+  if (entry.isDirectory()) i18n.addPhrases(require(path.join(src, 'integrations', entry.name, 'i18n.json')))
+}
 const english = languages.en.phrases
 const placeholders = text => [...text.matchAll(/\{(\w+)\}/g)].map(match => match[1]).sort()
 
@@ -41,6 +44,14 @@ test('every language has every English phrase with the same placeholders', () =>
       assert.deepEqual(placeholders(text), placeholders(english[key]), `${id} ${key} placeholders`)
     }
   }
+})
+
+test('a conflicting integration cannot replace core phrases or install a partial language', () => {
+  assert.throws(() => i18n.addPhrases({
+    en: { 'other.title': 'Other' }, 'zh-Hant': { 'tabs.Service': 'Other' }, 'zh-Hans': {}
+  }), /duplicate phrase/)
+  assert.equal(Object.hasOwn(english, 'other.title'), false)
+  assert.equal(i18n.translate('en', 'tabs.Service'), 'Service')
 })
 
 test('translation fills parameters and falls back to English, then to the key', t => {
