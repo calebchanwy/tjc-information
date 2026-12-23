@@ -41,6 +41,7 @@ Never bypass a macOS “app is damaged” warning.
 - [PDF documents](https://calebchanwy.github.io/tjc-information/pdf.html) — file selection, reload and automatic page updates.
 - [Websites and videos](https://calebchanwy.github.io/tjc-information/google-slides.html) — embedding and Google Slides.
 - [Phone or tablet remote](https://calebchanwy.github.io/tjc-information/remote.html) — QR pairing, live preview and navigation.
+- [Control4 room control](https://calebchanwy.github.io/tjc-information/control4.html) — Watch, Listen, room volumes, device remotes and scenes.
 - [Settings and backups](https://calebchanwy.github.io/tjc-information/settings.html) — languages, preferences, updates and restore.
 
 The GitHub Pages workflow publishes the static guides from `docs/` on pushes to
@@ -66,12 +67,12 @@ The GitHub Pages workflow publishes the static guides from `docs/` on pushes to
 - Optional pairing-code-protected local-network remote for live slide selection,
   live projector previews, PDF pages, Google Slides navigation and blank screen.
   Enable in Settings; scan a locally generated QR code and enter the pairing code.
-- Optional Control4 control over the controller's local network protocol,
-  tested with Control4 OS 2.9. Enable it in Settings, then connect to the
-  controller's address (port 5020) from the Control4 tab; no Control4 account
-  is needed. Run the touch screens' custom buttons, choose a room's video and
-  audio sources, adjust its volume or turn it off. The local protocol is not
-  encrypted or password protected, so only use it on a trusted network.
+- Optional Control4 integration for the desktop Control Center, tested with
+  Control4 OS 2.9. Choose **Watch** or **Listen** in a room, adjust volume
+  and mute across rooms, turn a room off, or use configured device remotes,
+  touch-screen buttons and macros. Enable it in **Settings** and connect to
+  the controller on port 5020. No account is needed. The local connection
+  is unencrypted and has no password; use only a trusted private network.
 
 ## Updates and backups
 
