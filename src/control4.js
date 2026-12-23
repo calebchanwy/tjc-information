@@ -79,7 +79,8 @@ function createControl4({ createConnection = createSoapConnection, wait = ms => 
       return {
         host, port, version,
         rooms: project.rooms,
-        buttons: project.buttons.map(({ id, name, screen, room: roomName }) => ({ id, name, screen, room: roomName }))
+        buttons: project.buttons,
+        macros: project.macros
       }
     } catch (error) {
       connection.close()
@@ -164,11 +165,18 @@ function createControl4({ createConnection = createSoapConnection, wait = ms => 
     const program = readButtonProgram(await current.connection.call('GetCodeItems', [
       number('iddevice', current.buttonsAgentId), number('idevent', buttonId)
     ]))
+    if (!program.length) throw new Error('This Control4 button has no programmed actions.')
     for (const step of program) {
       if (step.delay !== undefined) await wait(step.delay)
       else await active().connection.call('SendToDevice', [number('iddevice', step.deviceId), { name: 'data', type: 'xml', value: step.data }])
     }
     return { steps: program.length }
+  }
+
+  async function runMacro(macroId) {
+    const current = active()
+    if (!current.macros.some(macro => macro.id === macroId)) throw new Error('That macro is not in this Control4 project.')
+    await current.connection.sendToDevice(current.macrosAgentId, 'EXECUTE_MACRO', [['id', 'INTEGER', macroId]])
   }
 
   function disconnect() {
@@ -177,7 +185,7 @@ function createControl4({ createConnection = createSoapConnection, wait = ms => 
     session = null
   }
 
-  return { connect, disconnect, getRoom, getRoomStatuses, selectSource, pressKey, pressButton, roomOff, setMuted, setVolume, stepVolume }
+  return { connect, disconnect, getRoom, getRoomStatuses, selectSource, pressKey, pressButton, runMacro, roomOff, setMuted, setVolume, stepVolume }
 }
 
 module.exports = { createControl4, validateAddress }

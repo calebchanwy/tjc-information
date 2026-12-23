@@ -64,7 +64,8 @@ test('connects, reads the project and controls room sources, waiting when a sour
   assert.deepEqual(session, {
     host: '192.168.1.20', port: 5020, version: '2.9.0.528365-res',
     rooms: [{ id: 22, name: '1F Room 2' }],
-    buttons: [{ id: 102, name: 'Friday Night', screen: 'Scenes', room: null }]
+    buttons: [{ id: 102, name: 'Friday Night', screen: 'Scenes', roomId: null, room: null }],
+    macros: []
   })
   const room = await control.getRoom(22)
   assert.deepEqual(room.video, [{ id: 40, name: 'Apple TV' }])
@@ -100,6 +101,23 @@ test('pressing a custom button replays its programming in order', async () => {
   assert.match(director.log[1][2], /<command>ROOM_OFF<\/command>/)
   assert.match(director.log[2][2], /<command>MUTE_ON<\/command>/)
   assert.deepEqual(waits, [1500])
+})
+
+test('only named project macros run on the configured agent, and empty button programs are not reported as run', async () => {
+  const state = escapeXML('<data><macros><macro><id>7</id><name>Input up</name></macro><macro><id>9</id></macro></macros></data>')
+  const director = fakeDirector({
+    ...replies,
+    GetItems: replies.GetItems.replace('<subitems>', `<subitems>
+      <item><id>312</id><type>9</type><devicedata><control>control4_agent_macros</control></devicedata><state>${state}</state></item>`),
+    GetCodeItems: '<codeitems/>'
+  })
+  const control = createControl4({ createConnection: director.createConnection })
+  const { macros } = await control.connect({ host: 'director.local' })
+  assert.deepEqual(macros, [{ id: 7, name: 'Input up' }])
+  await assert.rejects(control.pressButton(102), /no programmed actions/)
+  await assert.rejects(control.runMacro(9), /not in this Control4 project/)
+  await control.runMacro(7)
+  assert.deepEqual(director.log.filter(([method]) => method === 'SendToDevice'), [['SendToDevice', 312, 'EXECUTE_MACRO', 'id', 'INTEGER', 7]])
 })
 
 test('the volume overview reads only visible rooms without loading or changing sources', async () => {

@@ -23,15 +23,17 @@ test('reads visible rooms and custom buttons from the project', () => {
   assert.deepEqual(project.rooms, [{ id: 17, name: 'Chapel' }, { id: 22, name: '1F Room 2' }])
   assert.equal(project.buttonsAgentId, 100111)
   assert.deepEqual(project.buttons, [
-    { id: 102, name: 'Friday Night', screen: 'Scenes', room: null },
-    { id: 112, name: 'All Off', screen: 'Scenes', room: null },
-    { id: 17202, name: 'Input Up', screen: 'Chapel Projector', room: 'Chapel' }
+    { id: 102, name: 'Friday Night', screen: 'Scenes', roomId: null, room: null },
+    { id: 112, name: 'All Off', screen: 'Scenes', roomId: null, room: null },
+    { id: 17202, name: 'Input Up', screen: 'Chapel Projector', roomId: 17, room: 'Chapel' }
   ])
   const sources = parseXML(`<c4soap name="SendToDevice" result="1"><sources>
     <source><id>298</id><type>HDMI</type></source><source><id>4294966298</id><type>SPECIAL_AUDIO</type></source>
     <source><id>284</id><type>STEREO</type></source><source><id>298</id><type>HDMI</type></source></sources></c4soap>`)
   assert.deepEqual(readSources(sources, project.names), [{ id: 298, name: 'Chapel PC' }, { id: 284, name: 'Chapel Microphones' }])
-  assert.deepEqual(readProject(parseXML('<c4soap name="GetItems" result="1"/>')), { rooms: [], remotes: [], buttons: [], buttonsAgentId: null, names: new Map() })
+  assert.deepEqual(readProject(parseXML('<c4soap name="GetItems" result="1"/>')), {
+    rooms: [], remotes: [], buttons: [], buttonsAgentId: null, macros: [], macrosAgentId: null, names: new Map()
+  })
 })
 
 test('only configured AV remotes are offered, not generic keys for passive or hidden inputs', () => {

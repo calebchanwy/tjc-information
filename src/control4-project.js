@@ -5,6 +5,7 @@ const ITEM_PROXY = '7'
 const ITEM_ROOM = '8'
 const ITEM_AGENT = '9'
 const CUSTOM_BUTTONS_AGENT = 'control4_agent_custombuttons'
+const MACROS_AGENT = 'control4_agent_macros'
 const DELAY_DEVICE = 100000
 const MAX_DELAY = 5 * 60 * 1000
 const AV_PROXIES = new Set(['tv', 'projector', 'avswitch', 'receiver', 'tuner', 'dvd', 'cd', 'cable', 'satellite', 'media_player'])
@@ -88,12 +89,13 @@ function readRemotes(room, roomId) {
   return remotes
 }
 
-// GetItems (filter 0) → visible rooms, item names and the Custom Buttons agent's buttons.
+// GetItems (filter 0) → visible rooms, AV remotes and programmed actions.
 function readProject(root) {
   const names = new Map()
   const rooms = []
   const remotes = []
   let buttonsAgent = null
+  let macrosAgent = null
   for (const item of descendants(root, 'item')) {
     const id = positiveId(childText(item, 'id'))
     if (!id) continue
@@ -105,8 +107,10 @@ function readProject(root) {
       if (state && childText(state, 'RoomHidden') === 'True') continue
       rooms.push({ id, name })
       remotes.push(...readRemotes(item, id))
-    } else if (type === ITEM_AGENT && controlOf(item) === CUSTOM_BUTTONS_AGENT) {
-      buttonsAgent = { id, state: stateOf(item) }
+    } else if (type === ITEM_AGENT) {
+      const control = controlOf(item)
+      if (control === CUSTOM_BUTTONS_AGENT) buttonsAgent = { id, state: stateOf(item) }
+      if (control === MACROS_AGENT) macrosAgent = { id, state: stateOf(item) }
     }
   }
   const buttons = []
@@ -114,6 +118,7 @@ function readProject(root) {
     const roomId = positiveId(screen.attributes.roomid)
     const group = {
       screen: childText(screen, 'name') || '',
+      roomId,
       room: roomId ? names.get(roomId) ?? `#${roomId}` : null
     }
     for (const button of children(child(screen, 'buttons') ?? screen, 'button')) {
@@ -121,7 +126,13 @@ function readProject(root) {
       if (id) buttons.push({ id, name: childText(button, 'name') || `#${id}`, ...group })
     }
   }
-  return { rooms, remotes, buttons, buttonsAgentId: buttonsAgent?.id ?? null, names }
+  const macros = []
+  for (const macro of macrosAgent?.state ? descendants(macrosAgent.state, 'macro') : []) {
+    const id = positiveId(childText(macro, 'id'))
+    const name = childText(macro, 'name')
+    if (id && name) macros.push({ id, name })
+  }
+  return { rooms, remotes, buttons, buttonsAgentId: buttonsAgent?.id ?? null, macros, macrosAgentId: macrosAgent?.id ?? null, names }
 }
 
 // GET_WATCH_DEVICES / GET_LISTEN_DEVICES → the sources a room offers, as Navigator lists them.
