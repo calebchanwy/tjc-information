@@ -90,3 +90,49 @@ test('a failed module and a slow command do not block other integrations or shut
   assert.deepEqual(calls, ['disconnected'])
   assert.equal(log.mock.callCount(), 2)
 })
+
+test('a new Control Center reads status only after the previous session disconnects', async () => {
+  const finish = Promise.withResolvers()
+  let connected = true
+  const { registry, invoke } = setup({
+    player: () => ({
+      manifest: { tab: 'Player' },
+      createIntegration: () => ({
+        actions: {},
+        get connected() { return connected },
+        async disconnect() { await finish.promise; connected = false }
+      })
+    })
+  })
+  const closing = registry.disconnectAll()
+  const state = invoke('integrations:call', 'player', 'getState')
+  await Promise.resolve()
+  finish.resolve()
+  await closing
+  assert.equal((await state).connected, false)
+})
+
+test('a pending disable cannot overwrite the next Control Center generation', async () => {
+  const started = Promise.withResolvers()
+  const finish = Promise.withResolvers()
+  let disconnects = 0
+  const { registry, invoke } = setup({
+    player: () => ({
+      manifest: { tab: 'Player' },
+      createIntegration: () => ({
+        actions: {},
+        disconnect() { disconnects++; started.resolve(); return finish.promise }
+      })
+    })
+  })
+  const call = (...args) => invoke('integrations:call', 'player', ...args)
+  await call('setEnabled', true)
+  const disabling = call('setEnabled', false)
+  await started.promise
+  const closing = registry.disconnectAll()
+  finish.resolve()
+  await closing
+  await assert.rejects(disabling, /no longer available/)
+  assert.equal(disconnects, 1)
+  assert.equal((await call('getState')).enabled, true)
+})

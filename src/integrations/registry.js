@@ -14,17 +14,25 @@ function registerIntegrations({ ipcMain, isAdminFrame, store, modules = bundled 
     const enabled = () => getSettings()?.enabled === true
     const integration = createIntegration({ getSettings, saveSettings })
     const actions = new Map(Object.entries(integration.actions))
+    let disconnecting
+    function disconnect() {
+      disconnecting ??= Promise.resolve(integration.disconnect()).finally(() => { disconnecting = null })
+      return disconnecting
+    }
     const management = {
       getState() {
         return { enabled: enabled(), connected: integration.connected === true }
       },
-      async setEnabled(value) {
+      async setEnabled(value, checkSender) {
         if (typeof value !== 'boolean') throw new Error('Invalid integration enabled state.')
-        if (!value) await integration.disconnect()
+        if (!value) {
+          await disconnect()
+          checkSender()
+        }
         saveSettings({ enabled: value })
         return value
       },
-      disconnect: () => integration.disconnect()
+      disconnect
     }
     for (const method of Object.keys(management)) {
       if (actions.has(method)) throw new Error(`Reserved integration method: ${method}`)
@@ -37,9 +45,12 @@ function registerIntegrations({ ipcMain, isAdminFrame, store, modules = bundled 
       if (!manage && !actions.has(method)) throw new Error('Unknown integration action.')
       if (manage && method !== 'setEnabled' && value !== undefined) throw new Error('Unexpected integration argument.')
       const requested = generation
-      const result = queue.then(() => {
+      function checkSender() {
         if (requested !== generation || !isAdminFrame(event)) throw new Error('Control Center is no longer available.')
-        if (manage) return management[method](value)
+      }
+      const result = queue.then(() => {
+        checkSender()
+        if (manage) return management[method](value, checkSender)
         if (!enabled()) throw new Error(`${manifest.tab} is disabled.`)
         return actions.get(method)(value)
       })
@@ -47,7 +58,22 @@ function registerIntegrations({ ipcMain, isAdminFrame, store, modules = bundled 
       queue = result.catch(() => {})
       return result
     }
-    instances.set(id, { invoke, disconnect: () => integration.disconnect() })
+    async function shutdown() {
+      try {
+        await disconnect()
+      } catch (error) {
+        console.error(`Unable to disconnect integration ${id}`, error)
+      }
+    }
+    instances.set(id, {
+      invoke,
+      disconnect() {
+        // Interrupt current work now, but make the next window wait for cleanup.
+        const closing = shutdown()
+        queue = queue.then(() => closing)
+        return closing
+      }
+    })
     catalog.push({ ...manifest, id, methods: [...Object.keys(management), ...actions.keys()] })
   }
 
@@ -72,13 +98,7 @@ function registerIntegrations({ ipcMain, isAdminFrame, store, modules = bundled 
   return {
     disconnectAll() {
       generation++
-      return Promise.all(Array.from(instances, async ([id, instance]) => {
-        try {
-          await instance.disconnect()
-        } catch (error) {
-          console.error(`Unable to disconnect integration ${id}`, error)
-        }
-      }))
+      return Promise.all(Array.from(instances.values(), instance => instance.disconnect()))
     }
   }
 }
