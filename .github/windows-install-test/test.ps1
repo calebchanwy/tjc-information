@@ -234,8 +234,10 @@ function Get-UninstallEntry {
 }
 
 function Get-Installer {
-  $file = Get-ChildItem $InstallerDir -Filter '*-win-x64.exe' | Select-Object -First 1
-  if (!$file) { return $null }
+  $files = @(Get-ChildItem $InstallerDir -File -Filter '*-win-x64.exe')
+  if ($files.Count -eq 0) { return $null }
+  if ($files.Count -ne 1) { throw "Expected one installer in $InstallerDir, found $($files.Count)" }
+  $file = $files[0]
   if ($file.Name -notmatch '-(\d+\.\d+\.\d+(-rc\.\d+)?)-win-x64\.exe$') { throw "Unexpected installer name $($file.Name)" }
   $version = $Matches[1]
   $hash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()

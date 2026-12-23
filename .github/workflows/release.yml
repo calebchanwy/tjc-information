@@ -23,9 +23,14 @@ jobs:
 
   windows-install:
     needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        edition: [standard, extended]
     uses: ./.github/workflows/windows-install.yml
     with:
-      artifact: TJC-Information-win-x64
+      artifact: TJC-Information-${{ matrix.edition }}-win-x64
+      edition: ${{ matrix.edition }}
 
   publish:
     needs: [lint, test, build, windows-install]
@@ -44,9 +49,18 @@ jobs:
           pattern: TJC-Information-*
           path: release-files
           merge-multiple: true
-      - name: Generate checksums
+      - name: Verify both download sets and generate checksums
         working-directory: release-files
-        run: sha256sum * > SHA256SUMS.txt
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          for prefix in TJC-Information TJC-Information-Extended; do
+            for target in win-x64.exe win-arm64.exe mac-arm64.dmg mac-arm64.zip mac-x64.dmg mac-x64.zip linux-amd64.deb linux-x86_64.AppImage; do
+              file="$prefix-${RELEASE_TAG#v}-$target"
+              [[ -s "$file" ]] || { echo "::error::Missing or empty release file: $file"; exit 1; }
+            done
+          done
+          sha256sum TJC-Information-* > SHA256SUMS.txt
       - name: Write installation instructions
         env:
           RELEASE_TAG: ${{ github.ref_name }}

@@ -7,8 +7,17 @@ on:
         description: Build artifact that contains the Windows installer to test
         type: string
         required: true
+      edition:
+        description: Edition in the release build artifact
+        type: string
+        required: true
   workflow_dispatch:
     inputs:
+      edition:
+        description: Edition to install
+        type: choice
+        options: [standard, extended]
+        default: standard
       tag:
         description: Release tag to test, such as v1.1.1 (defaults to the latest release)
         type: string
@@ -24,7 +33,7 @@ permissions:
 
 jobs:
   install:
-    name: Install on Windows
+    name: Install ${{ inputs.edition || 'standard' }} on Windows
     # Server 2025 shares Windows 11 24H2's desktop, SmartScreen and installer behaviour.
     runs-on: windows-2025
     timeout-minutes: 20
@@ -43,19 +52,29 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           ARTIFACT: ${{ inputs.artifact }}
+          EDITION: ${{ inputs.edition || 'standard' }}
           TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
           mkdir -p installer
-          if [[ -n "$ARTIFACT" ]]; then
-            file=$(find build -name '*-win-x64.exe' | head -n 1)
-            [[ -n "$file" ]] || { echo "::error::No Windows installer in $ARTIFACT"; exit 1; }
-            cp "$file" installer/
-          else
+          tag="$GITHUB_REF_NAME"
+          if [[ -z "$ARTIFACT" ]]; then
             tag="${TAG:-$(gh release view --json tagName --jq .tagName)}"
-            gh release download "$tag" --dir installer --pattern '*-win-x64.exe' --pattern SHA256SUMS.txt
+          fi
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]] || { echo "::error::Invalid release tag"; exit 1; }
+          case "$EDITION" in
+            standard) prefix=TJC-Information; if [[ "$tag" == v1.0.0 ]]; then prefix=TJC-Service; fi ;;
+            extended) prefix=TJC-Information-Extended ;;
+            *) echo "::error::Invalid edition"; exit 1 ;;
+          esac
+          file="$prefix-${tag#v}-win-x64.exe"
+          if [[ -n "$ARTIFACT" ]]; then
+            cp "build/$file" installer/
+          else
+            gh release download "$tag" --dir installer --pattern "$file" --pattern SHA256SUMS.txt
             (cd installer && sha256sum --check --ignore-missing SHA256SUMS.txt && rm SHA256SUMS.txt)
           fi
+          [[ -s "installer/$file" ]] || { echo "::error::Missing installer: $file"; exit 1; }
           ls -l installer
       - name: Install, open and uninstall
         shell: powershell
@@ -69,6 +88,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: windows-install-results
+          name: windows-install-results-${{ inputs.edition || 'standard' }}
           path: results
           retention-days: 14

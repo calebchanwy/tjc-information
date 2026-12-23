@@ -16,10 +16,12 @@ concurrency:
 
 jobs:
   build:
+    name: ${{ matrix.edition }} / ${{ matrix.target.platform }}-${{ matrix.target.arch }}
     strategy:
       fail-fast: false
       matrix:
-        include:
+        edition: [standard, extended]
+        target:
           - os: windows-latest
             platform: win
             arch: x64
@@ -35,7 +37,9 @@ jobs:
           - os: ubuntu-latest
             platform: linux
             arch: x64
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.target.os }}
+    env:
+      OUTPUT_DIR: dist/${{ matrix.edition }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -51,27 +55,27 @@ jobs:
         run: |
           node -e "const tag=process.env.RELEASE_TAG; const version=require('./package.json').version; if(tag !== 'v'+version || !/^v\d+\.\d+\.\d+(-rc\.\d+)?$/.test(tag)) throw new Error('Tag must match package.json: vX.Y.Z or vX.Y.Z-rc.N');"
       - name: Build ad-hoc signed macOS application
-        if: matrix.platform == 'mac'
-        run: npm run package -- --mac --${{ matrix.arch }} --config.mac.sign.identity=- --config.mac.notarize=false --config.forceCodeSigning=true
+        if: matrix.target.platform == 'mac'
+        run: npm run package:${{ matrix.edition }} -- --mac --${{ matrix.target.arch }} --config.mac.sign.identity=- --config.mac.notarize=false --config.forceCodeSigning=true
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
       - name: Verify macOS application signature
-        if: matrix.platform == 'mac'
+        if: matrix.target.platform == 'mac'
         shell: bash
         run: |
-          app_dir="dist/mac-${{ matrix.arch }}"
-          if [[ "${{ matrix.arch }}" == "x64" ]]; then app_dir="dist/mac"; fi
+          app_dir="$OUTPUT_DIR/mac-${{ matrix.target.arch }}"
+          if [[ "${{ matrix.target.arch }}" == "x64" ]]; then app_dir="$OUTPUT_DIR/mac"; fi
           codesign --verify --deep --strict --verbose=2 "$app_dir/True Jesus Church Information.app"
       - name: Build unsigned application
-        if: matrix.platform != 'mac'
-        run: npm run package -- --${{ matrix.platform }} --${{ matrix.arch }}
+        if: matrix.target.platform != 'mac'
+        run: npm run package:${{ matrix.edition }} -- --${{ matrix.target.platform }} --${{ matrix.target.arch }}
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
       - name: Verify Windows ARM64 application
-        if: matrix.platform == 'win' && matrix.arch == 'arm64'
+        if: matrix.target.platform == 'win' && matrix.target.arch == 'arm64'
         shell: pwsh
         run: |
-          $app = Get-Item 'dist/win-arm64-unpacked/True Jesus Church Information.exe'
+          $app = Get-Item "$env:OUTPUT_DIR/win-arm64-unpacked/True Jesus Church Information.exe"
           $reader = [System.Reflection.PortableExecutable.PEReader]::new($app.OpenRead())
           try {
             $machine = $reader.PEHeaders.CoffHeader.Machine
@@ -79,15 +83,15 @@ jobs:
           } finally {
             $reader.Dispose()
           }
-          if (!(Test-Path 'dist/*-win-arm64.exe')) { throw 'Missing Windows ARM64 installer' }
+          if (!(Test-Path "$env:OUTPUT_DIR/*-win-arm64.exe")) { throw 'Missing Windows ARM64 installer' }
       - uses: actions/upload-artifact@v4
         with:
-          name: TJC-Information-${{ matrix.platform }}-${{ matrix.arch }}
+          name: TJC-Information-${{ matrix.edition }}-${{ matrix.target.platform }}-${{ matrix.target.arch }}
           if-no-files-found: error
           retention-days: 14
           path: |
-            dist/*.exe
-            dist/*.dmg
-            dist/*.zip
-            dist/*.AppImage
-            dist/*.deb
+            ${{ env.OUTPUT_DIR }}/*.exe
+            ${{ env.OUTPUT_DIR }}/*.dmg
+            ${{ env.OUTPUT_DIR }}/*.zip
+            ${{ env.OUTPUT_DIR }}/*.AppImage
+            ${{ env.OUTPUT_DIR }}/*.deb
