@@ -26,6 +26,9 @@ function findAssets(assetNames, prefix) {
 
 function renderInstallInstructions(tag, assetNames, repository = defaultRepository) {
   const version = tag.replace(/^v/, '')
+  const baseVersion = version.split('-')[0]
+  const hasObsbot = baseVersion.localeCompare('1.6.2', 'en', { numeric: true }) >= 0
+  const integrations = hasObsbot ? 'Control4 or OBSBOT USB cameras' : 'Control4'
   const standard = findAssets(assetNames, `${version === '1.0.0' ? 'TJC-Service' : 'TJC-Information'}-${version}`)
   const extended = findAssets(assetNames, `TJC-Information-Extended-${version}`)
   const both = Object.values(extended).some(Boolean)
@@ -41,9 +44,9 @@ function renderInstallInstructions(tag, assetNames, repository = defaultReposito
     'Download the file for your computer below or from **Assets**. Skip the **Source code** archives; you don\'t need Node.js or npm.',
     '',
     ...(both ? [
-      version.split('-')[0] === '1.6.0'
+      baseVersion === '1.6.0'
         ? 'Choose **Standard** for presentations and the phone remote. **Extended** includes those features plus optional integrations such as Control4. Enable them in **Settings → Integrations**.'
-        : 'Choose **Standard** for presentations, PDFs and web embeds. Choose **Extended** to keep the phone or tablet remote (**Settings → Local network remote**) or use Control4 (**Settings → Integrations**).',
+        : `Choose **Standard** for presentations, PDFs and web embeds. Choose **Extended** to keep the phone or tablet remote (**Settings → Local network remote**) or use ${integrations} (**Settings → Integrations**).`,
       '',
       'Install one edition at a time. Switching replaces the app and keeps your settings. Updates stay on your installed edition.',
       '',

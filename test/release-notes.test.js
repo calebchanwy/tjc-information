@@ -60,12 +60,13 @@ test('partial dual releases do not substitute another edition and old releases k
   assert.doesNotMatch(old, /Extended/)
 })
 
+function notes(version) {
+  return withInstallInstructions('', `v${version}`, [
+    `TJC-Information-${version}-win-x64.exe`, `TJC-Information-Extended-${version}-win-x64.exe`
+  ])
+}
+
 test('the phone remote moves to Extended without changing historical v1.6.0 instructions', () => {
-  function notes(version) {
-    return withInstallInstructions('', `v${version}`, [
-      `TJC-Information-${version}-win-x64.exe`, `TJC-Information-Extended-${version}-win-x64.exe`
-    ])
-  }
   for (const version of ['1.6.0-rc.1', '1.6.0']) {
     assert.match(notes(version), /Choose \*\*Standard\*\* for presentations and the phone remote/)
   }
@@ -74,6 +75,16 @@ test('the phone remote moves to Extended without changing historical v1.6.0 inst
     assert.match(notes(version), /Settings → Local network remote/)
     assert.doesNotMatch(notes(version), /presentations and the phone remote/)
   }
+})
+
+test('only Extended downloads from v1.6.2 onward advertise OBSBOT camera control', () => {
+  for (const version of ['1.6.0', '1.6.1-rc.1', '1.6.1']) {
+    assert.doesNotMatch(notes(version), /OBSBOT/)
+  }
+  for (const version of ['1.6.2-rc.1', '1.6.2', '1.6.10', '1.10.0', '2.0.0']) {
+    assert.match(notes(version), /Choose \*\*Extended\*\*.*Control4 or OBSBOT USB cameras/)
+  }
+  assert.doesNotMatch(withInstallInstructions('', 'v1.6.2', ['TJC-Information-1.6.2-win-x64.exe']), /OBSBOT/)
 })
 
 test('release notes update an existing installation section in place and are idempotent', () => {
