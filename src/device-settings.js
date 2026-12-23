@@ -1,6 +1,6 @@
 const fs = require('node:fs')
 const path = require('node:path')
-const { projectorRatios } = require('./presentation')
+const { projectorRatios, slides, isCustomSlide } = require('./presentation')
 
 function readDeviceSettings(directory) {
   let contents
@@ -39,7 +39,41 @@ function validateDeviceSettings(settings) {
     }
   }
   if (Object.keys(entries).length) device.integrations = entries
+  if (settings.automations !== undefined) {
+    if (!validAutomations(settings.automations)) throw new Error('Invalid saved automations.')
+    device.automations = settings.automations
+  }
   return device
+}
+
+function validAutomations(rules) {
+  if (!Array.isArray(rules)) return false
+  const ids = new Set()
+  const destinations = new Set()
+  for (const rule of rules) {
+    if (!record(rule)) return false
+    const { id, trigger, action, enabled } = rule
+    if (typeof id !== 'string' || !id || ids.has(id) || typeof enabled !== 'boolean' ||
+        !validAutomationTarget(trigger) || !validAutomationTarget(action) || trigger.provider === action.provider) return false
+    const { provider, deviceId, deviceName, method, value, name } = trigger
+    const binding = JSON.stringify([provider, deviceId, deviceName, method, value, name, action.provider])
+    if (destinations.has(binding)) return false
+    ids.add(id)
+    destinations.add(binding)
+  }
+  return true
+}
+
+function validAutomationTarget(target) {
+  if (!record(target)) return false
+  const { provider, value, method, name, deviceId, deviceName } = target
+  if (provider === 'projector') {
+    return Object.keys(target).length === 2 &&
+      (value === 'blank' || slides.some(slide => slide.id === value) || isCustomSlide(value))
+  }
+  return Object.keys(target).length === 6 && typeof provider === 'string' && /^[a-z][a-z0-9-]*$/.test(provider) &&
+    typeof method === 'string' && method.length > 0 && Number.isSafeInteger(value) && value > 0 && typeof name === 'string' &&
+    typeof deviceId === 'string' && deviceId.length > 0 && typeof deviceName === 'string'
 }
 
 function record(value) {
@@ -56,4 +90,4 @@ function selectDisplay(displays, savedId) {
   return displays.find(display => display.id === savedId) || displays[1] || displays[0]
 }
 
-module.exports = { readDeviceSettings, validateDeviceSettings, selectDisplay }
+module.exports = { readDeviceSettings, validateDeviceSettings, validAutomationTarget, selectDisplay }

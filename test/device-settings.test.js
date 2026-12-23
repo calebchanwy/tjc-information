@@ -158,6 +158,38 @@ test('presentation saves and backups preserve settings for integrations absent f
   assert.deepEqual(createSettingsStore(directory).load(), backup)
 })
 
+test('automation bindings survive backups and hiding slides but cannot transfer to a reused custom ID', async t => {
+  const directory = temporaryProfile(t)
+  const store = createSettingsStore(directory)
+  store.load()
+  const controls = savedSlides()
+  const view = { provider: 'obsbot', method: 'recallView', value: 2, name: 'Hymnal', deviceId: 'usb', deviceName: 'Tiny' }
+  const custom = { provider: 'projector', value: 'custom-1' }
+  const rules = [
+    { id: 'a', trigger: view, action: custom, enabled: false },
+    { id: 'b', trigger: custom, action: view, enabled: true },
+    { id: 'c', trigger: { provider: 'projector', value: 'times' }, action: view, enabled: true }
+  ]
+  store.save(controls)
+  store.saveDevice({ automations: rules })
+  const backup = path.join(directory, 'slides.json')
+  store.exportTo(backup)
+  store.clearSession()
+  assert.deepEqual(createSettingsStore(directory).load().device.automations, rules)
+  const removed = { ...controls, currentType: 'hymnal', drafts: {} }
+  await store.saveAsync(removed)
+  store.save(controls)
+  assert.deepEqual(store.device.automations, [rules[2]])
+  store.restore(readBackup(backup))
+  assert.deepEqual(store.device.automations, rules)
+  store.save(removed)
+  assert.deepEqual(store.device.automations, [rules[2]])
+  const conflict = { ...rules[0], id: 'd', action: { provider: 'projector', value: 'hymns' } }
+  for (const automations of [null, [rules[0], rules[0]], [rules[0], conflict], [{ ...rules[0], action: { provider: 'projector', value: 'missing' } }]]) {
+    assert.throws(() => store.saveDevice({ automations }), /automations/)
+  }
+})
+
 test('settings rejects invalid projector language pairs without changing the saved profile', t => {
   const store = createSettingsStore(temporaryProfile(t))
   store.load()

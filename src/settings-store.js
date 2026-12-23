@@ -43,6 +43,14 @@ function validateBackup(data, allowEmptyControls = false) {
   return { format, controls: data.controls, device: validateDeviceSettings(data.device) }
 }
 
+// Deleted custom slide numbers can be reused, including after a switch to Standard.
+function deviceForSlides(device, { drafts }) {
+  if (!device.automations?.length) return device
+  const retained = target => !isCustomSlide(target.value) || Object.hasOwn(drafts, target.value)
+  const automations = device.automations.filter(rule => retained(rule.trigger) && retained(rule.action))
+  return automations.length === device.automations.length ? device : { ...device, automations }
+}
+
 function readBackup(file, allowEmptyControls = false) {
   return validateBackup(JSON.parse(fs.readFileSync(file, 'utf8')), allowEmptyControls)
 }
@@ -135,13 +143,13 @@ function createSettingsStore(directory) {
     save(controls, device = desired?.device ?? current?.device) {
       if (!current) throw new Error('Settings could not be loaded')
       validateControls(controls)
-      const next = { format, controls, device: validateDeviceSettings(device) }
+      const next = { format, controls, device: deviceForSlides(validateDeviceSettings(device), controls) }
       persist(next)
     },
     saveAsync(controls) {
       if (!current) throw new Error('Settings could not be loaded')
       validateControls(controls)
-      return enqueueWrite({ format, controls, device: desired?.device ?? current.device })
+      return enqueueWrite({ format, controls, device: deviceForSlides(this.device, controls) })
     },
     clearSession() {
       if (!current) throw new Error('Settings could not be loaded')
