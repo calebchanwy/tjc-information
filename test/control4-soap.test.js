@@ -35,6 +35,21 @@ async function director(onMessage) {
 
 const nameOf = message => /name="([^"]+)"/.exec(message)[1]
 
+function simulatedSocket(t, options = {}) {
+  const socket = new net.Socket()
+  const connection = createSoapConnection({ host: 'director.local', connect: () => socket, timeout: 250, ...options })
+  t.after(() => connection.close())
+  return { connection, socket }
+}
+
+async function connectedSocket(t, options) {
+  const { connection, socket } = simulatedSocket(t, options)
+  const opening = connection.open()
+  socket.emit('connect')
+  await opening
+  return { connection, socket }
+}
+
 test('encodes calls and device commands in the Director wire format', () => {
   assert.equal(
     encodeCall('GetItems', [{ name: 'filter', type: 'number', value: 0 }, { name: 'n', type: 'string', value: 'a<b' }]),
@@ -74,11 +89,81 @@ test('accepts replies that end with the closing tag instead of a NUL byte', asyn
   await fake.close()
 })
 
+test('the reply limit applies per message, including complete and fragmented replies', async t => {
+  const reply = '<c4soap name="Read" result="1"><value>1</value></c4soap>'
+  for (const terminator of ['\0', '']) {
+    const { connection, socket } = await connectedSocket(t, { maxMessageLength: reply.length })
+    socket.write = () => {
+      socket.emit('data', `<c4soap async="1" name="Read"/>\0${reply.slice(0, -3)}`)
+      socket.emit('data', reply.slice(-3) + terminator)
+    }
+    assert.equal(childText(await connection.call('Read'), 'value'), '1')
+    socket.write = () => socket.emit('data', reply.replace('>1<', '>12<') + terminator)
+    await assert.rejects(connection.call('Read'), { code: 'CONTROL4_PROTOCOL', message: /too large/ })
+    assert.equal(connection.isOpen, false)
+  }
+})
+
+test('the SOAP header accepts XML quotes and keeps self-closing children inside a reply', async t => {
+  const { connection, socket } = await connectedSocket(t)
+  socket.write = () => {
+    socket.emit('data', "<c4soap async='1' name='Read'/>\0<c4soap name='Read' result='1'>")
+    socket.emit('data', '<empty/>')
+    socket.emit('data', '<value>ok</value></c4soap>')
+  }
+  assert.equal(childText(await connection.call('Read'), 'value'), 'ok')
+})
+
+test('coalesced events and replies without NULs retain their own boundaries and size limits', async t => {
+  const reply = '<c4soap name="Read" result="1"><value><![CDATA[</c4soap>]]></value></c4soap>'
+  const { connection, socket } = await connectedSocket(t, { maxMessageLength: reply.length })
+  socket.write = () => {
+    socket.emit('data', '<c4soap async="1" name="Read"/><c4soap name="Other"><empty/></c4')
+    socket.emit('data', `soap>${reply.slice(0, 40)}`)
+    socket.emit('data', reply.slice(40))
+  }
+  assert.equal(childText(await connection.call('Read'), 'value'), '</c4soap>')
+})
+
+test('a late connect cannot reopen a cancelled socket', async t => {
+  const { connection, socket } = simulatedSocket(t)
+  const opening = connection.open()
+  connection.close()
+  socket.emit('connect')
+  await assert.rejects(opening, { code: 'CONTROL4_CLOSED' })
+  assert.equal(connection.isOpen, false)
+})
+
+test('opening timeout also rejects queued work without writing to the socket', async t => {
+  const { connection, socket } = simulatedSocket(t, { timeout: 20 })
+  socket.write = t.mock.fn()
+  const opening = connection.open()
+  const queued = connection.call('Read')
+  await Promise.all([opening, queued].map(result => assert.rejects(result, { code: 'ETIMEDOUT' })))
+  assert.equal(socket.write.mock.callCount(), 0)
+  assert.equal(connection.isOpen, false)
+})
+
+test('a synchronous write failure stops queued calls and clears the reply timeout', async t => {
+  const { connection, socket } = await connectedSocket(t)
+  const writes = []
+  socket.write = message => {
+    writes.push(nameOf(message))
+    throw new Error('write failed')
+  }
+  await Promise.all(['First', 'Second'].map(method => assert.rejects(connection.call(method), /write failed/)))
+  assert.deepEqual(writes, ['First'])
+  assert.equal(connection.isOpen, false)
+})
+
 test('reports Director refusals and closes the connection when a call times out', async () => {
   const replies = [
     '<c4soap name="GetItems" result="1">Access denied</c4soap>',
+    '<c4soap name="GetItems" result="1"><value>Access denied</value></c4soap>',
     '<c4soap name="GetItems" result="1"><error>Bad filter</error></c4soap>',
     '<c4soap name="SendToDevice" result="1"><failure>No such scene</failure></c4soap>',
+    '<c4soap name="SendToDevice" result="1"><fail/></c4soap>',
+    '<c4soap name="SendToDevice" result="1"><failure/></c4soap>',
     '<c4soap name="GetItems" result="0">nope</c4soap>',
     '<c4soap name="GetItems" seq="" result="1"><fault><error>Unknown or invalid method</error><majorversion>2</majorversion></fault></c4soap>'
   ]
@@ -89,8 +174,11 @@ test('reports Director refusals and closes the connection when a call times out'
   const connection = createSoapConnection({ host: '127.0.0.1', port: fake.port, timeout: 100 })
   await connection.open()
   await assert.rejects(connection.call('GetItems'), /access denied/)
+  await assert.rejects(connection.call('GetItems'), /access denied/)
   await assert.rejects(connection.call('GetItems'), /Bad filter/)
   await assert.rejects(connection.sendToDevice(1, 'ACTIVATE_SCENE'), /No such scene/)
+  await assert.rejects(connection.sendToDevice(1, 'ROOM_OFF'), { code: 'CONTROL4_DIRECTOR' })
+  await assert.rejects(connection.sendToDevice(1, 'ROOM_OFF'), { code: 'CONTROL4_DIRECTOR' })
   await assert.rejects(connection.call('GetItems'), /refused GetItems: nope/)
   await assert.rejects(connection.call('GetItems'), /refused GetItems: Unknown or invalid method$/)
   await assert.rejects(connection.call('GetItems'), /did not answer GetItems in time/)

@@ -4,6 +4,7 @@ const { escapeXML, parseXML, children, descendants, textOf } = require('./xml')
 const DEFAULT_PORT = 5020
 const DEFAULT_TIMEOUT = 15000
 const MAX_MESSAGE_LENGTH = 32 * 1024 * 1024
+const CLOSING_TAG = '</c4soap>'
 
 function encodeParam(param) {
   const name = escapeXML(param.name)
@@ -26,10 +27,9 @@ function encodeDeviceCommand(command, params = []) {
   return `<devicecommand owneridtype="" owneriditem="-1"><command>${escapeXML(command)}</command><params>${encoded}</params></devicecommand>`
 }
 
-function headerAttribute(message, name) {
-  const end = message.indexOf('>')
-  const head = message.slice(0, end === -1 ? message.length : end)
-  return new RegExp(`\\s${name}\\s*=\\s*"([^"]*)"`).exec(head)?.[1]
+function headerAttribute(header, name) {
+  const match = new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`).exec(header)
+  return match?.[1] ?? match?.[2]
 }
 
 function directorError(method, message) {
@@ -44,9 +44,12 @@ function readReply(method, message) {
   } catch (error) {
     throw Object.assign(new Error(`The Control4 controller sent an unreadable reply to ${method}: ${error.message}`), { code: 'CONTROL4_PROTOCOL' })
   }
-  const body = textOf(root).trim()
-  if (body === 'Access denied') throw directorError(method, 'access denied')
-  if (root.attributes.result !== '1') throw directorError(method, body || 'request failed')
+  // Avoid flattening a successful GetItems tree just to check for a refusal.
+  if (root.attributes.result !== '1' || message.includes('Access denied') || root.children.every(entry => typeof entry === 'string')) {
+    const body = textOf(root).trim()
+    if (body === 'Access denied') throw directorError(method, 'access denied')
+    if (root.attributes.result !== '1') throw directorError(method, body || 'request failed')
+  }
   for (const error of children(root, 'error')) throw directorError(method, textOf(error).trim() || 'unknown error')
   // Unknown methods answer result="1" with <fault><error>Unknown or invalid method</error>…</fault>.
   for (const fault of children(root, 'fault')) {
@@ -57,8 +60,7 @@ function readReply(method, message) {
   // Agents answer a command they refuse with <failure>why</failure> or <fail>why</fail>.
   for (const name of ['failure', 'fail']) {
     for (const failure of descendants(root, name)) {
-      const reason = textOf(failure).trim()
-      if (reason) throw directorError(method, reason)
+      throw directorError(method, textOf(failure).trim() || 'unknown error')
     }
   }
   return root
@@ -81,10 +83,20 @@ function socketMessage(error, host, port) {
 // ID and are matched by method name, so calls are sent one at a time. Messages marked async="1"
 // are Director events and are ignored. A timed-out call closes the connection, so a late reply
 // can never be taken for the next call's answer.
-function createSoapConnection({ host, port = DEFAULT_PORT, connect = net.connect, timeout = DEFAULT_TIMEOUT, maxMessageLength = MAX_MESSAGE_LENGTH } = {}) {
+function createSoapConnection({
+  host, port = DEFAULT_PORT, connect = net.connect, timeout = DEFAULT_TIMEOUT,
+  maxMessageLength = MAX_MESSAGE_LENGTH, onClose
+} = {}) {
   if (typeof host !== 'string' || !host.trim()) throw new Error('A Control4 controller address is required.')
   let socket = null
   let buffer = ''
+  let tail = ''
+  const headerEnd = /[\0>]/g
+  const bodyMarker = /\0|<\/c4soap>|<!\[CDATA\[|<!--/g
+  const cdataEnd = /\0|\]\]>/g
+  const commentEnd = /\0|-->/g
+  let scan = headerEnd
+  let opening = null
   let pending = null
   let queue = Promise.resolve()
   let closed = false
@@ -94,19 +106,25 @@ function createSoapConnection({ host, port = DEFAULT_PORT, connect = net.connect
     if (closed) return
     closed = true
     closeError = error
-    socket?.destroy()
-    if (pending) {
-      const { reject, timer } = pending
-      pending = null
-      clearTimeout(timer)
-      reject(error)
+    buffer = tail = ''
+    for (const request of [opening, pending]) {
+      if (!request) continue
+      clearTimeout(request.timer)
+      request.reject(error)
     }
+    opening = pending = null
+    socket?.destroy()
+    onClose?.(error)
+  }
+
+  function socketFailed(error) {
+    fail(Object.assign(new Error(socketMessage(error, host, port)), { code: error.code }))
   }
 
   function dispatch(message) {
-    if (!message.trim()) return
-    if (headerAttribute(message, 'async') === '1') return
-    if (!pending || headerAttribute(message, 'name') !== pending.method) return
+    if (!pending || !message) return
+    const header = /<c4soap\b[^>]*>/.exec(message)?.[0]
+    if (!header || headerAttribute(header, 'async') === '1' || headerAttribute(header, 'name') !== pending.method) return
     const { method, resolve, reject, timer } = pending
     pending = null
     clearTimeout(timer)
@@ -117,56 +135,68 @@ function createSoapConnection({ host, port = DEFAULT_PORT, connect = net.connect
     }
   }
 
+  function tooLarge() {
+    fail(Object.assign(new Error('The Control4 controller sent a reply that is too large.'), { code: 'CONTROL4_PROTOCOL' }))
+  }
+
+  // Some Directors omit the NUL. TCP can split or combine documents, and
+  // closing tags in CDATA or comments are not message boundaries.
   function receive(chunk) {
-    buffer += chunk
-    let end
-    while ((end = buffer.indexOf('\0')) !== -1) {
-      const message = buffer.slice(0, end)
-      buffer = buffer.slice(end + 1)
-      dispatch(message)
-    }
-    // Some Directors end replies with the closing tag alone, so accept a complete document too.
-    const trimmed = buffer.trim()
-    if (trimmed.endsWith('</c4soap>') || (/^<c4soap\b[^>]*\/>$/.test(trimmed))) {
+    if (closed) return
+    const data = tail + chunk
+    let start = 0
+    let cursor = 0
+    while (cursor < data.length) {
+      scan.lastIndex = cursor
+      const match = scan.exec(data)
+      if (!match) break
+      cursor = scan.lastIndex
+      const marker = match[0]
+      if (marker === '>' && data[match.index - 1] === '?') continue
+      const selfClosing = marker === '>' && data[match.index - 1] === '/'
+      if (marker !== '\0' && marker !== CLOSING_TAG && !selfClosing) {
+        scan = marker === '<![CDATA[' ? cdataEnd : marker === '<!--' ? commentEnd : bodyMarker
+        continue
+      }
+      const end = marker === '\0' ? match.index : cursor
+      if (buffer.length + end - start > maxMessageLength) return tooLarge()
+      dispatch(buffer + data.slice(start, end))
       buffer = ''
-      dispatch(trimmed)
+      start = cursor
+      scan = headerEnd
     }
-    if (buffer.length > maxMessageLength) {
-      fail(Object.assign(new Error('The Control4 controller sent a reply that is too large.'), { code: 'CONTROL4_PROTOCOL' }))
-    }
+    if (buffer.length + data.length - start > maxMessageLength) return tooLarge()
+    // Retain at most one partial marker; never rescan the accumulated project.
+    const split = Math.max(cursor, data.length - (CLOSING_TAG.length - 1))
+    buffer += data.slice(start, split)
+    tail = data.slice(split)
   }
 
   function open() {
+    if (closed) return Promise.reject(closeError)
     if (socket) return Promise.reject(new Error('The Control4 connection is already open.'))
-    return new Promise((resolve, reject) => {
-      let connected = false
-      socket = connect({ host, port })
-      socket.setEncoding('utf8')
-      socket.setNoDelay?.(true)
-      const timer = setTimeout(() => {
-        const error = Object.assign(new Error(socketMessage({ code: 'ETIMEDOUT' }, host, port)), { code: 'ETIMEDOUT' })
-        fail(error)
-        reject(error)
-      }, timeout)
-      socket.once('connect', () => {
-        connected = true
-        clearTimeout(timer)
-        resolve()
-      })
-      socket.on('data', receive)
-      socket.on('error', error => {
-        clearTimeout(timer)
-        const wrapped = Object.assign(new Error(socketMessage(error, host, port)), { code: error.code })
-        fail(wrapped)
-        if (!connected) reject(wrapped)
-      })
-      socket.on('close', () => {
-        clearTimeout(timer)
-        const error = Object.assign(new Error('The Control4 controller closed the connection.'), { code: 'CONTROL4_CLOSED' })
-        fail(error)
-        if (!connected) reject(error)
-      })
+    const result = new Promise((resolve, reject) => {
+      const timer = setTimeout(() => socketFailed({ code: 'ETIMEDOUT' }), timeout)
+      opening = { reject, timer }
+      try {
+        socket = connect({ host, port })
+        socket.on('error', socketFailed)
+        socket.on('close', () => fail(Object.assign(new Error('The Control4 controller closed the connection.'), { code: 'CONTROL4_CLOSED' })))
+        socket.setEncoding('utf8')
+        socket.setNoDelay?.(true)
+        socket.once('connect', () => {
+          if (closed) return
+          opening = null
+          clearTimeout(timer)
+          resolve()
+        })
+        socket.on('data', receive)
+      } catch (error) {
+        socketFailed(error)
+      }
     })
+    queue = result.catch(() => {})
+    return result
   }
 
   function call(method, params = [], { timeout: callTimeout = timeout } = {}) {
@@ -175,13 +205,18 @@ function createSoapConnection({ host, port = DEFAULT_PORT, connect = net.connect
         reject(closeError ?? new Error('The Control4 connection is not open.'))
         return
       }
+      const message = `${encodeCall(method, params)}\0`
       const timer = setTimeout(() => {
         fail(Object.assign(new Error(`The Control4 controller did not answer ${method} in time.`), { code: 'ETIMEDOUT' }))
       }, callTimeout)
       pending = { method, resolve, reject, timer }
-      socket.write(`${encodeCall(method, params)}\0`)
+      try {
+        socket.write(message)
+      } catch (error) {
+        socketFailed(error)
+      }
     })
-    const result = queue.then(run, run)
+    const result = queue.then(run)
     queue = result.catch(() => {})
     return result
   }
@@ -197,7 +232,7 @@ function createSoapConnection({ host, port = DEFAULT_PORT, connect = net.connect
     fail(Object.assign(new Error('The Control4 connection was closed.'), { code: 'CONTROL4_CLOSED' }))
   }
 
-  return { open, call, sendToDevice, close, get isOpen() { return Boolean(socket) && !closed } }
+  return { open, call, sendToDevice, close, get isOpen() { return Boolean(socket) && !opening && !closed } }
 }
 
 module.exports = { DEFAULT_PORT, createSoapConnection, encodeCall, encodeDeviceCommand, readReply }
