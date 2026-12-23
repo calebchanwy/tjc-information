@@ -711,12 +711,14 @@ test('two-column content renders in black by default while stacked translations 
   }
 })
 
-test('existing optional slide drafts default to two columns and accept one column', () => {
+test('only slides with a content layout accept column settings, regardless of visibility options', () => {
   for (const type of ['requests', 'announcements', 'times']) {
     assert.equal(presentation.normalize({ type, layout: 'invalid' }).layout, 'two')
     assert.equal(presentation.normalize({ type, layout: 'one' }).layout, 'one')
   }
-  assert.equal(presentation.normalize({ type: 'prayer', layout: 'one' }).layout, undefined)
+  for (const type of ['prayer', 'pdf', 'devices']) {
+    assert.equal(presentation.normalize({ type, layout: 'one' }).layout, undefined)
+  }
   const { host, nodes } = makeHost()
   presentation.render(host, { ...presentation.defaults('announcements'), bodyEn: 'Notice', bodyZh: '通知', layout: 'one' })
   assert.equal(nodes.find(node => node.className.includes('text-columns')).children.length, 2)

@@ -112,8 +112,10 @@ test('saved slides, preferences and projector survive restart and a backup round
   fs.writeFileSync(path.join(directory, 'device-settings.json'), JSON.stringify(device))
   const store = createSettingsStore(directory)
   assert.equal(store.load().controls, null)
-  const controls = { ...savedSlides(), language: 'en', slideLanguage: 'zh-Hans',
+  const controls = { ...savedSlides(), hiddenSlides: ['times', 'pdf', 'devices'], language: 'en', slideLanguage: 'zh-Hans',
     primaryLanguage: 'zh-Hans', secondaryLanguage: 'en' }
+  controls.drafts.pdf = { type: 'pdf', pdfPath: '/slides/service.pdf', pdfPage: 3 }
+  controls.drafts.devices = { type: 'devices', styleReminderEnColor: '#123456' }
   store.save(controls)
   const saved = createSettingsStore(directory).load()
   assert.deepEqual(saved.controls, controls)

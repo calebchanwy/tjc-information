@@ -554,6 +554,9 @@ html:has(> .admin-page) { height: 100%; overflow: hidden; }
 .integration-card :is(input, button):focus-visible { outline: 2px solid var(--identity-blue); outline-offset: 3px; }
 .settings-workspace .control-fields { margin-top: 14px; }
 .settings-workspace h3 + .control-fields { grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr)); margin-top: 6px; }
+@container (min-width: 500px) {
+  #slide-visibility { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 .settings-workspace .checkbox-field { min-height: 32px; }
 .settings-workspace .control-help + .checkbox-field { margin-top: 10px; }
 .settings-workspace .control-actions { margin-top: 12px; align-items: end; }

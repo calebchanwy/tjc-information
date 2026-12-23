@@ -10,7 +10,7 @@
     time24: new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
   }
   const websiteSlides = ['requests', 'announcements', 'communion', 'prayer', 'devices', 'times']
-  const optionalSlides = ['requests', 'announcements', 'times']
+  const optionalSlides = ['requests', 'announcements', 'times', 'pdf', 'devices']
   const projectorRatios = ['auto', '16/9', '4/3', '16/10', '21/9', '3/2', '5/4']
   function projectorFrameSize(width, height, aspectRatio) {
     if (aspectRatio === 'auto') return { width, height }
@@ -116,6 +116,7 @@
     { id: 'times', label: 'Service times', fields: ['layout', 'bodyEn', 'bodyZh'] },
     { id: 'pdf', label: 'PDF document', fields: [] }
   ]
+  const layoutSlides = slides.filter(slide => slide.fields.includes('layout')).map(slide => slide.id)
   const headings = {
     hymnal: 'projection.hymnal', requests: 'projection.requests',
     announcements: 'projection.announcements', communion: 'projection.communion',
@@ -253,7 +254,7 @@
       ...(type === 'pdf' ? { pdfPath: '', pdfName: '', pdfPage: 1, pdfPages: 0, pdfRevision: 0 } : {}),
       reminderEn: i18n.translate('en', 'projection.reminder'), reminderZh: i18n.translate(slideLanguage, 'projection.reminder'),
       showReminder: !['communion', 'prayer'].includes(type), textSize: 100,
-      ...(isCustomSlide(type) ? { customTitle: '', layout: 'one' } : optionalSlides.includes(type) ? { layout: 'two' } : {}),
+      ...(isCustomSlide(type) ? { customTitle: '', layout: 'one' } : layoutSlides.includes(type) ? { layout: 'two' } : {}),
       bodyEn: type === 'prayer' ? i18n.translate('en', 'projection.prayerBody') : '',
       bodyZh: type === 'prayer' ? i18n.translate(slideLanguage, 'projection.prayerBody') : '',
       ...styleDefaults.get(styleFieldsFor(type))
@@ -261,7 +262,7 @@
   }
 
   function defaultBodyZhColor(type, layout) {
-    const stacked = optionalSlides.includes(type) && layouts.find(item => item.id === layout)?.columns === 1
+    const stacked = layoutSlides.includes(type) && layouts.find(item => item.id === layout)?.columns === 1
     return stacked ? '#23356f' : '#000000'
   }
 
@@ -270,7 +271,7 @@
     const fields = []
     if (version < 1 && data.type === 'bible') fields.push('BibleLabelEn', 'BibleLabelZh')
     if (version < 1 && data.type === 'hymns') fields.push('HymnsLabelEn', 'HymnsLabelZh')
-    if (version < 2 && (optionalSlides.includes(data.type) || isCustomSlide(data.type)) &&
+    if (version < 2 && (layoutSlides.includes(data.type) || isCustomSlide(data.type)) &&
         defaultBodyZhColor(data.type, data.layout) === '#000000') fields.push('BodyZh')
     for (const field of fields) {
       const key = `style${field}Color`

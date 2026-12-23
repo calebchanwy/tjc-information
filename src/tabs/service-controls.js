@@ -35,7 +35,6 @@ window.initServiceControls = function (bindLiveControls) {
   const titleKeys = ['englishTitle', 'chineseTitle']
   const bibleBookKeys = ['englishBook', 'chineseBook']
   const bibleReferenceKeys = [...bibleBookKeys, 'chapter', 'verse']
-  const liveSharedKeys = [...titleKeys, 'service']
   const sharedKeys = [...titleKeys, 'service', 'showReminder']
   const textAppearanceFields = [
     ['Font', 'appearance.font', 'select'], ['Size', 'appearance.size', 'number'], ['Color', 'appearance.colour', 'color'],
@@ -606,16 +605,11 @@ window.initServiceControls = function (bindLiveControls) {
       if (Array.isArray(saved.hiddenSlides)) {
         for (const id of presentation.optionalSlides) if (saved.hiddenSlides.includes(id)) hiddenSlides.add(id)
       }
-      for (const key of Object.keys(shared)) {
+      if (slides.some(slide => slide.id === saved.currentType)) currentType = saved.currentType
+      const previousDraft = saved.drafts[currentType] || saved.drafts.service || saved.drafts.bible
+      for (const key of sharedKeys) {
         if (typeof saved.shared?.[key] === typeof shared[key]) shared[key] = saved.shared[key]
-      }
-      const savedType = slides.some(slide => slide.id === saved.currentType) ? saved.currentType : currentType
-      currentType = savedType
-      for (const key of ['englishTitle', 'chineseTitle', 'service', 'showReminder']) {
-        if (typeof saved.shared?.[key] !== typeof shared[key]) {
-          const existing = saved.drafts[savedType] || saved.drafts.service || saved.drafts.bible
-          if (typeof existing?.[key] === typeof shared[key]) shared[key] = existing[key]
-        }
+        else if (typeof previousDraft?.[key] === typeof shared[key]) shared[key] = previousDraft[key]
       }
       if (typeof saved.settings?.autofill === 'boolean') settings.autofill = saved.settings.autofill
       if (typeof saved.settings?.enter === 'boolean') settings.enter = saved.settings.enter
@@ -793,7 +787,8 @@ window.initServiceControls = function (bindLiveControls) {
     editorOrder = presentation.normalizeOutputOrder(editorOrder, slides.map(slide => slide.id))
     editorSlideOrder.refresh()
     arrangeEditorSlides(editorSlideOrder.order())
-    const nextStyleType = styleType && !hiddenSlides.has(styleType) ? styleType : currentType
+    const fallbackStyle = currentType === 'pdf' ? 'bible' : currentType
+    const nextStyleType = styleType && !hiddenSlides.has(styleType) ? styleType : fallbackStyle
     selectStyleSlide(nextStyleType, nextStyleType === styleType ? styleElement : '')
     if (liveSlide) paintLive()
   }
@@ -1505,20 +1500,18 @@ window.initServiceControls = function (bindLiveControls) {
     const { data } = readEditorDraft(false)
     scheduleDraftPreview()
     const changedShared = sharedKeys.filter(key => previousShared[key] !== shared[key])
-    const changedLiveShared = changedShared.filter(key => liveSharedKeys.includes(key))
     if (savesAutomatically(data.type)) {
       scheduleSave({ ...latestDrafts(), [data.type]: { ...drafts[data.type], ...shared } }, shared)
-    } else if (changedLiveShared.length) {
+    } else if (changedShared.length) {
       scheduleSave(latestDrafts(), {
-        ...latestShared(), ...Object.fromEntries(changedLiveShared.map(key => [key, shared[key]]))
+        ...latestShared(), ...Object.fromEntries(changedShared.map(key => [key, shared[key]]))
       })
     } else {
       scheduleDraftStatus()
     }
     if (savesAutomatically(data.type) && liveType === data.type) updateLiveDraft(data)
-    else if (changedLiveShared.length && liveType && sharedChangesAffectSlide(liveType, changedLiveShared)) {
-      const liveShared = { ...latestShared(), ...Object.fromEntries(changedLiveShared.map(key => [key, shared[key]])) }
-      updateLiveDraft(presentation.normalize({ ...(latestDrafts()[liveType] || presentation.defaults(liveType)), ...liveShared }))
+    else if (changedShared.length && liveType && sharedChangesAffectSlide(liveType, changedShared)) {
+      updateLiveDraft(presentation.normalize({ ...(latestDrafts()[liveType] || presentation.defaults(liveType)), ...latestShared() }))
     }
   }
   function updateHymnPlan() {
