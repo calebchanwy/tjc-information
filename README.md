@@ -57,6 +57,7 @@ Never bypass a macOS “app is damaged” warning.
 - [Phone or tablet remote](https://calebchanwy.github.io/tjc-information/remote.html) (Extended) — QR pairing, live preview and navigation.
 - [Control4 room control](https://calebchanwy.github.io/tjc-information/control4.html) (Extended) — Watch, Listen, room volumes, device remotes and scenes.
 - [OBSBOT cameras](https://calebchanwy.github.io/tjc-information/obsbot.html) (Extended) — connect over USB, frame the shot and recall presets.
+- [Automations](https://calebchanwy.github.io/tjc-information/settings.html#automations) (Extended) — link live output, camera positions and Control4 scenes.
 - [Settings and backups](https://calebchanwy.github.io/tjc-information/settings.html) — languages, preferences, updates and restore.
 
 The GitHub Pages workflow publishes the static guides from `docs/` on pushes to
@@ -99,6 +100,11 @@ The GitHub Pages workflow publishes the static guides from `docs/` on pushes to
   can also expose onboard presets, tracking, HDR and sleep/wake. No OBSBOT
   Center, account or network connection is required. Use your video app for
   the picture; the Control Center does not capture video or audio.
+- **Extended:** connect equipment, then use **Settings → Integrations →
+  Automations**. For example, show Hymnal to recall one OBSBOT view and
+  Service hymns to recall another, or use a Control4 button to show a slide.
+  Desktop and paired remote output changes count. Only device commands made
+  in the app count, and automatic actions never start another rule.
 
 ## Updates and backups
 
@@ -184,6 +190,17 @@ and assets in `src/integrations/<id>/`, not in the core tabs or preload.
    actions with simulated equipment and check both builds. Electron Builder
    includes production dependencies by default; keep any integration-only
    dependencies out of Standard as well.
+
+To opt in to [automations](src/integrations/automations/rules.js), map each
+discrete command in `manifest.automationActions` to a label phrase. Provide
+`automationConfirm` for actions requiring a warning at setup. While connected,
+expose one stable `automationDevice` per session with `id`, `name` and
+`choices` (`{ method, value, name }`, where `value` is a positive integer).
+Only a successful operator command can trigger rules. The registry checks
+saved choices against the connected device and runs actions on the normal
+queue without emitting triggers. Projector actions use the same draft and
+preflight checks as manual output. Don't opt in polls, connections, sliders
+or commands that overwrite stored settings.
 
 Core translations live in `src/i18n/`. `npm test` checks core, remote and
 integration phrases and interpolation placeholders across all three languages.
