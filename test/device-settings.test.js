@@ -32,6 +32,25 @@ function temporaryProfile(t) {
   return directory
 }
 
+test('Standard edition loads and validates device settings without integration files', t => {
+  const directory = temporaryProfile(t)
+  const source = path.join(__dirname, '../src')
+  const excluded = new Set(['integrations', 'remote'].map(name => path.join(source, name)))
+  fs.cpSync(source, path.join(directory, 'src'), { recursive: true, filter: file => !excluded.has(file) })
+  const standardSettings = require(path.join(directory, 'src/device-settings.js'))
+  const preset = {
+    id: 'a4d1f6c3-590b-4ee3-a398-ab6055c3cb6e',
+    name: 'Evening',
+    controller: { host: '192.168.1.20', port: 5020 },
+    steps: [{ type: 'roomOff', roomId: 22 }]
+  }
+  const device = { projectorDisplayId: null, integrations: { control4: { enabled: true, presets: [preset] } } }
+  assert.deepEqual(standardSettings.validateDeviceSettings(device).integrations.control4.presets, [preset])
+  assert.throws(() => standardSettings.validateDeviceSettings({
+    ...device, integrations: { control4: { enabled: true, presets: [{ ...preset, steps: [] }] } }
+  }), /Invalid saved control4 presets/)
+})
+
 function savedSlides() {
   return {
     currentType: 'custom-1', hiddenSlides: ['times'],

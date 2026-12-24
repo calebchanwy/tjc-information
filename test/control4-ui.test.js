@@ -702,7 +702,7 @@ test('a stale preset source lookup cannot update a replacement session', async (
 })
 
 test('preset editor explains missing name, actions, and source before saving', async () => {
-  const { validatePresetDraft } = require('../src/integrations/control4/presets')
+  const { validatePresetDraft } = require('../src/control4-presets')
   const saved = []
   const api = {
     connect: async () => session,
@@ -771,7 +771,7 @@ test('preset editor rejects blank mute, volume, button and macro fields instead 
 })
 
 test('preset editor saves explicitly selected unmute and zero volume values', async () => {
-  const { validatePresetDraft } = require('../src/integrations/control4/presets')
+  const { validatePresetDraft } = require('../src/control4-presets')
   const saved = []
   const api = {
     connect: async () => session,

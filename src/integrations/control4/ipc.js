@@ -1,6 +1,6 @@
 const manifest = require('./manifest.json')
 const { randomUUID } = require('node:crypto')
-const { MAX_PRESETS, validatePresetDraft } = require('./presets')
+const { MAX_PRESETS, validatePresetDraft } = require('../../control4-presets')
 
 function createIntegration({ getSettings, saveSettings, backend }) {
   const actions = {}

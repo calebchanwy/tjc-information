@@ -1,7 +1,7 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const { projectorRatios, slides, isCustomSlide } = require('./presentation')
-const { validPresets } = require('./integrations/control4/presets')
+const { validPresets } = require('./control4-presets')
 
 function readDeviceSettings(directory) {
   let contents

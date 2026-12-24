@@ -10,6 +10,7 @@ module.exports = async function verifyPackage({ appOutDir, packager }) {
     throw new Error(`Unexpected edition in ${archive}: ${edition}`)
   }
   const files = new Set(listPackage(archive).map(file => file.replaceAll('\\', '/').replace(/^\//, '')))
+  if (!files.has('src/control4-presets.js')) throw new Error('Package is missing the shared Control4 preset validator')
   const helper = process.platform === 'win32' ? 'obsbot-usb.exe' : 'obsbot-usb'
   const helpers = fs.readdirSync(resources).filter(name => /^obsbot-usb(?:\.exe)?$/.test(name))
   if (edition === 'extended') {
