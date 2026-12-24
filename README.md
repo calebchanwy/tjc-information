@@ -57,7 +57,7 @@ Never bypass a macOS “app is damaged” warning.
 - [Phone or tablet remote](https://calebchanwy.github.io/tjc-information/remote.html) (Extended) — QR pairing, live preview and navigation.
 - [Control4 room control](https://calebchanwy.github.io/tjc-information/control4.html) (Extended) — Watch, Listen, room volumes, device remotes and scenes.
 - [OBSBOT cameras](https://calebchanwy.github.io/tjc-information/obsbot.html) (Extended) — connect over USB, frame the shot and recall presets.
-- [Automations](https://calebchanwy.github.io/tjc-information/settings.html#automations) (Extended) — link live output, camera positions and Control4 scenes.
+- [Automations](https://calebchanwy.github.io/tjc-information/automations.html) (Extended) — link live output, camera positions and Control4 scenes.
 - [Settings and backups](https://calebchanwy.github.io/tjc-information/settings.html) — languages, preferences, updates and restore.
 
 The GitHub Pages workflow publishes the static guides from `docs/` on pushes to
