@@ -761,3 +761,21 @@ app.on('window-all-closed', () => {
     app.quit()
   }
 })
+
+if (edition === 'extended') {
+  let closing
+  let closed = false
+  // Let the camera helper, controller socket and remote server close before the process exits.
+  app.on('will-quit', event => {
+    if (closed) return
+    event.preventDefault()
+    closing ??= Promise.race([
+      Promise.all([integrations?.disconnectAll(), remoteControl?.shutdown()]),
+      new Promise(resolve => setTimeout(resolve, 2000))
+    ]).finally(() => {
+      closed = true
+      // Electron ignores app.quit() until this will-quit event has returned.
+      setImmediate(() => app.quit())
+    })
+  })
+}

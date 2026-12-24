@@ -7,10 +7,14 @@ const { pathToFileURL } = require('node:url')
 
 function harness(edition) {
   const handlers = new Map()
+  const events = new Map()
   const loaded = []
   const dependencies = {
     electron: {
-      app: { isPackaged: true, commandLine: { hasSwitch: () => false, getSwitchValue: () => 'extended' }, getPath: () => '/test', on() {}, whenReady: () => ({ then() {} }) },
+      app: {
+        isPackaged: true, commandLine: { hasSwitch: () => false, getSwitchValue: () => 'extended' }, getPath: () => '/test',
+        on: (name, callback) => events.set(name, callback), whenReady: () => ({ then() {} })
+      },
       ipcMain: { handle: (name, callback) => handlers.set(name, callback), on() {} }
     },
     '../package.json': { edition },
@@ -27,11 +31,12 @@ function harness(edition) {
     console: { error() {} }, setTimeout, clearTimeout
   })
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/main.js'), 'utf8'), context)
-  return { handlers, loaded, context }
+  return { handlers, events, loaded, context }
 }
 
 test('packaged Standard ignores the Extended launch flag and neither loads nor registers the remote', () => {
-  const { handlers, loaded } = harness('standard')
+  const { handlers, events, loaded } = harness('standard')
+  assert.equal(events.has('will-quit'), false)
   assert.equal(loaded.includes('./integrations/registry'), false)
   assert.equal(handlers.has('integrations:call'), false)
   assert.equal(handlers.has('automations:list'), false)
@@ -152,4 +157,50 @@ test('Extended remote IPC requires trusted admin frames, explicit activation and
   await vm.runInContext('remoteControl.shutdown()', context)
   await assert.rejects(pending, /disabled/)
   assert.deepEqual(changes, ['start', 'stop', 'start', 'stop'])
+})
+
+test('Extended quits only after integrations and the remote server close, or after a bounded wait', async () => {
+  function quitting(disconnect) {
+    const { events, context } = harness('extended')
+    const calls = []
+    const timers = []
+    Object.assign(context, {
+      calls, disconnect, setTimeout: (callback, delay) => timers.push([callback, delay]), setImmediate
+    })
+    vm.runInContext(`
+      integrations.disconnectAll = () => { calls.push('integrations'); return disconnect() }
+      remoteControl.shutdown = () => { calls.push('remote') }
+      app.quit = () => calls.push('quit')
+    `, context)
+    let prevented = 0
+    const quit = () => events.get('will-quit')({ preventDefault: () => prevented++ })
+    return { calls, timers, quit, prevented: () => prevented }
+  }
+  const tick = () => new Promise(resolve => setImmediate(() => setImmediate(resolve)))
+  const closing = Promise.withResolvers()
+  const closed = quitting(() => closing.promise)
+  closed.quit()
+  closed.quit()
+  await tick()
+  assert.deepEqual(closed.calls, ['integrations', 'remote'])
+  assert.equal(closed.prevented(), 2)
+  closing.resolve()
+  await tick()
+  assert.deepEqual(closed.calls, ['integrations', 'remote', 'quit'])
+  closed.quit()
+  assert.equal(closed.prevented(), 2)
+
+  const done = quitting(async () => {})
+  done.quit()
+  for (let i = 0; i < 20; i++) await null
+  assert.deepEqual(done.calls, ['integrations', 'remote'])
+  await tick()
+  assert.deepEqual(done.calls, ['integrations', 'remote', 'quit'])
+
+  const stuck = quitting(() => new Promise(() => {}))
+  stuck.quit()
+  assert.deepEqual(stuck.timers.map(([, delay]) => delay), [2000])
+  stuck.timers[0][0]()
+  await tick()
+  assert.deepEqual(stuck.calls, ['integrations', 'remote', 'quit'])
 })
