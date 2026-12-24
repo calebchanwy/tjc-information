@@ -34,6 +34,7 @@ async function setup(api, { confirm = () => true } = {}) {
     }
     getAttribute(name) { return this.attributes[name] }
     setAttribute(name, value) { this.attributes[name] = value }
+    focus() { this.focused = true }
     scrollIntoView() {}
     async fire(event) { await this.listeners[event]?.() }
   }
@@ -121,6 +122,8 @@ function levels(container) {
 
 test('Control4 connects to the entered address and lists custom buttons by screen', async () => {
   const markup = fs.readFileSync(path.join(__dirname, '../src/integrations/control4/panel.html'), 'utf8')
+  assert.ok(markup.indexOf('id="control4-status"') < markup.indexOf('id="control4-login"'))
+  assert.ok(markup.indexOf('id="control4-status"') < markup.indexOf('id="control4-controls"'))
   const pageOrder = [...markup.matchAll(/id="control4-show-(presets|scenes|rooms|volumes)"/g)].map(match => match[1])
   assert.deepEqual(pageOrder, ['presets', 'scenes', 'rooms', 'volumes'])
   const calls = []
@@ -500,31 +503,298 @@ test('custom presets save and execute validated actions in the user-selected ord
     roomOff: async id => { calls.push(['roomOff', id]) },
     selectSource: async request => { calls.push(['selectSource', request]) }
   }
-  const { element, ready } = await setup(api, { confirm: prompt => { prompts.push(prompt); return true } })
+  const { element, ready } = await setup(api, { confirm: prompt => { prompts.push(prompt); return false } })
   await ready
   await element('connect').fire('click')
-  await element('add-preset-step').fire('click')
+  await element('create-preset').fire('click')
   await element('add-preset-step').fire('click')
   const [sourceStep, offStep] = element('preset-steps').children
-  offStep.children[0].value = 'roomOff'
-  await offStep.children[0].fire('change')
+  sourceStep.querySelectorAll('select')[0].value = 'selectSource'
+  await sourceStep.querySelectorAll('select')[0].fire('change')
+  offStep.querySelectorAll('select')[0].value = 'roomOff'
+  await offStep.querySelectorAll('select')[0].fire('change')
   const sourceSelect = sourceStep.querySelectorAll('select')[3]
   sourceSelect.value = '40'
-  offStep.children[2].children[0].fire('click')
+  await offStep.querySelectorAll('button')[0].fire('click')
+  assert.equal(element('preset-steps').children[0].children[0].textContent, 'control4.presetActionNumber {"number":1}')
+  assert.equal(element('preset-steps').children[1].children[0].textContent, 'control4.presetActionNumber {"number":2}')
   element('preset-name').value = 'Movie night'
   await element('save-preset').fire('click')
+  assert.equal(element('create-preset').focused, true)
   assert.deepEqual(plain(saved[0].steps), [
     { type: 'roomOff', roomId: 22 },
     { type: 'selectSource', roomId: 22, kind: 'video', sourceId: 40 }
   ])
-  await element('preset-list').children[0].children[2].children[0].fire('click')
+  await element('preset-list').children[0].children[1].children[0].fire('click')
   assert.deepEqual(plain(calls), [
     ['roomOff', 22],
     ['selectSource', { roomId: 22, kind: 'video', sourceId: 40 }]
   ])
-  assert.match(prompts[0], /control4\.confirmPreset/)
-  assert.match(prompts[0], /"steps":2/)
+  assert.deepEqual(prompts, [])
   assert.match(element('status').textContent, /control4.presetDone/)
+})
+
+test('creating and adding actions is local, and cancel discards the draft', async () => {
+  let roomReads = 0
+  const api = {
+    connect: async () => session,
+    getRoom: async () => { roomReads++; return structuredClone(room22) }
+  }
+  const { element, ready } = await setup(api)
+  await ready
+  await element('connect').fire('click')
+  const readsAtStart = roomReads
+  await element('create-preset').fire('click')
+  assert.equal(element('preset-editor').hidden, false)
+  assert.equal(element('create-preset').hidden, true)
+  assert.equal(element('preset-list').hidden, true)
+  assert.equal(element('preset-steps').children.length, 1)
+  assert.equal(element('preset-steps').children[0].querySelectorAll('select')[0].value, '')
+  await element('add-preset-step').fire('click')
+  assert.equal(element('preset-steps').children.length, 2)
+  assert.equal(element('preset-steps').children[1].querySelectorAll('select')[0].focused, true)
+  assert.equal(roomReads, readsAtStart)
+  element('preset-name').value = 'Unfinished'
+  await element('cancel-preset').fire('click')
+  assert.equal(element('preset-editor').hidden, true)
+  assert.equal(element('create-preset').hidden, false)
+  assert.equal(element('preset-list').hidden, false)
+  assert.equal(element('preset-name').value, '')
+  assert.equal(element('create-preset').focused, true)
+  await element('create-preset').fire('click')
+  assert.equal(element('preset-steps').children.length, 1)
+})
+
+test('multiple preset cards clearly target the selected run and delete actions', async () => {
+  const presets = [
+    { id: 'one', name: 'Morning', steps: [{ type: 'roomOff', roomId: 22 }] },
+    { id: 'two', name: 'Evening', steps: [{ type: 'pressButton', buttonId: 102 }] }
+  ]
+  const calls = []
+  const prompts = []
+  const api = {
+    connect: async () => session,
+    getPresets: async () => presets,
+    pressButton: async id => { calls.push(['press', id]) },
+    roomOff: async id => { calls.push(['off', id]) },
+    deletePreset: async id => { calls.push(['delete', id]); return presets.filter(preset => preset.id !== id) }
+  }
+  const { element, ready } = await setup(api, { confirm: prompt => { prompts.push(prompt); return true } })
+  await ready
+  await element('connect').fire('click')
+  const [morning, evening] = element('preset-list').children
+  assert.equal(morning.children[0].children[0].textContent, 'Morning')
+  assert.equal(evening.children[0].children[0].textContent, 'Evening')
+  assert.equal(evening.children[0].children[2].textContent, 'control4.presetActionCount {"count":1}')
+  assert.equal(evening.children[1].children[0].className, 'control4-preset-run')
+  assert.equal(evening.children[1].children[0].textContent, 'control4.runPreset')
+  assert.equal(evening.children[1].children[0].getAttribute('aria-label'), 'control4.runNamedPreset {"name":"Evening"}')
+  assert.equal(morning.children[1].children[1].getAttribute('aria-label'), 'control4.deleteNamedPreset {"name":"Morning"}')
+  await evening.children[1].children[0].fire('click')
+  assert.deepEqual(calls, [['press', 102]])
+  assert.deepEqual(prompts, [])
+  await morning.children[1].children[1].fire('click')
+  assert.deepEqual(calls, [['press', 102], ['delete', 'one']])
+  assert.match(prompts[0], /"name":"Morning"/)
+  assert.equal(element('create-preset').focused, true)
+  assert.equal(element('preset-list').children[0].children[0].children[0].textContent, 'Evening')
+})
+
+test('a preset runs without confirmation and reports completion', async () => {
+  const calls = []
+  const api = {
+    connect: async () => session,
+    getPresets: async () => [{ id: 'one', name: 'Evening', steps: [{ type: 'roomOff', roomId: 22 }] }],
+    roomOff: async id => { calls.push(id) }
+  }
+  const { element, ready } = await setup(api, { confirm: () => false })
+  await ready
+  await element('connect').fire('click')
+  await element('preset-list').children[0].children[1].children[0].fire('click')
+  assert.deepEqual(calls, [22])
+  assert.match(element('status').textContent, /control4.presetDone/)
+})
+
+test('preset cards describe each action, including missing items and asynchronously loaded sources', async () => {
+  const lookup = deferred()
+  const next = { ...session, rooms: [...session.rooms, { id: 23, name: 'Hall' }] }
+  const steps = [
+    { type: 'selectSource', roomId: 23, kind: 'audio', sourceId: 95 },
+    { type: 'selectSource', roomId: 99, kind: 'video', sourceId: 88 },
+    { type: 'setVolume', roomId: 22, level: 35 },
+    { type: 'setMuted', roomId: 22, muted: true },
+    { type: 'setMuted', roomId: 22, muted: false },
+    { type: 'roomOff', roomId: 22 },
+    { type: 'pressButton', buttonId: 102 },
+    { type: 'pressButton', buttonId: 999 },
+    { type: 'runMacro', macroId: 16 },
+    { type: 'runMacro', macroId: 999 }
+  ]
+  const api = {
+    connect: async () => next,
+    getPresets: async () => [{ id: 'one', name: 'Details', steps }],
+    getRoomStatuses: async () => [22, 23].map(id => ({ id, status: room22.status })),
+    getRoom: async id => id === 23 ? lookup.promise : structuredClone(room22)
+  }
+  const { element, events, ready } = await setup(api)
+  await ready
+  await element('connect').fire('click')
+  const summary = element('preset-list').children[0].children[0].children[1]
+  assert.match(summary.children[0].textContent, /presetSourceId.*95/)
+  assert.match(summary.children[1].textContent, /presetRoomId.*99/)
+  lookup.resolve({ ...room22, id: 23 })
+  await settle()
+  assert.match(summary.children[0].textContent, /Hall.*Wireless Mic.*presetAudio/)
+  assert.match(summary.children[2].textContent, /presetSummarySetVolume.*35/)
+  assert.match(summary.children[3].textContent, /presetSummaryMute/)
+  assert.match(summary.children[4].textContent, /presetSummaryUnmute/)
+  assert.match(summary.children[5].textContent, /presetSummaryRoomOff/)
+  assert.match(summary.children[6].textContent, /Scenes \/ Friday Night/)
+  assert.match(summary.children[7].textContent, /presetButtonId.*999/)
+  assert.match(summary.children[8].textContent, /Input up/)
+  assert.match(summary.children[9].textContent, /presetMacroId.*999/)
+  const old = summary.children[1]
+  events['language-change']()
+  assert.notEqual(summary.children[1], old)
+  assert.match(summary.children[1].textContent, /presetSourceId.*88/)
+})
+
+test('source lookup failures do not replace preset run feedback', async () => {
+  const lookup = deferred()
+  const next = { ...session, rooms: [...session.rooms, { id: 23, name: 'Hall' }] }
+  const api = {
+    connect: async () => next,
+    getPresets: async () => [{ id: 'one', name: 'Evening', steps: [{ type: 'selectSource', roomId: 23, kind: 'audio', sourceId: 95 }] }],
+    getRoomStatuses: async () => [22, 23].map(id => ({ id, status: room22.status })),
+    getRoom: async id => id === 23 ? lookup.promise : structuredClone(room22),
+    selectSource: async () => {}
+  }
+  const { element, ready } = await setup(api)
+  await ready
+  await element('connect').fire('click')
+  await element('preset-list').children[0].children[1].children[0].fire('click')
+  lookup.resolve(Promise.reject(new Error('Unavailable')))
+  await settle()
+  assert.match(element('status').textContent, /control4.presetDone/)
+  assert.match(element('preset-sources-error').textContent, /control4.presetSourcesFailed.*Unavailable/)
+})
+
+test('a stale preset source lookup cannot update a replacement session', async () => {
+  const lookup = deferred()
+  const next = { ...session, rooms: [...session.rooms, { id: 23, name: 'Hall' }] }
+  let delayed = true
+  const api = {
+    getPresets: async () => [{ id: 'one', name: 'Evening', steps: [{ type: 'selectSource', roomId: 23, kind: 'audio', sourceId: 95 }] }],
+    getRoomStatuses: async () => [22, 23].map(id => ({ id, status: room22.status })),
+    getRoom: async id => id === 23 ? (delayed ? lookup.promise : { ...room22, id: 23, audio: [{ id: 95, name: 'New source' }] }) : structuredClone(room22)
+  }
+  const { element, panel, ready } = await setup(api)
+  await ready
+  await panel.connected(next)
+  delayed = false
+  await panel.connected(next)
+  await settle()
+  lookup.resolve({ ...room22, id: 23, audio: [{ id: 95, name: 'Old source' }] })
+  await settle()
+  const line = element('preset-list').children[0].children[0].children[1].children[0].textContent
+  assert.match(line, /New source/)
+  assert.doesNotMatch(line, /Old source/)
+})
+
+test('preset editor explains missing name, actions, and source before saving', async () => {
+  const { validatePresetDraft } = require('../src/integrations/control4/presets')
+  const saved = []
+  const api = {
+    connect: async () => session,
+    savePreset: async draft => { saved.push(validatePresetDraft(plain(draft))); return [] }
+  }
+  const { element, ready } = await setup(api)
+  await ready
+  await element('connect').fire('click')
+  await element('create-preset').fire('click')
+  await element('save-preset').fire('click')
+  assert.equal(element('preset-error').textContent, 'control4.presetInvalidName')
+  assert.equal(element('preset-name').focused, true)
+  element('preset-name').value = 'Test'
+  await element('preset-steps').children[0].querySelectorAll('button')[2].fire('click')
+  await element('save-preset').fire('click')
+  assert.equal(element('preset-error').textContent, 'control4.presetNeedsAction')
+  assert.equal(element('add-preset-step').focused, true)
+  await element('add-preset-step').fire('click')
+  await element('save-preset').fire('click')
+  assert.equal(element('preset-error').textContent, 'control4.presetInvalidField {"step":1,"field":"control4.presetAction"}')
+  const action = element('preset-steps').children[0].querySelectorAll('select')[0]
+  action.value = 'selectSource'
+  await action.fire('change')
+  await element('save-preset').fire('click')
+  assert.equal(element('preset-error').textContent, 'control4.presetInvalidField {"step":1,"field":"control4.presetSource"}')
+  assert.equal(saved.length, 0)
+  const source = element('preset-steps').children[0].querySelectorAll('select')[3]
+  assert.equal(source.focused, true)
+  source.value = '40'
+  await element('save-preset').fire('click')
+  assert.equal(element('preset-error').textContent, '')
+  assert.deepEqual(saved, [{ name: 'Test', steps: [{ type: 'selectSource', roomId: 22, kind: 'video', sourceId: 40 }] }])
+})
+
+test('preset editor rejects blank mute, volume, button and macro fields instead of guessing', async () => {
+  const saved = []
+  const api = { connect: async () => session, savePreset: async draft => { saved.push(plain(draft)); return [] } }
+  const { element, ready } = await setup(api)
+  await ready
+  await element('connect').fire('click')
+  await element('create-preset').fire('click')
+  element('preset-name').value = 'Test'
+  await element('add-preset-step').fire('click')
+  const [first, second] = element('preset-steps').children
+  first.querySelectorAll('select')[0].value = 'roomOff'
+  await first.querySelectorAll('select')[0].fire('change')
+  const cases = [
+    ['setMuted', 'select', 2, 'control4.presetMuteAction', 'false'],
+    ['setVolume', 'input', 0, 'control4.presetLevel', '0'],
+    ['pressButton', 'select', 1, 'control4.presetButtonLabel', '102'],
+    ['runMacro', 'select', 1, 'control4.presetMacroLabel', '16']
+  ]
+  for (const [type, tag, index, label, valid] of cases) {
+    second.querySelectorAll('select')[0].value = type
+    await second.querySelectorAll('select')[0].fire('change')
+    const control = second.querySelectorAll(tag)[index]
+    control.value = ''
+    await element('save-preset').fire('click')
+    assert.equal(element('preset-error').textContent, `control4.presetInvalidField {"step":2,"field":"${label}"}`)
+    assert.equal(control.focused, true)
+    assert.equal(saved.length, 0)
+    control.value = valid
+  }
+  await element('save-preset').fire('click')
+  assert.deepEqual(saved[0].steps, [{ type: 'roomOff', roomId: 22 }, { type: 'runMacro', macroId: 16 }])
+})
+
+test('preset editor saves explicitly selected unmute and zero volume values', async () => {
+  const { validatePresetDraft } = require('../src/integrations/control4/presets')
+  const saved = []
+  const api = {
+    connect: async () => session,
+    savePreset: async draft => { saved.push(validatePresetDraft(plain(draft))); return [] }
+  }
+  const { element, ready } = await setup(api)
+  await ready
+  await element('connect').fire('click')
+  await element('create-preset').fire('click')
+  element('preset-name').value = 'Quiet'
+  await element('add-preset-step').fire('click')
+  const [mute, volume] = element('preset-steps').children
+  mute.querySelectorAll('select')[0].value = 'setMuted'
+  await mute.querySelectorAll('select')[0].fire('change')
+  mute.querySelectorAll('select')[2].value = 'false'
+  volume.querySelectorAll('select')[0].value = 'setVolume'
+  await volume.querySelectorAll('select')[0].fire('change')
+  volume.querySelectorAll('input')[0].value = '0'
+  await element('save-preset').fire('click')
+  assert.deepEqual(saved[0].steps, [
+    { type: 'setMuted', roomId: 22, muted: false },
+    { type: 'setVolume', roomId: 22, level: 0 }
+  ])
 })
 
 test('preset execution reports the failed step and does not continue later actions', async () => {
@@ -551,7 +821,7 @@ test('preset execution reports the failed step and does not continue later actio
   const { element, ready } = await setup(api)
   await ready
   await element('connect').fire('click')
-  await element('preset-list').children[0].children[2].children[0].fire('click')
+  await element('preset-list').children[0].children[1].children[0].fire('click')
   assert.deepEqual(plain(calls), [['roomOff', 22], ['setVolume', { roomId: 22, level: 25 }]])
   assert.match(element('status').textContent, /control4\.presetStepFailed/)
   assert.match(element('status').textContent, /current\\":2/)

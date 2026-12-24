@@ -1,4 +1,5 @@
 <section data-tab-panel="Control4" class="tab-panel hidden">
+  <p id="control4-status" class="control-status" role="status" aria-live="polite"></p>
   <fieldset id="control4-login" class="control-card" aria-labelledby="control4-title">
     <h2 id="control4-title" data-i18n="control4.title">Control4</h2>
     <p class="control-help" data-i18n="control4.help">Connects directly to the Control4 controller on this network. No Control4 account is needed.</p>
@@ -9,7 +10,6 @@
     <p class="control-help" data-i18n="control4.securityHelp">The controller's local connection is not encrypted or password protected. Only use it on a trusted network.</p>
     <div class="control-actions"><button id="control4-connect" type="button" class="primary" data-i18n="control4.connect">Connect</button></div>
   </fieldset>
-  <p id="control4-status" class="control-status" role="status" aria-live="polite"></p>
   <fieldset id="control4-controls" hidden>
     <div class="control4-toolbar">
       <div class="control-actions control4-pages">
@@ -28,18 +28,28 @@
       </div>
     </div>
     <section id="control4-presets" class="control-card control4-scroll" aria-labelledby="control4-presets-title" hidden>
-      <h2 id="control4-presets-title" data-i18n="control4.presets">Custom Presets</h2>
-      <p class="control-help" data-i18n="control4.presetsHelp">Build an ordered combination of supported Control4 actions. These presets are saved in this app, not on the controller.</p>
-      <div id="control4-preset-list" class="control-actions control4-tiles"></div>
-      <details id="control4-preset-editor">
-        <summary data-i18n="control4.createPreset">Create a preset</summary>
+      <div class="control4-presets-heading">
+        <h2 id="control4-presets-title" data-i18n="control4.presets">Custom Presets</h2>
+        <div class="control-actions control4-preset-create">
+          <button type="button" id="control4-create-preset" class="primary" data-i18n="control4.createPreset">Create a preset</button>
+        </div>
+      </div>
+      <p class="control-help" data-i18n="control4.presetsHelp">Runs immediately, may affect multiple rooms; completed actions aren't undone on failure.</p>
+      <p id="control4-preset-sources-error" class="control-status error" role="status"></p>
+      <div id="control4-preset-list"></div>
+      <section id="control4-preset-editor" aria-labelledby="control4-preset-editor-title" hidden>
+        <h3 id="control4-preset-editor-title" data-i18n="control4.createPreset">Create a preset</h3>
         <label class="control-field" for="control4-preset-name"><span data-i18n="control4.presetName">Preset name</span><input id="control4-preset-name" type="text" maxlength="80" /></label>
+        <h3 data-i18n="control4.presetActions">Actions</h3>
+        <p class="control-help" data-i18n="control4.presetActionsHelp">Actions run from top to bottom.</p>
         <div id="control4-preset-steps"></div>
+        <p id="control4-preset-error" class="control-status error" role="alert"></p>
         <div class="control-actions">
           <button type="button" id="control4-add-preset-step" data-i18n="control4.addPresetStep">Add action</button>
           <button type="button" id="control4-save-preset" class="primary" data-i18n="control4.savePreset">Save preset</button>
+          <button type="button" id="control4-cancel-preset" data-i18n="control4.cancelPreset">Cancel</button>
         </div>
-      </details>
+      </section>
     </section>
     <section id="control4-scenes" class="control-card control4-scroll" aria-labelledby="control4-scenes-title" hidden>
       <h2 id="control4-scenes-title" data-i18n="control4.buttons">Scenes and custom buttons</h2>

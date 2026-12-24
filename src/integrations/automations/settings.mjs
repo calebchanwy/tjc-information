@@ -156,11 +156,8 @@ export async function initAutomations(catalog, controls) {
     if (!get('save').disabled) write({ ...editing, enabled: editing?.enabled ?? true, trigger: target('trigger'), action: target('action') })
   })
   async function write(rule, remove = false) {
-    const confirm = entries.get(rule.action.provider)?.automationConfirm
     if (remove) {
       if (!window.confirm(t('automations.confirmRemove', { name: ruleName(rule) }))) return
-    } else if (rule.enabled && confirm && !window.confirm(t(confirm, { trigger: summary(rule.trigger), action: summary(rule.action) }))) {
-      return
     }
     revision++
     writing = true

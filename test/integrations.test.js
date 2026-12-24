@@ -5,7 +5,7 @@ const test = require('node:test')
 const vm = require('node:vm')
 const { registerIntegrations } = require('../src/integrations/registry')
 const { validateDeviceSettings } = require('../src/device-settings')
-const { bindAutomationResults } = require('../src/integrations/automations/settings.mjs')
+const { bindAutomationResults, initAutomations } = require('../src/integrations/automations/settings.mjs')
 
 function setup(modules) {
   const handlers = new Map()
@@ -127,6 +127,97 @@ test('automatic projection uses available live controls, reports rejection and n
     ['automations.skipped', 'devices', undefined], ['automations.skipped', 'blank', undefined],
     ['automations.failed', 'pdf', 'Missing file'], ['automations.ran', 'blank', undefined]
   ])
+})
+
+test('automation saves and enables without prompts while run notifications and delete confirmation remain', async t => {
+  class Element {
+    constructor() {
+      this.value = ''
+      this.hidden = false
+      this.disabled = false
+      this.listeners = {}
+      this.children = []
+      this.classList = { add() {}, remove() {} }
+    }
+    addEventListener(name, callback) { this.listeners[name] = callback }
+    setAttribute() {}
+    focus() {}
+    insertAdjacentHTML() {}
+    append(...children) { this.children.push(...children) }
+    appendChild(child) { this.append(child) }
+    replaceChildren(...children) { this.children = children; this.value = children[0]?.value ?? '' }
+    prepend(child) { this.children.unshift(child) }
+  }
+  const elements = new Map()
+  const get = id => {
+    if (!elements.has(id)) elements.set(id, new Element())
+    return elements.get(id)
+  }
+  function makeCard() {
+    const row = new Element()
+    const parts = [0, 1].map(() => ({ querySelector: () => new Element() }))
+    const warning = new Element()
+    const toggle = new Element()
+    const buttons = [new Element(), new Element()]
+    row.querySelector = selector => selector === '.warning' ? warning : toggle
+    row.querySelectorAll = selector => selector === 'button' ? buttons : parts
+    return row
+  }
+  get('automation-editor').hidden = true
+  get('automation-rule').content = { firstElementChild: { cloneNode: makeCard } }
+  const body = new Element()
+  const action = { provider: 'control4', method: 'runPreset', value: 'one', name: 'Evening' }
+  const rules = []
+  const calls = []
+  let resultHandler
+  let confirmations = 0
+  const original = { window: global.window, document: global.document, fetch: global.fetch, Option: global.Option }
+  t.after(() => Object.assign(global, original))
+  global.window = {
+    confirm: () => { confirmations++; return false },
+    setTimeout() {},
+    I18n: { t: key => key, addPhrases() {}, apply() {}, setText: (node, key) => { node.textContent = key } },
+    electronAPI: {
+      onAutomationResult: handler => { resultHandler = handler },
+      getAutomations: async () => ({ rules: [...rules], choices: { control4: [action] } }),
+      saveAutomation: async rule => {
+        calls.push(rule)
+        rules.splice(0, rules.length, { ...rule, id: 'rule-1' })
+      },
+      removeAutomation: async () => { throw new Error('Deletion should have been cancelled') }
+    }
+  }
+  global.document = {
+    body, createElement: () => new Element(), getElementById: get, addEventListener() {}
+  }
+  global.fetch = async () => ({ ok: true, json: async () => ({}), text: async () => '' })
+  global.Option = class { constructor(label, value) { this.label = label; this.value = value } }
+  const refresh = await initAutomations([{ id: 'control4', automationConfirm: 'old.confirmation' }], {
+    getSavedOutputs: () => [{ id: 'hymnal', label: 'Hymnal' }]
+  })
+  await refresh()
+  get('automation-add').listeners.click()
+  get('automation-trigger').value = get('automation-trigger').children[1].value
+  get('automation-action').value = get('automation-action').children[1].value
+  get('automation-action').listeners.change()
+  get('automation-editor').listeners.submit({ preventDefault() {} })
+  await settle()
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].enabled, true)
+  assert.equal(confirmations, 0)
+  let card = get('automation-list').children[0]
+  card.querySelector('input').listeners.change()
+  await settle()
+  card = get('automation-list').children[0]
+  card.querySelector('input').listeners.change()
+  await settle()
+  assert.deepEqual(calls.map(rule => rule.enabled), [true, false, true])
+  assert.equal(confirmations, 0)
+  await resultHandler({ status: 'ran', action })
+  await resultHandler({ status: 'failed', action, error: 'Unavailable' })
+  assert.deepEqual(body.children[0].children.map(node => node.textContent), ['automations.ran', 'automations.failed'])
+  get('automation-list').children[0].querySelectorAll('button')[1].listeners.click()
+  assert.equal(confirmations, 1)
 })
 
 async function automatedDevices() {

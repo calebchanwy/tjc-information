@@ -9,11 +9,12 @@
 #obsbot-workspace input { accent-color: var(--identity-blue); }
 #obsbot-workspace input[type=range] { width: 100%; min-width: 0; height: 32px; cursor: pointer; }
 #obsbot-workspace input:focus-visible { outline: 2px solid var(--identity-blue); outline-offset: 2px; }
-#obsbot-setup { width: min(100%, 570px); }
+#obsbot-setup { width: 100%; }
 #obsbot-setup .control-help, #obsbot-local .control-help { color: #466172; font-size: 14px; }
 #obsbot-setup #obsbot-picker { align-items: flex-end; }
 #obsbot-picker label { flex: 1 1 210px; }
 #obsbot-status:not(:empty), #obsbot-notice { margin: 0 0 12px; padding: 8px 12px; border-radius: 6px; overflow-wrap: anywhere; background: var(--admin-accent-surface); }
+#obsbot-status { flex: none; }
 #obsbot-status.error { background: #fef2f2; }
 #obsbot-notice { background: #fffbeb; }
 #obsbot-controls .control-actions { margin: 0; }

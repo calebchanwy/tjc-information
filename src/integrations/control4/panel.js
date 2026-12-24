@@ -10,20 +10,15 @@ function initControl4({ api, tab, onBusy, createPanelRefresh }) {
   const port = get('port')
   const pages = ['presets', 'scenes', 'rooms', 'volumes']
   const activities = [['watch', 'video'], ['listen', 'audio']]
-  const presetSummaryKeys = {
-    selectSource: 'control4.presetSummarySelectSource',
-    setVolume: 'control4.presetSummarySetVolume',
-    setMuted: 'control4.presetSummarySetMuted',
-    roomOff: 'control4.presetSummaryRoomOff',
-    pressButton: 'control4.presetSummaryPressButton',
-    runMacro: 'control4.presetSummaryRunMacro'
-  }
   const rooms = new Map()
+  const presetSources = new Map()
+  const presetDescriptions = []
   let busy = false
   let session = null
   let current = null
   let updateRoomVolume
   let savedPresets = []
+  let sessionRevision = 0
   const presetRows = []
 
   function message(key, error = false, params) {
@@ -83,19 +78,23 @@ function initControl4({ api, tab, onBusy, createPanelRefresh }) {
   function renderPresetSteps() {
     get('preset-steps').replaceChildren(...presetRows.map(entry => entry.element))
     presetRows.forEach((entry, index) => {
+      i18n.setText(entry.heading, 'control4.presetActionNumber', { number: index + 1 })
       entry.up.disabled = index === 0
       entry.down.disabled = index === presetRows.length - 1
     })
     get('add-preset-step').disabled = presetRows.length >= 30
   }
   async function loadPresetSources(roomId, kind, source) {
-    const room = await api.getRoom(Number(roomId))
     source.replaceChildren()
     option(source, i18n.t('control4.choosePresetSource'), '')
+    if (!roomId || !kind) return
+    const room = await api.getRoom(Number(roomId))
+    rememberPresetSources(room)
     for (const entry of room[kind]) option(source, entry.name, entry.id)
   }
   function createPresetStep() {
     const container = element('div', 'control4-preset-step')
+    const heading = element('h4')
     const type = selectControl([
       { id: 'selectSource', name: i18n.t('control4.presetSelectSource') },
       { id: 'setVolume', name: i18n.t('control4.presetSetVolume') },
@@ -104,10 +103,11 @@ function initControl4({ api, tab, onBusy, createPanelRefresh }) {
       { id: 'pressButton', name: i18n.t('control4.presetButton') },
       { id: 'runMacro', name: i18n.t('control4.presetMacro') }
     ], i18n.t('control4.presetAction'))
-    type.value = 'selectSource'
+    type.value = ''
     type.className = 'control4-preset-step-type'
+    i18n.setAttribute(type, 'aria-label', 'control4.presetAction')
     const fields = element('div', 'control4-preset-step-fields')
-    const controls = element('div', 'control4-preset-step-buttons')
+    const controls = element('div', 'control-actions control4-preset-step-buttons')
     const up = button('', () => movePresetStep(entry, -1))
     const down = button('', () => movePresetStep(entry, 1))
     const remove = button('', () => removePresetStep(entry))
@@ -138,7 +138,31 @@ function initControl4({ api, tab, onBusy, createPanelRefresh }) {
     })), i18n.t('control4.choosePresetButton'))
     const macroSelect = selectControl(session.macros, i18n.t('control4.choosePresetMacro'))
     const entry = {
-      element: container, up, down, type, loadSources: updateSources,
+      element: container, heading, up, down, type,
+      invalid() {
+        const validId = control => Number.isSafeInteger(Number(control.value)) && Number(control.value) > 0
+        const checks = {
+          selectSource: [
+            [roomSelect, 'control4.presetRoom', validId(roomSelect)],
+            [kindSelect, 'control4.presetKind', ['video', 'audio'].includes(kindSelect.value)],
+            [sourceSelect, 'control4.presetSource', validId(sourceSelect)]
+          ],
+          setVolume: [
+            [roomSelect, 'control4.presetRoom', validId(roomSelect)],
+            [level, 'control4.presetLevel', level.value !== '' && Number.isInteger(Number(level.value)) && Number(level.value) >= 0 && Number(level.value) <= 100]
+          ],
+          setMuted: [
+            [roomSelect, 'control4.presetRoom', validId(roomSelect)],
+            [muteSelect, 'control4.presetMuteAction', ['true', 'false'].includes(muteSelect.value)]
+          ],
+          roomOff: [[roomSelect, 'control4.presetRoom', validId(roomSelect)]],
+          pressButton: [[buttonSelect, 'control4.presetButtonLabel', validId(buttonSelect)]],
+          runMacro: [[macroSelect, 'control4.presetMacroLabel', validId(macroSelect)]]
+        }
+        if (!Object.hasOwn(checks, type.value)) return [type, 'control4.presetAction']
+        const invalid = checks[type.value].find(([, , valid]) => !valid)
+        return invalid && [invalid[0], invalid[1]]
+      },
       read() {
         switch (type.value) {
           case 'selectSource':
@@ -159,7 +183,7 @@ function initControl4({ api, tab, onBusy, createPanelRefresh }) {
       }
     }
     async function updateSources() {
-      if (roomSelect.value && kindSelect.value) await loadPresetSources(roomSelect.value, kindSelect.value, sourceSelect)
+      await loadPresetSources(roomSelect.value, kindSelect.value, sourceSelect)
     }
     function renderFields() {
       fields.replaceChildren()
@@ -186,15 +210,36 @@ function initControl4({ api, tab, onBusy, createPanelRefresh }) {
     }
     type.addEventListener('change', () => {
       renderFields()
-      if (type.value === 'selectSource') run(updateSources)
+      if (type.value === 'selectSource') return run(updateSources)
     })
     roomSelect.addEventListener('change', () => {
-      if (type.value === 'selectSource') run(updateSources)
+      if (type.value === 'selectSource') return run(updateSources)
     })
-    kindSelect.addEventListener('change', () => run(updateSources))
+    kindSelect.addEventListener('change', () => {
+      if (type.value === 'selectSource') return run(updateSources)
+    })
     renderFields()
-    container.append(type, fields, controls)
+    container.append(heading, field('control4.presetActionType', type), fields, controls)
     return entry
+  }
+  function addPresetStep() {
+    if (presetRows.length >= 30) {
+      i18n.setText(get('preset-error'), 'control4.presetStepLimit')
+      return
+    }
+    const entry = createPresetStep()
+    presetRows.push(entry)
+    renderPresetSteps()
+    return entry
+  }
+  function closePresetEditor() {
+    get('preset-editor').hidden = true
+    get('create-preset').hidden = false
+    get('preset-list').hidden = false
+    get('preset-name').value = ''
+    i18n.setText(get('preset-error'), '')
+    presetRows.length = 0
+    renderPresetSteps()
   }
   function movePresetStep(entry, offset) {
     const index = presetRows.indexOf(entry)
@@ -209,37 +254,104 @@ function initControl4({ api, tab, onBusy, createPanelRefresh }) {
     if (index >= 0) presetRows.splice(index, 1)
     renderPresetSteps()
   }
-  function presetDescription(preset) {
-    return preset.steps.map(step => i18n.t(presetSummaryKeys[step.type])).join(' → ')
+  function rememberPresetSources(room) {
+    presetSources.set(room.id, { video: room.video, audio: room.audio })
+    renderPresetDescriptions()
+  }
+  function presetDescription(step) {
+    const room = session.rooms.find(item => item.id === step.roomId)?.name ??
+      i18n.t('control4.presetRoomId', { id: step.roomId })
+    switch (step.type) {
+      case 'selectSource': {
+        const source = presetSources.get(step.roomId)?.[step.kind]?.find(item => item.id === step.sourceId)?.name ??
+          i18n.t('control4.presetSourceId', { id: step.sourceId })
+        const kind = i18n.t(step.kind === 'video' ? 'control4.presetVideo' : 'control4.presetAudio')
+        return ['control4.presetSummarySelectSource', { room, source, kind }]
+      }
+      case 'setVolume':
+        return ['control4.presetSummarySetVolume', { room, level: step.level }]
+      case 'setMuted':
+        return [step.muted ? 'control4.presetSummaryMute' : 'control4.presetSummaryUnmute', { room }]
+      case 'roomOff':
+        return ['control4.presetSummaryRoomOff', { room }]
+      case 'pressButton': {
+        const item = session.buttons.find(button => button.id === step.buttonId)
+        const name = item ? [item.room, item.screen, item.name].filter(Boolean).join(' / ') :
+          i18n.t('control4.presetButtonId', { id: step.buttonId })
+        return ['control4.presetSummaryPressButton', { name }]
+      }
+      case 'runMacro': {
+        const name = session.macros.find(item => item.id === step.macroId)?.name ??
+          i18n.t('control4.presetMacroId', { id: step.macroId })
+        return ['control4.presetSummaryRunMacro', { name }]
+      }
+    }
+  }
+  function renderPresetDescriptions() {
+    if (!session) return
+    for (const { preset, summary } of presetDescriptions) {
+      summary.replaceChildren(...preset.steps.map(step => {
+        const line = element('span', 'control4-preset-summary-line')
+        const [key, params] = presetDescription(step)
+        i18n.setText(line, key, params)
+        return line
+      }))
+    }
+  }
+  async function loadPresetDescriptions(currentSession, revision) {
+    const roomIds = new Set(savedPresets.flatMap(preset => preset.steps
+      .filter(step => step.type === 'selectSource' && currentSession.rooms.some(room => room.id === step.roomId))
+      .map(step => step.roomId)))
+    for (const id of roomIds) {
+      if (session !== currentSession || revision !== sessionRevision) return
+      if (presetSources.has(id)) continue
+      try {
+        const room = await api.getRoom(id)
+        if (session !== currentSession || revision !== sessionRevision) return
+        rememberPresetSources(room)
+      } catch (error) {
+        if (session !== currentSession || revision !== sessionRevision) return
+        i18n.setText(get('preset-sources-error'), 'control4.presetSourcesFailed', { error: error.message })
+      }
+    }
   }
   function renderPresets() {
     const list = get('preset-list')
     list.replaceChildren()
+    presetDescriptions.length = 0
     if (!savedPresets.length) {
-      const empty = element('p', 'control-help')
+      const empty = element('p', 'control4-preset-empty')
       i18n.setText(empty, 'control4.noPresets')
       list.append(empty)
       return
     }
     for (const preset of savedPresets) {
       const card = element('article', 'control4-preset-card')
-      const heading = element('strong')
-      heading.textContent = preset.name
-      const summary = element('p', 'control-help')
-      summary.textContent = presetDescription(preset)
-      const actions = element('div', 'control-actions')
+      const details = element('div', 'control4-preset-details')
+      const heading = element('strong', 'control4-preset-name')
+      i18n.setPlainText(heading, preset.name)
+      const summary = element('div', 'control4-preset-summary')
+      presetDescriptions.push({ preset, summary })
+      const count = element('span', 'control4-preset-count')
+      i18n.setText(count, 'control4.presetActionCount', { count: preset.steps.length })
+      details.append(heading, summary, count)
+      const actions = element('div', 'control-actions control4-preset-card-actions')
       const activate = button('', () => activatePreset(preset))
-      const remove = button('', () => deletePreset(preset))
+      activate.className = 'control4-preset-run'
       i18n.setText(activate, 'control4.runPreset')
+      i18n.setAttribute(activate, 'aria-label', 'control4.runNamedPreset', { name: preset.name })
+      const remove = button('', () => deletePreset(preset))
       i18n.setText(remove, 'control4.deletePreset')
+      i18n.setAttribute(remove, 'aria-label', 'control4.deleteNamedPreset', { name: preset.name })
       actions.append(activate, remove)
-      card.append(heading, summary, actions)
+      card.append(details, actions)
       list.append(card)
     }
+    renderPresetDescriptions()
   }
   async function activatePreset(preset) {
-    if (!window.confirm(i18n.t('control4.confirmPreset', { name: preset.name, steps: preset.steps.length }))) return
     await run(async () => {
+      message('control4.running', false, { name: preset.name })
       for (const [index, step] of preset.steps.entries()) {
         try {
           switch (step.type) {
@@ -276,10 +388,13 @@ function initControl4({ api, tab, onBusy, createPanelRefresh }) {
   }
   async function deletePreset(preset) {
     if (!window.confirm(i18n.t('control4.confirmDeletePreset', { name: preset.name }))) return
+    let deleted = false
     await run(async () => {
       savedPresets = await api.deletePreset(preset.id)
       renderPresets()
+      deleted = true
     })
+    if (deleted) get('create-preset').focus()
   }
   function showPage(page) {
     for (const name of pages) {
@@ -435,6 +550,7 @@ function initControl4({ api, tab, onBusy, createPanelRefresh }) {
   }
   async function openRoom(room) {
     const { video, audio, remotes, status: state } = await api.getRoom(room.id)
+    rememberPresetSources({ id: room.id, video, audio })
     for (const entry of rooms.values()) entry.choice.setAttribute('aria-pressed', String(entry === room))
     current = room
     room.video = video
@@ -635,18 +751,21 @@ function initControl4({ api, tab, onBusy, createPanelRefresh }) {
     }
   }
   function reset() {
+    sessionRevision++
     session = null
     current = null
     savedPresets = []
+    presetSources.clear()
+    presetDescriptions.length = 0
     presetRows.length = 0
     updateRoomVolume = null
     rooms.clear()
     for (const id of ['room', 'mixer', 'video', 'audio', 'room-volume', 'devices', 'keys', 'buttons', 'shortcuts', 'macro-list', 'preset-list', 'preset-steps']) get(id).replaceChildren()
-    get('preset-name').value = ''
-    get('preset-editor').open = false
+    closePresetEditor()
     get('detail').hidden = true
     get('macros').open = false
     i18n.setText(connection, '')
+    i18n.setText(get('preset-sources-error'), '')
     connection.hidden = false
     get('login').hidden = false
     get('controls').hidden = true
@@ -672,6 +791,7 @@ function initControl4({ api, tab, onBusy, createPanelRefresh }) {
     if (rooms.size) await refresh()
     showPage('presets')
     message('')
+    loadPresetDescriptions(next, sessionRevision)
   }
   get('connect').addEventListener('click', () => run(async () => {
     message('control4.working')
@@ -684,27 +804,61 @@ function initControl4({ api, tab, onBusy, createPanelRefresh }) {
   }))
   get('refresh').addEventListener('click', () => run(refresh))
   get('off').addEventListener('click', () => roomAction(current, () => api.roomOff(current.id)))
-  get('add-preset-step').addEventListener('click', () => run(async () => {
-    if (presetRows.length >= 30) throw new Error(i18n.t('control4.presetStepLimit'))
-    const entry = createPresetStep()
-    presetRows.push(entry)
-    renderPresetSteps()
-    if (entry.type.value === 'selectSource') await entry.loadSources()
-  }))
-  get('save-preset').addEventListener('click', () => run(async () => {
-    const preset = {
-      name: get('preset-name').value,
-      steps: presetRows.map(entry => entry.read())
+  get('create-preset').addEventListener('click', () => {
+    if (busy) return
+    get('create-preset').hidden = true
+    get('preset-list').hidden = true
+    get('preset-editor').hidden = false
+    addPresetStep()
+    get('preset-name').focus()
+  })
+  get('add-preset-step').addEventListener('click', () => {
+    if (!busy) addPresetStep()?.type.focus()
+  })
+  get('cancel-preset').addEventListener('click', () => {
+    closePresetEditor()
+    get('create-preset').focus()
+  })
+  get('save-preset').addEventListener('click', async () => {
+    if (busy) return
+    const error = get('preset-error')
+    i18n.setText(error, '')
+    const name = get('preset-name')
+    if (!name.value.trim() || name.value.length > 80 || [...name.value].some(char => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)) {
+      i18n.setText(error, 'control4.presetInvalidName')
+      name.focus()
+      return
     }
-    savedPresets = await api.savePreset(preset)
-    get('preset-name').value = ''
-    presetRows.length = 0
-    renderPresetSteps()
-    renderPresets()
-    get('preset-editor').open = false
-    message('control4.presetSaved', false, { name: preset.name.trim() })
-  }))
+    if (!presetRows.length) {
+      i18n.setText(error, 'control4.presetNeedsAction')
+      get('add-preset-step').focus()
+      return
+    }
+    for (const [index, entry] of presetRows.entries()) {
+      const invalid = entry.invalid()
+      if (invalid) {
+        const [control, label] = invalid
+        i18n.setText(error, 'control4.presetInvalidField', { step: index + 1, field: i18n.t(label) })
+        control.focus()
+        return
+      }
+    }
+    let saved = false
+    await run(async () => {
+      const preset = {
+        name: name.value,
+        steps: presetRows.map(entry => entry.read())
+      }
+      savedPresets = await api.savePreset(preset)
+      closePresetEditor()
+      renderPresets()
+      message('control4.presetSaved', false, { name: preset.name.trim() })
+      saved = true
+    })
+    if (saved) get('create-preset').focus()
+  })
   for (const page of pages) get(`show-${page}`).addEventListener('click', () => showPage(page))
+  document.addEventListener('language-change', renderPresetDescriptions)
   for (const [id, kind] of activities) get(id).addEventListener('click', () => showActivity(kind))
   get('remote').addEventListener('click', () => showActivity('remotes'))
   return {

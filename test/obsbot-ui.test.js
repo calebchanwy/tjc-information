@@ -85,6 +85,7 @@ function setup(api) {
 }
 
 test('OBSBOT requires an explicit scan and selection and hides unavailable controls on a fixed camera', async () => {
+  assert.ok(markup.indexOf('id="obsbot-status"') < markup.indexOf('id="obsbot-workspace"'))
   const calls = []
   const { get, timers, document } = setup({
     listCameras() { calls.push('find'); return calls.length === 1 ? [] : devices },
