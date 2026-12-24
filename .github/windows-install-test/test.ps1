@@ -363,6 +363,11 @@ function Install-WithWizard($download, [string] $label) {
     $setup = $null
     foreach ($candidate in $setups) {
       $controls = Get-Controls $candidate.Handle
+      if (!($controls | Where-Object { $_.ClassName -eq '#32770' })) {
+        # The wizard has no hosted page for a moment while it swaps pages; a real message box still has none afterwards.
+        Start-Sleep -Seconds 2
+        $controls = Get-Controls $candidate.Handle
+      }
       # The wizard hosts each page in a child dialog; an installer message box has none.
       if ($controls | Where-Object { $_.ClassName -eq '#32770' }) {
         $setup = $candidate
