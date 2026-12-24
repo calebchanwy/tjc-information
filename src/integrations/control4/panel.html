@@ -13,9 +13,10 @@
   <fieldset id="control4-controls" hidden>
     <div class="control4-toolbar">
       <div class="control-actions control4-pages">
+        <button type="button" id="control4-show-presets" aria-controls="control4-presets" data-i18n="control4.presets">Custom Presets</button>
+        <button type="button" id="control4-show-scenes" aria-controls="control4-scenes" data-i18n="control4.scenes">Scenes</button>
         <button type="button" id="control4-show-rooms" aria-controls="control4-rooms" data-i18n="control4.rooms">Rooms</button>
         <button type="button" id="control4-show-volumes" aria-controls="control4-volumes" data-i18n="control4.volumes">All volumes</button>
-        <button type="button" id="control4-show-scenes" aria-controls="control4-scenes" data-i18n="control4.scenes">Scenes</button>
       </div>
       <div class="control-actions">
         <p id="control4-connection"></p>
@@ -26,6 +27,30 @@
         <button id="control4-disconnect" type="button" data-i18n="control4.disconnect">Disconnect</button>
       </div>
     </div>
+    <section id="control4-presets" class="control-card control4-scroll" aria-labelledby="control4-presets-title" hidden>
+      <h2 id="control4-presets-title" data-i18n="control4.presets">Custom Presets</h2>
+      <p class="control-help" data-i18n="control4.presetsHelp">Build an ordered combination of supported Control4 actions. These presets are saved in this app, not on the controller.</p>
+      <div id="control4-preset-list" class="control-actions control4-tiles"></div>
+      <details id="control4-preset-editor">
+        <summary data-i18n="control4.createPreset">Create a preset</summary>
+        <label class="control-field" for="control4-preset-name"><span data-i18n="control4.presetName">Preset name</span><input id="control4-preset-name" type="text" maxlength="80" /></label>
+        <div id="control4-preset-steps"></div>
+        <div class="control-actions">
+          <button type="button" id="control4-add-preset-step" data-i18n="control4.addPresetStep">Add action</button>
+          <button type="button" id="control4-save-preset" class="primary" data-i18n="control4.savePreset">Save preset</button>
+        </div>
+      </details>
+    </section>
+    <section id="control4-scenes" class="control-card control4-scroll" aria-labelledby="control4-scenes-title" hidden>
+      <h2 id="control4-scenes-title" data-i18n="control4.buttons">Scenes and custom buttons</h2>
+      <p class="control-help" data-i18n="control4.buttonsHelp">These are the custom buttons from the Control4 touch screens. Pressing one runs its programming, which may change rooms across the building.</p>
+      <div id="control4-buttons"></div>
+      <details id="control4-macros" hidden>
+        <summary data-i18n="control4.macros">Advanced: programmed macros</summary>
+        <p class="control-help" data-i18n="control4.macrosHelp">Only run macros you recognise. They can change equipment in several rooms.</p>
+        <div class="control-actions control4-tiles" id="control4-macro-list"></div>
+      </details>
+    </section>
     <div id="control4-rooms" hidden>
       <nav class="control-card control4-scroll" id="control4-room" aria-label="Rooms" data-i18n-aria-label="control4.rooms"></nav>
       <section id="control4-detail" class="control-card control4-scroll" aria-labelledby="control4-room-name" hidden>
@@ -73,16 +98,6 @@
       <h2 id="control4-volumes-title" data-i18n="control4.volumes">All volumes</h2>
       <p class="control-help" data-i18n="control4.volumesHelp">Choose a room name to change its source. Volume controls work while the room is on.</p>
       <div id="control4-mixer"></div>
-    </section>
-    <section id="control4-scenes" class="control-card control4-scroll" aria-labelledby="control4-scenes-title" hidden>
-      <h2 id="control4-scenes-title" data-i18n="control4.buttons">Scenes and custom buttons</h2>
-      <p class="control-help" data-i18n="control4.buttonsHelp">These are the custom buttons from the Control4 touch screens. Pressing one runs its programming, which may change rooms across the building.</p>
-      <div id="control4-buttons"></div>
-      <details id="control4-macros" hidden>
-        <summary data-i18n="control4.macros">Advanced: programmed macros</summary>
-        <p class="control-help" data-i18n="control4.macrosHelp">Only run macros you recognise. They can change equipment in several rooms.</p>
-        <div class="control-actions control4-tiles" id="control4-macro-list"></div>
-      </details>
     </section>
   </fieldset>
 </section>

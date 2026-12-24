@@ -12,7 +12,16 @@ function setup(onSetEnabled = () => {}) {
   const backend = Object.fromEntries([
     'getRoom', 'getRoomStatuses', 'selectSource', 'pressButton', 'pressKey', 'runMacro', 'roomOff', 'setMuted', 'setVolume', 'stepVolume', 'disconnect'
   ].map(name => [name, async value => { calls.push([name, value]); return name }]))
-  backend.connect = async value => { calls.push(['connect', value]); return { ...value, version: '2.9.0' } }
+  backend.connected = false
+  backend.connect = async value => {
+    calls.push(['connect', value])
+    backend.connected = true
+    return { ...value, version: '2.9.0' }
+  }
+  backend.disconnect = async value => {
+    calls.push(['disconnect', value])
+    backend.connected = false
+  }
   registerIntegrations({
     ipcMain: { handle: (name, handler) => handlers.set(name, handler) },
     isAdminFrame: event => event.admin === true,
@@ -155,4 +164,37 @@ test('a successful connection remembers the controller address', async t => {
   Object.defineProperty(saved, 'endpoint', { set() { throw new Error('disk full') }, get: () => address })
   assert.equal((await invoke('connect', { host: '192.168.1.21', port: 5020 })).host, '192.168.1.21')
   assert.equal(console.error.mock.callCount(), 1)
+})
+
+test('Control4 app presets are validated, persisted and scoped to their controller', async () => {
+  const { invoke, saved } = setup()
+  await invoke('setEnabled', true)
+  await assert.rejects(invoke('getPresets'), /Connect/)
+  await invoke('connect', address)
+  const draft = {
+    name: 'Movie night',
+    steps: [
+      { type: 'selectSource', roomId: 22, kind: 'video', sourceId: 40 },
+      { type: 'setVolume', roomId: 22, level: 35 },
+      { type: 'setMuted', roomId: 22, muted: false },
+      { type: 'roomOff', roomId: 22 },
+      { type: 'pressButton', buttonId: 102 },
+      { type: 'runMacro', macroId: 16 }
+    ]
+  }
+  const created = await invoke('savePreset', draft)
+  assert.equal(created.length, 1)
+  assert.match(created[0].id, /^[0-9a-f-]{36}$/)
+  assert.deepEqual(created[0].controller, address)
+  assert.deepEqual(created[0].steps, draft.steps)
+  assert.deepEqual(await invoke('getPresets'), created)
+  await assert.rejects(invoke('savePreset', { ...draft, command: 'raw' }), /Invalid/)
+  await assert.rejects(invoke('savePreset', { ...draft, steps: [{ type: 'rawCommand', command: 'run' }] }), /Invalid/)
+  await assert.rejects(invoke('savePreset', { ...draft, steps: [{ type: 'setVolume', roomId: 22, level: 101 }] }), /Invalid/)
+  await invoke('connect', { host: '192.168.1.21', port: 5020 })
+  assert.deepEqual(await invoke('getPresets'), [])
+  await assert.rejects(invoke('deletePreset', created[0].id), /not saved for this controller/)
+  await invoke('connect', address)
+  assert.deepEqual(await invoke('deletePreset', created[0].id), [])
+  assert.deepEqual(saved.presets, [])
 })

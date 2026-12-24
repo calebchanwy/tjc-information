@@ -20,6 +20,34 @@ test('legacy Control4 preferences migrate without enabling profiles that only re
   }
 })
 
+test('saved Control4 presets accept supported actions and reject malformed or unsafe entries', () => {
+  const base = {
+    id: '123e4567-e89b-42d3-a456-426614174000',
+    name: 'Movie night',
+    controller: { host: '192.168.1.20', port: 5020 },
+    steps: [{ type: 'roomOff', roomId: 22 }]
+  }
+  const settings = {
+    projectorDisplayId: null,
+    projectorAspectRatio: 'auto',
+    integrations: { control4: { enabled: true, presets: [base] } }
+  }
+  assert.deepEqual(validateDeviceSettings(settings).integrations.control4.presets, [base])
+  const invalid = [
+    { ...base, steps: [{ type: 'execute', command: 'raw' }] },
+    { ...base, steps: [{ type: 'setVolume', roomId: 22, level: 101 }] },
+    { ...base, controller: { ...base.controller, extra: true } },
+    { ...base, steps: [] },
+    { ...base, id: 'not-a-uuid' }
+  ]
+  for (const preset of invalid) {
+    assert.throws(() => validateDeviceSettings({
+      ...settings,
+      integrations: { control4: { enabled: true, presets: [preset] } }
+    }), /presets/)
+  }
+})
+
 test('Control4 enabled state and controller address persist even before presentation settings exist', () => {
   const originals = Object.fromEntries(['readFileSync', 'writeFileSync', 'renameSync', 'rmSync', 'mkdirSync']
     .map(name => [name, fs[name]]))

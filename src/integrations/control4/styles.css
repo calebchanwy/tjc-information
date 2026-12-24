@@ -65,6 +65,20 @@
 #control4-shortcuts:not(:empty), #control4-macros { margin-top: 18px; border-top: 1px solid #d7e2e8; }
 #control4-macros summary { cursor: pointer; width: fit-content; }
 #control4-controls #control4-macro-list { margin-top: 10px; }
+#control4-presets { margin-block: 10px 18px; padding-bottom: 14px; border-bottom: 1px solid #d7e2e8; }
+#control4-presets > h3 { margin-top: 8px; }
+#control4-preset-editor { margin-top: 12px; }
+#control4-preset-editor summary { padding-block: 8px; font-weight: 600; cursor: pointer; }
+#control4-preset-name { width: min(100%, 420px); min-height: 38px; padding: 7px 10px; border: 1px solid #bccdd7; border-radius: 6px; }
+.control4-preset-step { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(180px, 2fr) auto; align-items: end; gap: 8px; margin-block: 10px; padding: 10px; border-radius: 8px; background: #f3f7fa; }
+.control4-preset-step select, .control4-preset-step input { min-width: 0; min-height: 36px; padding: 6px 8px; border: 1px solid #bccdd7; border-radius: 6px; background: white; }
+.control4-preset-step .control-field { margin: 0; }
+.control4-preset-step-fields { display: flex; flex-wrap: wrap; gap: 8px; }
+.control4-preset-step-buttons { display: flex; gap: 4px; }
+@media (max-width: 720px) {
+  .control4-preset-step { grid-template-columns: minmax(0, 1fr) auto; }
+  .control4-preset-step-type { grid-column: 1 / -1; }
+}
 
 #control4-remotes { margin-top: 16px; }
 #control4-devices button[aria-pressed=true] { background: var(--admin-accent-surface); border-color: var(--identity-blue); color: var(--identity-navy); }

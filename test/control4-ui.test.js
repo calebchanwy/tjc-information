@@ -3,9 +3,9 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
-const { createPanelRefresh } = require('../src/integrations/panel-refresh.mjs')
 
-function setup(api, { confirm = () => true } = {}) {
+async function setup(api, { confirm = () => true } = {}) {
+  const { createPanelRefresh } = await import('../src/integrations/panel-refresh.mjs')
   class Element {
     constructor(tag = 'div') {
       this.tagName = tag.toUpperCase()
@@ -44,6 +44,9 @@ function setup(api, { confirm = () => true } = {}) {
   }
   const tab = new Element()
   api.getSavedController ||= async () => null
+  api.getPresets ||= async () => []
+  api.savePreset ||= async preset => [{ id: 'preset-id', ...preset, controller: { host: session.host, port: session.port } }]
+  api.deletePreset ||= async () => []
   api.getRoom ||= async () => structuredClone(room22)
   api.getRoomStatuses ||= async () => [{ id: 22, status: room22.status }]
   const events = {}
@@ -87,6 +90,11 @@ function setup(api, { confirm = () => true } = {}) {
 
 const plain = value => JSON.parse(JSON.stringify(value))
 const settle = () => new Promise(resolve => setImmediate(resolve))
+function deferred() {
+  let resolve
+  const promise = new Promise(done => { resolve = done })
+  return { promise, resolve }
+}
 const session = {
   host: '192.168.1.20', port: 5020, version: '2.9.0.528365-res',
   rooms: [{ id: 22, name: '1F Room 1.2' }],
@@ -112,6 +120,9 @@ function levels(container) {
 }
 
 test('Control4 connects to the entered address and lists custom buttons by screen', async () => {
+  const markup = fs.readFileSync(path.join(__dirname, '../src/integrations/control4/panel.html'), 'utf8')
+  const pageOrder = [...markup.matchAll(/id="control4-show-(presets|scenes|rooms|volumes)"/g)].map(match => match[1])
+  assert.deepEqual(pageOrder, ['presets', 'scenes', 'rooms', 'volumes'])
   const calls = []
   const api = {
     connect: async address => { calls.push(['connect', address]); return session },
@@ -119,7 +130,7 @@ test('Control4 connects to the entered address and lists custom buttons by scree
     runMacro: async id => calls.push(['macro', id]),
     disconnect: async () => calls.push(['disconnect'])
   }
-  const { element, panel, ready } = setup(api)
+  const { element, panel, ready } = await setup(api)
   await ready
   assert.equal(calls.length, 0)
   element('host').value = ' 192.168.1.20 '
@@ -129,7 +140,8 @@ test('Control4 connects to the entered address and lists custom buttons by scree
   assert.equal(element('controls').hidden, false)
   assert.equal(element('login').hidden, true)
   assert.match(element('connection').textContent, /2\.9\.0/)
-  assert.equal(element('rooms').hidden, false)
+  assert.equal(element('presets').hidden, false)
+  assert.equal(element('rooms').hidden, true)
   assert.equal(element('scenes').hidden, true)
   assert.equal(element('shortcuts').children.length, 0)
   await element('show-scenes').fire('click')
@@ -149,7 +161,7 @@ test('Control4 connects to the entered address and lists custom buttons by scree
 })
 
 test('a controller opened by an automation replaces the address form and can be refreshed again', async () => {
-  const { element, panel, ready } = setup({})
+  const { element, panel, ready } = await setup({})
   await ready
   await panel.connected(session)
   await panel.connected(session)
@@ -167,7 +179,7 @@ test('Control4 only runs custom buttons and macros after confirmation', async ()
     pressButton: async id => pressed.push(id),
     runMacro: async id => pressed.push(id)
   }
-  const { element } = setup(api, { confirm: () => false })
+  const { element } = await setup(api, { confirm: () => false })
   await settle()
   await element('connect').fire('click')
   await element('buttons').children[1].children[0].listeners.click()
@@ -185,7 +197,7 @@ test('Watch and Listen expose choices without changing the room until a source i
       return { on: true, videoId: options.kind === 'video' ? 40 : null, audioId: 95, volume: 60, muted: false }
     }
   }
-  const { element } = setup(api)
+  const { element } = await setup(api)
   await settle()
   await element('connect').fire('click')
   assert.equal(element('room-status').textContent, 'control4.roomOff')
@@ -215,7 +227,7 @@ test('Control4 reports connection failures and stays on the address form', async
   const api = {
     connect: async () => { throw new Error('connect ECONNREFUSED 192.168.1.20:5020') }
   }
-  const { element } = setup(api)
+  const { element } = await setup(api)
   await settle()
   await element('connect').fire('click')
   assert.equal(element('login').hidden, false)
@@ -227,7 +239,7 @@ test('Control4 prefills the last controller address when enabled', async () => {
   const api = {
     getSavedController: async () => ({ host: '10.0.0.5', port: 5021 })
   }
-  const { element } = setup(api)
+  const { element } = await setup(api)
   await settle()
   assert.equal(element('host').value, '10.0.0.5')
   assert.equal(element('port').value, '5021')
@@ -244,7 +256,7 @@ test('Control4 room power and volume controls follow the room status', async () 
     stepVolume: async options => { calls.push(['step', options.direction]); return { ...on, volume: 41 } },
     roomOff: async () => { calls.push(['off']); return { ...on, on: false, audioId: null } }
   }
-  const { element } = setup(api)
+  const { element } = await setup(api)
   await settle()
   await element('connect').fire('click')
   const { slider, number, down, up, mute } = levels(element('room-volume'))
@@ -283,7 +295,7 @@ test('the mixer targets each room, including audio-only and relative-volume room
     pressKey: async request => { calls.push(request); return relative },
     stepVolume: async request => { calls.push(request); return relative }
   }
-  const { element } = setup(api)
+  const { element } = await setup(api)
   await settle()
   await element('connect').fire('click')
   assert.equal(element('watch').disabled, true)
@@ -321,7 +333,7 @@ test('remotes follow the active source, retain room devices and confirm direct p
     selectSource: async () => on,
     pressKey: async options => { calls.push(options); return on }
   }
-  const { element } = setup(api, { confirm: message => { prompts.push(message); return false } })
+  const { element } = await setup(api, { confirm: message => { prompts.push(message); return false } })
   const key = name => element('keys').querySelectorAll('button').find(node => node.dataset.key === name)
   await settle()
   await element('connect').fire('click')
@@ -350,13 +362,13 @@ test('remotes follow the active source, retain room devices and confirm direct p
 })
 
 test('room updates pause outside Control4 and resume on return without interrupting a connection', async () => {
-  const initial = Promise.withResolvers()
+  const initial = deferred()
   const api = {
     connect: async () => session,
     getRoomStatuses: () => initial.promise,
     disconnect: async () => {}
   }
-  const { element, tab, document, events, timers, tick } = setup(api)
+  const { element, tab, document, events, timers, tick } = await setup(api)
   await settle()
   tab.setAttribute('aria-pressed', 'true')
   const connecting = element('connect').fire('click')
@@ -403,11 +415,11 @@ test('a slow room update cannot overlap another poll or undo a newer command', a
     getRoom: async () => ({ ...room22, status: on }),
     roomOff: async () => room22.status
   }
-  const { element, tab, events, timers, tick } = setup(api)
+  const { element, tab, events, timers, tick } = await setup(api)
   await settle()
   tab.setAttribute('aria-pressed', 'true')
   await element('connect').fire('click')
-  const delayed = Promise.withResolvers()
+  const delayed = deferred()
   api.getRoomStatuses = () => delayed.promise
   const polling = tick()
   events['admin-tab-change']()
@@ -427,7 +439,7 @@ test('updates preserve a volume edit while keeping other controls in sync', asyn
     getRoom: async () => ({ ...room22, status: on }),
     setVolume: async ({ level }) => ({ ...on, volume: level })
   }
-  const { element, tab, tick } = setup(api)
+  const { element, tab, tick } = await setup(api)
   await settle()
   tab.setAttribute('aria-pressed', 'true')
   await element('connect').fire('click')
@@ -455,7 +467,7 @@ test('updates preserve a volume edit while keeping other controls in sync', asyn
 
 test('a failed poll flags stale state and stops until a successful retry', async () => {
   const api = { connect: async () => session }
-  const { element, tab, timers, tick } = setup(api)
+  const { element, tab, timers, tick } = await setup(api)
   await settle()
   tab.setAttribute('aria-pressed', 'true')
   await element('connect').fire('click')
@@ -470,4 +482,78 @@ test('a failed poll flags stale state and stops until a successful retry', async
   assert.equal(element('connection').hidden, false)
   assert.equal(element('room-status').textContent, 'control4.roomOn')
   await tick()
+})
+
+test('custom presets save and execute validated actions in the user-selected order', async () => {
+  const calls = []
+  const prompts = []
+  let saved = []
+  const api = {
+    connect: async () => session,
+    getPresets: async () => saved,
+    savePreset: async draft => {
+      saved = [{ id: 'preset-id', controller: { host: session.host, port: 5020 }, ...draft }]
+      return saved
+    },
+    getRoom: async () => structuredClone(room22),
+    getRoomStatuses: async () => [{ id: 22, status: room22.status }],
+    roomOff: async id => { calls.push(['roomOff', id]) },
+    selectSource: async request => { calls.push(['selectSource', request]) }
+  }
+  const { element, ready } = await setup(api, { confirm: prompt => { prompts.push(prompt); return true } })
+  await ready
+  await element('connect').fire('click')
+  await element('add-preset-step').fire('click')
+  await element('add-preset-step').fire('click')
+  const [sourceStep, offStep] = element('preset-steps').children
+  offStep.children[0].value = 'roomOff'
+  await offStep.children[0].fire('change')
+  const sourceSelect = sourceStep.querySelectorAll('select')[3]
+  sourceSelect.value = '40'
+  offStep.children[2].children[0].fire('click')
+  element('preset-name').value = 'Movie night'
+  await element('save-preset').fire('click')
+  assert.deepEqual(plain(saved[0].steps), [
+    { type: 'roomOff', roomId: 22 },
+    { type: 'selectSource', roomId: 22, kind: 'video', sourceId: 40 }
+  ])
+  await element('preset-list').children[0].children[2].children[0].fire('click')
+  assert.deepEqual(plain(calls), [
+    ['roomOff', 22],
+    ['selectSource', { roomId: 22, kind: 'video', sourceId: 40 }]
+  ])
+  assert.match(prompts[0], /control4\.confirmPreset/)
+  assert.match(prompts[0], /"steps":2/)
+  assert.match(element('status').textContent, /control4.presetDone/)
+})
+
+test('preset execution reports the failed step and does not continue later actions', async () => {
+  const calls = []
+  const preset = {
+    id: 'preset-id',
+    name: 'Movie night',
+    controller: { host: session.host, port: 5020 },
+    steps: [
+      { type: 'roomOff', roomId: 22 },
+      { type: 'setVolume', roomId: 22, level: 25 },
+      { type: 'pressButton', buttonId: 102 }
+    ]
+  }
+  const api = {
+    connect: async () => session,
+    getPresets: async () => [preset],
+    getRoom: async () => structuredClone(room22),
+    getRoomStatuses: async () => [{ id: 22, status: room22.status }],
+    roomOff: async id => { calls.push(['roomOff', id]) },
+    setVolume: async request => { calls.push(['setVolume', request]); throw new Error('offline') },
+    pressButton: async id => { calls.push(['pressButton', id]) }
+  }
+  const { element, ready } = await setup(api)
+  await ready
+  await element('connect').fire('click')
+  await element('preset-list').children[0].children[2].children[0].fire('click')
+  assert.deepEqual(plain(calls), [['roomOff', 22], ['setVolume', { roomId: 22, level: 25 }]])
+  assert.match(element('status').textContent, /control4\.presetStepFailed/)
+  assert.match(element('status').textContent, /current\\":2/)
+  assert.match(element('status').textContent, /offline/)
 })

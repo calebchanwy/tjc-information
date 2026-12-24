@@ -1,6 +1,7 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const { projectorRatios, slides, isCustomSlide } = require('./presentation')
+const { validPresets } = require('./integrations/control4/presets')
 
 function readDeviceSettings(directory) {
   let contents
@@ -36,6 +37,12 @@ function validateDeviceSettings(settings) {
       if (!validEndpoint(options.endpoint)) throw new Error(`Invalid saved ${id} address.`)
       const { host, port } = options.endpoint
       entries[id] = { ...options, endpoint: { host, port } }
+    }
+    if (options.presets !== undefined) {
+      if (id !== 'control4' || !validPresets(options.presets, validEndpoint)) {
+        throw new Error(`Invalid saved ${id} presets.`)
+      }
+      entries[id] = { ...entries[id], presets: options.presets }
     }
   }
   if (Object.keys(entries).length) device.integrations = entries

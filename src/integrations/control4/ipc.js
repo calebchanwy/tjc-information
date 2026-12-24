@@ -1,8 +1,11 @@
 const manifest = require('./manifest.json')
+const { randomUUID } = require('node:crypto')
+const { MAX_PRESETS, validatePresetDraft } = require('./presets')
 
 function createIntegration({ getSettings, saveSettings, backend }) {
   const actions = {}
   let automationDevice
+  let currentEndpoint = null
   function controller() {
     return backend ??= require('./backend').createControl4()
   }
@@ -40,6 +43,7 @@ function createIntegration({ getSettings, saveSettings, backend }) {
     return { host, port: value.port }
   }, async address => {
     const session = await controller().connect(address)
+    currentEndpoint = { host: session.host, port: session.port }
     const endpoint = `${session.host}:${session.port}`
     automationDevice = {
       id: endpoint, name: endpoint,
@@ -59,6 +63,31 @@ function createIntegration({ getSettings, saveSettings, backend }) {
   })
   register('getSavedController', noInput, () => getSettings()?.endpoint ?? null)
   register('getRoom', id, roomId => controller().getRoom(roomId))
+  register('getPresets', noInput, () => {
+    if (!currentEndpoint || !controller().connected) throw new Error('Connect to a Control4 controller before opening presets.')
+    return (getSettings()?.presets ?? []).filter(preset =>
+      preset.controller.host === currentEndpoint.host && preset.controller.port === currentEndpoint.port)
+  })
+  register('savePreset', validatePresetDraft, preset => {
+    if (!currentEndpoint || !controller().connected) throw new Error('Connect to a Control4 controller before saving a preset.')
+    const presets = getSettings()?.presets ?? []
+    if (presets.length >= MAX_PRESETS) throw new Error(`You can save up to ${MAX_PRESETS} Control4 presets.`)
+    const next = [...presets, { id: randomUUID(), ...preset, controller: currentEndpoint }]
+    saveSettings({ presets: next })
+    return next.filter(entry =>
+      entry.controller.host === currentEndpoint.host && entry.controller.port === currentEndpoint.port)
+  })
+  register('deletePreset', value => text(value, 'preset ID', 36), presetId => {
+    if (!currentEndpoint || !controller().connected) throw new Error('Connect to a Control4 controller before editing presets.')
+    const presets = getSettings()?.presets ?? []
+    const match = presets.find(preset => preset.id === presetId &&
+      preset.controller.host === currentEndpoint.host && preset.controller.port === currentEndpoint.port)
+    if (!match) throw new Error('That preset is not saved for this controller.')
+    const next = presets.filter(preset => preset.id !== presetId)
+    saveSettings({ presets: next })
+    return next.filter(entry =>
+      entry.controller.host === currentEndpoint.host && entry.controller.port === currentEndpoint.port)
+  })
   register('getRoomStatuses', noInput, () => controller().getRoomStatuses())
   register('selectSource', value => {
     object(value, ['roomId', 'kind', 'sourceId'])
@@ -97,6 +126,7 @@ function createIntegration({ getSettings, saveSettings, backend }) {
     },
     disconnect() {
       automationDevice = null
+      currentEndpoint = null
       return backend?.disconnect()
     }
   }
