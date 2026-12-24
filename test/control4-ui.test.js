@@ -148,6 +148,18 @@ test('Control4 connects to the entered address and lists custom buttons by scree
   assert.equal(element('buttons').children.length, 0)
 })
 
+test('a controller opened by an automation replaces the address form and can be refreshed again', async () => {
+  const { element, panel, ready } = setup({})
+  await ready
+  await panel.connected(session)
+  await panel.connected(session)
+  assert.equal(element('login').hidden, true)
+  assert.equal(element('controls').hidden, false)
+  assert.match(element('connection').textContent, /2\.9\.0/)
+  assert.equal(element('room-name').textContent, room22.name)
+  assert.equal(element('macro-list').children.length, 1)
+})
+
 test('Control4 only runs custom buttons and macros after confirmation', async () => {
   const pressed = []
   const api = {

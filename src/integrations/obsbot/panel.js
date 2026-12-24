@@ -220,6 +220,12 @@ function initOBSBOT({ api, tab, onBusy, createPanelRefresh }) {
   })
   return {
     enable() { enabled = true },
+    connected(next) {
+      if (!enabled) return
+      render(next)
+      message('')
+      schedule()
+    },
     disable() {
       enabled = false
       reset()

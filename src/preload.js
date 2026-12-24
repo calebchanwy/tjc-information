@@ -9,7 +9,10 @@ if (edition === 'extended') {
       ...manifest, id,
       api: Object.fromEntries(methods.map(method => [
         method, value => ipcRenderer.invoke('integrations:call', id, method, value)
-      ]))
+      ])),
+      onConnected: callback => ipcRenderer.on('integrations:connected', (event, source, session) => {
+        if (source === id) callback(session)
+      })
     }))
   })
 }

@@ -155,6 +155,18 @@ test('Tiny 2 Lite keeps camera presets separate from named views and locks manua
   assert.equal(get('layout').hidden, false)
 })
 
+test('a camera opened by an automation shows its controls and resumes updates only while enabled', () => {
+  const { get, panel, timers } = setup({})
+  panel.connected(tiny)
+  assert.equal(get('setup').hidden, true)
+  assert.equal(get('name').textContent, tiny.name)
+  assert.deepEqual([...timers].map(timer => timer.delay), [8000])
+  panel.disable()
+  panel.connected(tiny)
+  assert.equal(get('controls').hidden, true)
+  assert.equal(timers.size, 0)
+})
+
 test('a late refresh cannot replace a newer command, poll a hidden tab or reopen a disabled panel', async () => {
   let read = Promise.withResolvers()
   const { get, panel, tick, timers, tab, document } = setup({

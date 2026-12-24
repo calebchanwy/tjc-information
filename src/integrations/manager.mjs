@@ -100,6 +100,12 @@ function manage(entry, card, tab, connectionChanged) {
     tab.click()
     tab.focus()
   })
+  entry.onConnected(session => {
+    if (!enabled) return
+    revision++
+    panel?.connected(session)
+    showStatus(true)
+  })
   change()
   return async function refreshStatus() {
     if (tab.hidden || changing || busy || reading) return

@@ -41,12 +41,14 @@ function setup(modules) {
 test('only the Control Center main frame receives specific methods from the bundled catalog', async () => {
   const { handlers, invoke } = setup()
   const source = fs.readFileSync(path.join(__dirname, '../src/preload.js'), 'utf8')
+  const listeners = []
   function expose(argv, isMainFrame) {
     const window = {}
     const contextBridge = { exposeInMainWorld(name, value) { window[name] = value } }
+    const on = (channel, listener) => listeners.push([channel, listener])
     vm.runInNewContext(source, {
       process: { argv, isMainFrame },
-      require: () => ({ contextBridge, ipcRenderer: { invoke } })
+      require: () => ({ contextBridge, ipcRenderer: { invoke, on } })
     })
     return window
   }
@@ -77,6 +79,15 @@ test('only the Control Center main frame receives specific methods from the bund
   assert.deepEqual(await api.getState(), { enabled: true, connected: false })
   await assert.rejects(invoke('integrations:call', id, 'constructor'), /Unknown/)
   await assert.rejects(invoke('integrations:call', 'missing', 'setEnabled', true), /Unknown/)
+
+  const opened = []
+  catalog.find(entry => entry.id === 'obsbot').onConnected(session => opened.push(session))
+  for (const [channel, listener] of listeners) {
+    assert.equal(channel, 'integrations:connected')
+    listener({}, 'control4', 'controller')
+    listener({}, 'obsbot', 'camera')
+  }
+  assert.deepEqual(opened, ['camera'])
 
   const camera = catalog.find(entry => entry.id === 'obsbot').api
   await assert.rejects(camera.listCameras(), /disabled/)

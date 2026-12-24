@@ -423,9 +423,8 @@ function initControl4({ api, tab, onBusy, createPanelRefresh }) {
     host.value = saved.host
     port.value = String(saved.port)
   }
-  get('connect').addEventListener('click', () => run(async () => {
-    message('control4.working')
-    session = await api.connect({ host: host.value.trim(), port: Number(port.value) })
+  async function show(next) {
+    session = next
     listRooms()
     showButtons(get('buttons'), session.buttons)
     get('macros').hidden = !session.macros.length
@@ -436,6 +435,10 @@ function initControl4({ api, tab, onBusy, createPanelRefresh }) {
     showPage(rooms.size ? 'rooms' : 'scenes')
     if (rooms.size) await refresh()
     message('')
+  }
+  get('connect').addEventListener('click', () => run(async () => {
+    message('control4.working')
+    await show(await api.connect({ host: host.value.trim(), port: Number(port.value) }))
   }))
   get('disconnect').addEventListener('click', () => run(async () => {
     await api.disconnect()
@@ -449,6 +452,10 @@ function initControl4({ api, tab, onBusy, createPanelRefresh }) {
   get('remote').addEventListener('click', () => showActivity('remotes'))
   return {
     enable: restoreController,
+    connected: next => run(async () => {
+      reset()
+      await show(next)
+    }),
     disable() {
       reset()
       message('')
