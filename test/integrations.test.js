@@ -10,7 +10,16 @@ const { bindAutomationResults } = require('../src/integrations/automations/setti
 function setup(modules) {
   const handlers = new Map()
   const results = []
-  const admin = { sender: { send(channel, data) { assert.equal(channel, 'automations:result'); results.push(data) } } }
+  const connected = []
+  const admin = {
+    sender: {
+      send(channel, ...data) {
+        if (channel === 'integrations:connected') return connected.push(data)
+        assert.equal(channel, 'automations:result')
+        results.push(...data)
+      }
+    }
+  }
   const integrations = {}
   const store = {
     device: { projectorDisplayId: null, integrations },
@@ -26,7 +35,7 @@ function setup(modules) {
     ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) }
   })
   const invoke = async (channel, ...args) => handlers.get(channel)(admin, ...args)
-  return { handlers, registry, invoke, store, admin, results }
+  return { handlers, registry, invoke, store, admin, results, connected }
 }
 
 test('only the Control Center main frame receives specific methods from the bundled catalog', async () => {
@@ -191,7 +200,7 @@ test('output actions and successful equipment calls work in both directions with
 })
 
 test('only live approved choices can be saved or run; pausing, editing and removing persist independently', async () => {
-  const { choices, invoke, obsbot, store, commands, save, show, results } = await automatedDevices()
+  const { choices, invoke, obsbot, store, commands, save, show, results, connected } = await automatedDevices()
   const [preset, another] = choices.obsbot
   const trigger = output('hymnal')
   for (const invalid of [{ ...preset, value: 2 }, { ...preset, method: 'setZoom' }, { ...preset, method: 'disconnect' }]) {
@@ -214,17 +223,47 @@ test('only live approved choices can be saved or run; pausing, editing and remov
   await obsbot('disconnect')
   show('hymnal')
   await settle()
-  assert.equal(results.at(-1).status, 'unavailable')
+  assert.deepEqual(commands.splice(0), [['preset', 3]])
+  assert.equal(results.at(-1).status, 'ran')
+  assert.deepEqual(connected.map(([id, session]) => [id, session.name]), [['obsbot', 'Tiny 2 Lite']])
+  await obsbot('disconnect')
   await obsbot('connect', (await obsbot('listCameras'))[1].id)
   show('hymnal')
   await settle()
   assert.equal(results.at(-1).status, 'unavailable')
+  assert.equal(connected.length, 1)
   store.device.automations[0].action = { ...(await invoke('automations:list')).choices.obsbot[0], method: 'setZoom' }
   show('hymnal')
   await settle()
   assert.deepEqual(commands, [])
   await invoke('automations:remove', rule.id)
   assert.deepEqual((await invoke('automations:list')).rules, [])
+})
+
+test('automations reopen only the saved controller of an enabled integration and report connection failures', async t => {
+  const { backend, choices, control4, store, commands, save, show, results, connected } = await automatedDevices()
+  const macro = choices.control4[1]
+  await save(output('hymns'), macro)
+  await control4('disconnect')
+  show('hymns')
+  await settle()
+  assert.deepEqual(commands, [['macro', 8]])
+  assert.deepEqual(connected.map(([id, session]) => [id, session.host]), [['control4', 'test.local']])
+  await control4('disconnect')
+  const { integrations } = store.device
+  integrations.control4.endpoint = { host: 'other.local', port: 5020 }
+  show('hymns')
+  await settle()
+  assert.equal(results.at(-1).status, 'unavailable')
+  assert.equal(backend.connected, false)
+  integrations.control4.endpoint = { host: 'test.local', port: 5020 }
+  const log = t.mock.method(console, 'error', () => {})
+  backend.connect = async () => { throw new Error('Controller offline') }
+  show('hymns')
+  await settle()
+  assert.equal(log.mock.callCount(), 1)
+  assert.deepEqual(results.at(-1), { status: 'failed', action: macro, error: 'Controller offline' })
+  assert.equal(connected.length, 1)
 })
 
 test('slow equipment never blocks a second integration and superseded queued actions do not run', async () => {

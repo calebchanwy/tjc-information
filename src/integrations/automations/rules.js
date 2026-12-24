@@ -64,13 +64,14 @@ function registerAutomations({ ipcMain, isAdminFrame, instances, store }) {
     const source = instances.get(trigger.provider)
     const origin = source?.device
     const instance = instances.get(action.provider)
-    const device = instance?.device
-    if (!device) return 'unavailable'
+    if (!instance) return 'unavailable'
     // Share the manual command queue, but never feed an automatic command back into trigger().
     return instance.enqueue(event, async () => {
       if (!current()) return
+      if (!instance.device) await instance.reconnect(event, action.deviceId)
+      if (!current()) return
       const choice = resolve(action)
-      if (!choice || instance.device !== device || source?.device !== origin) return 'unavailable'
+      if (!choice || source?.device !== origin) return 'unavailable'
       await instance.actions.get(choice.method)(choice.value)
       return 'ran'
     })

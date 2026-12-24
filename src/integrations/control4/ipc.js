@@ -91,6 +91,10 @@ function createIntegration({ getSettings, saveSettings, backend }) {
     actions,
     get connected() { return backend?.connected === true },
     get automationDevice() { return this.connected ? automationDevice : null },
+    reconnect(id) {
+      const saved = getSettings()?.endpoint
+      if (saved && `${saved.host}:${saved.port}` === id) return actions.connect(saved)
+    },
     disconnect() {
       automationDevice = null
       return backend?.disconnect()

@@ -249,6 +249,11 @@ function createIntegration({ getSettings, saveSettings, createDriver = () => req
   }
   return {
     actions, disconnect,
+    async reconnect(id) {
+      const cameras = await actions.listCameras()
+      if (cameras.some(camera => camera.id === id)) return actions.connect(id)
+      await disconnect()
+    },
     get connected() { return connected() },
     get automationDevice() { return connected() ? session.automationDevice : null }
   }

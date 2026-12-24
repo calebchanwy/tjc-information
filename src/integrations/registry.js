@@ -82,6 +82,12 @@ function registerIntegrations({ ipcMain, isAdminFrame, store, modules = bundled 
     instances.set(id, {
       invoke, enqueue, actions, supports,
       get device() { return device() },
+      // Automations reopen the saved device of an enabled integration and tell its panel.
+      async reconnect(event, deviceId) {
+        if (!enabled() || integration.connected || !integration.reconnect) return
+        const session = await integration.reconnect(deviceId)
+        if (session && isAdminFrame(event)) event.sender.send('integrations:connected', id, session)
+      },
       disconnect() {
         // Interrupt current work now, but make the next window wait for cleanup.
         const closing = shutdown()
