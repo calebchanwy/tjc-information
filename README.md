@@ -91,8 +91,8 @@ The GitHub Pages workflow publishes the static guides from `docs/` on pushes to
   Control4 and choose **Configure**. Enter the controller address and select
   **Connect** (default port 5020). No account is needed. The local connection
   is unencrypted and has no password; use only a trusted private network.
-  Enabling adds the sidebar tab but never connects automatically. Disabling
-  disconnects the controller and hides the tab without forgetting its address.
+  Enabling adds the sidebar tab without connecting. Disabling disconnects the
+  controller and hides the tab without forgetting its address.
 - **Extended:** enable OBSBOT under **Settings → Integrations**. Choose
   **Configure → Find cameras**, select a USB webcam and click **Connect**.
   Pan, tilt, zoom, focus and brightness depend on the controls reported by
@@ -104,7 +104,9 @@ The GitHub Pages workflow publishes the static guides from `docs/` on pushes to
   Integrations → Automations**. For example, show Hymnal to recall one OBSBOT
   view and Service hymns to recall another, or use a Control4 button to show a
   slide. Desktop and paired remote output changes count. Only device commands
-  made in the app count, and automatic actions never start another rule.
+  made in the app count, and automatic actions never start another rule. A
+  rule reconnects its disconnected camera or last controller if that
+  integration is enabled, but never switches devices.
 
 ## Updates and backups
 
@@ -200,7 +202,11 @@ Only a successful operator command can trigger rules. The registry checks
 saved choices against the connected device and runs actions on the normal
 queue without emitting triggers. Projector actions use the same draft and
 preflight checks as manual output. Don't opt in polls, connections, sliders
-or commands that overwrite stored settings.
+or commands that overwrite stored settings. To let a rule reopen a
+disconnected device, return `reconnect(deviceId)` from `createIntegration`.
+Reconnect only that saved device and resolve to the session the panel shows,
+or to nothing if it is absent. The panel then receives
+`connected(session)`.
 
 Core translations live in `src/i18n/`. `npm test` checks core, remote and
 integration phrases and interpolation placeholders across all three languages.
