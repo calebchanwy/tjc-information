@@ -227,9 +227,18 @@ async function automatedDevices() {
   const backend = {
     async connect(address) {
       this.connected = true
-      return { ...address, buttons: [{ id: 8, name: 'Lights', room: 'Hall', screen: 'Stage' }], macros: [{ id: 8, name: 'Service' }] }
+      return {
+        ...address, rooms: [{ id: 22, name: 'Hall' }, { id: 23, name: 'Chapel' }],
+        buttons: [{ id: 8, name: 'Lights', room: 'Hall', screen: 'Stage' }], macros: [{ id: 8, name: 'Service' }]
+      }
     },
     disconnect() { this.connected = false },
+    getRoomSources(id) {
+      return { video: [{ id: 40, name: 'Player' }], audio: id === 22 ? [{ id: 40, name: 'Player' }] : [] }
+    },
+    selectSource(value) { commands.push(['source', value]) },
+    roomOff(id) { commands.push(['off', id]) },
+    setVolume(value) { commands.push(['volume', value]) },
     pressButton(id) { commands.push(['button', id]) },
     runMacro(id) { commands.push(['macro', id]) }
   }
@@ -263,6 +272,112 @@ async function automatedDevices() {
   const show = slide => f.registry.outputChanged(f.admin, slide)
   return { ...f, commands, backend, choices, obsbot, control4, save, show }
 }
+
+test('Control4 source and local preset choices execute in both directions without chaining', async () => {
+  const { invoke, control4, save, show, commands, results, store } = await automatedDevices()
+  const draft = { name: 'Evening', steps: [
+    { type: 'selectSource', roomId: 22, kind: 'video', sourceId: 40 },
+    { type: 'roomOff', roomId: 23 }
+  ] }
+  const [preset] = await control4('savePreset', draft)
+  let choices = (await invoke('automations:list')).choices.control4
+  const video = choices.find(choice => choice.value === 'video:22:40')
+  const audio = choices.find(choice => choice.value === 'audio:22:40')
+  const otherRoom = choices.find(choice => choice.value === 'video:23:40')
+  const local = choices.find(choice => choice.value === preset.id)
+  assert.equal(video.name, 'Hall / Player')
+  assert.ok(audio && otherRoom && local)
+  assert.equal(local.name, 'Evening')
+  await save(video, output('hymns'))
+  await save(local, output('hymnal'))
+  await save(output('hymns'), local)
+  await save(output('hymnal'), audio)
+
+  await control4('selectSource', { roomId: 22, kind: 'audio', sourceId: 40 })
+  await settle()
+  assert.equal(results.length, 0)
+  await control4('selectSource', { roomId: 22, kind: 'video', sourceId: 40 })
+  await settle()
+  assert.deepEqual(results.splice(0).map(item => item.action), [output('hymns')])
+  commands.length = 0
+  await control4('runPreset', preset.id)
+  await settle()
+  assert.deepEqual(commands, [['source', { roomId: 22, kind: 'video', sourceId: 40 }], ['off', 23]])
+  assert.deepEqual(results.splice(0).map(item => item.action), [output('hymnal')])
+
+  commands.length = 0
+  show('hymns')
+  await settle()
+  assert.deepEqual(commands, [['source', { roomId: 22, kind: 'video', sourceId: 40 }], ['off', 23]])
+  assert.deepEqual(results.splice(0).map(item => item.status), ['ran'])
+  show('hymnal')
+  await settle()
+  assert.deepEqual(commands.at(-1), ['source', { roomId: 22, kind: 'audio', sourceId: 40 }])
+  assert.deepEqual(results.splice(0).map(item => item.status), ['ran'])
+  assert.equal(store.device.automations.length, 4)
+
+  await control4('deletePreset', preset.id)
+  choices = (await invoke('automations:list')).choices.control4
+  assert.equal(choices.some(choice => choice.value === preset.id), false)
+  await assert.rejects(control4('runPreset', preset.id), /not saved/)
+  const [replacement] = await control4('savePreset', draft)
+  assert.notEqual(replacement.id, preset.id)
+  show('hymns')
+  await settle()
+  assert.equal(results.at(-1).status, 'unavailable')
+})
+
+test('Control4 preset commands share the queue and failed presets never trigger rules', async () => {
+  const { invoke, control4, backend, save, commands, results } = await automatedDevices()
+  const [preset] = await control4('savePreset', { name: 'Sequence', steps: [
+    { type: 'roomOff', roomId: 22 }, { type: 'runMacro', macroId: 8 }
+  ] })
+  const local = (await invoke('automations:list')).choices.control4.find(choice => choice.value === preset.id)
+  await save(local, output('hymns'))
+  let release
+  let started
+  const running = new Promise(resolve => { started = resolve })
+  backend.roomOff = async id => {
+    commands.push(['off', id])
+    started()
+    await new Promise(resolve => { release = resolve })
+  }
+  const first = control4('runPreset', preset.id)
+  await running
+  const second = control4('pressButton', 8)
+  await settle()
+  assert.deepEqual(commands, [['off', 22]])
+  release()
+  await Promise.all([first, second])
+  await settle()
+  assert.deepEqual(commands, [['off', 22], ['macro', 8], ['button', 8]])
+  assert.deepEqual(results.splice(0).map(item => item.action), [output('hymns')])
+  backend.roomOff = () => { throw new Error('offline') }
+  await assert.rejects(control4('runPreset', preset.id), /Step 1 of 2 failed.*offline/)
+  await settle()
+  assert.equal(results.length, 0)
+})
+
+test('Control4 source discovery and preset choices survive reconnect and stay controller-scoped', async () => {
+  const { invoke, control4, backend, save, show, commands, results } = await automatedDevices()
+  const [preset] = await control4('savePreset', { name: 'Quiet', steps: [{ type: 'roomOff', roomId: 22 }] })
+  const local = (await invoke('automations:list')).choices.control4.find(choice => choice.value === preset.id)
+  await save(output('hymns'), local)
+  await control4('disconnect')
+  assert.equal((await invoke('automations:list')).choices.control4, null)
+  show('hymns')
+  await settle()
+  assert.deepEqual(commands.at(-1), ['off', 22])
+  assert.equal(results.at(-1).status, 'ran')
+  assert.ok((await invoke('automations:list')).choices.control4.some(choice => choice.value === 'video:23:40'))
+  await control4('connect', { host: 'other.local', port: 5020 })
+  assert.equal((await invoke('automations:list')).choices.control4.some(choice => choice.value === preset.id), false)
+  await assert.rejects(control4('runPreset', preset.id), /not saved/)
+  backend.getRoomSources = () => { throw new Error('discovery failed') }
+  await assert.rejects(control4('connect', { host: 'test.local', port: 5020 }), /discovery failed/)
+  assert.equal(backend.connected, false)
+  assert.equal((await invoke('automations:list')).choices.control4, null)
+})
 
 test('output actions and successful equipment calls work in both directions without chaining', async () => {
   const { commands, choices, obsbot, control4, save, show, results, backend } = await automatedDevices()
@@ -460,6 +575,39 @@ test('a failed module and a slow command do not block other integrations or shut
   await assert.rejects(queued, /no longer available/)
   assert.deepEqual(calls, ['disconnected'])
   assert.equal(log.mock.callCount(), 2)
+})
+
+test('integration queues bound outstanding work, preserve FIFO order, and admit work after draining', async () => {
+  const started = Promise.withResolvers()
+  const release = Promise.withResolvers()
+  const calls = []
+  const { invoke } = setup({
+    player: () => ({
+      manifest: { tab: 'Player' },
+      createIntegration: () => ({
+        actions: {
+          wait() {
+            started.resolve()
+            return release.promise
+          },
+          record(value) { calls.push(value) }
+        }
+      })
+    })
+  })
+  const call = (...args) => invoke('integrations:call', ...args)
+  await call('player', 'setEnabled', true)
+
+  const active = call('player', 'wait')
+  await started.promise
+  const queued = Array.from({ length: 15 }, (_, index) => call('player', 'record', index))
+  await assert.rejects(call('player', 'record', 'overflow'), /busy/)
+
+  release.resolve()
+  await Promise.all([active, ...queued])
+  assert.deepEqual(calls, Array.from({ length: 15 }, (_, index) => index))
+  await call('player', 'record', 'after-drain')
+  assert.equal(calls.at(-1), 'after-drain')
 })
 
 test('a new Control Center reads status only after the previous session disconnects', async () => {

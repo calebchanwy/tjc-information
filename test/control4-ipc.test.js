@@ -10,7 +10,7 @@ function setup(onSetEnabled = () => {}) {
   const calls = []
   const saved = { enabled: false }
   const backend = Object.fromEntries([
-    'getRoom', 'getRoomStatuses', 'selectSource', 'pressButton', 'pressKey', 'runMacro', 'roomOff', 'setMuted', 'setVolume', 'stepVolume', 'disconnect'
+    'getRoom', 'getRoomSources', 'getRoomStatuses', 'selectSource', 'pressButton', 'pressKey', 'runMacro', 'roomOff', 'setMuted', 'setVolume', 'stepVolume', 'disconnect'
   ].map(name => [name, async value => { calls.push([name, value]); return name }]))
   backend.connected = false
   backend.connect = async value => {
@@ -81,10 +81,11 @@ test('Control4 IPC accepts only narrow request shapes and valid IDs', async () =
   await invoke('pressButton', 102)
   await invoke('runMacro', 7)
   await invoke('getRoom', 22)
+  await invoke('getRoomSources', 22)
   await invoke('getRoomStatuses')
   await invoke('selectSource', { roomId: 22, kind: 'audio', sourceId: 95 })
   assert.deepEqual(calls, [
-    ['connect', address], ['pressButton', 102], ['runMacro', 7], ['getRoom', 22], ['getRoomStatuses', undefined],
+    ['connect', address], ['pressButton', 102], ['runMacro', 7], ['getRoom', 22], ['getRoomSources', 22], ['getRoomStatuses', undefined],
     ['selectSource', { roomId: 22, kind: 'audio', sourceId: 95 }]
   ])
 })
@@ -197,4 +198,33 @@ test('Control4 app presets are validated, persisted and scoped to their controll
   await invoke('connect', address)
   assert.deepEqual(await invoke('deletePreset', created[0].id), [])
   assert.deepEqual(saved.presets, [])
+})
+
+test('preset execution uses validated commands in order and stops on failure', async () => {
+  const { invoke, calls, backend } = setup()
+  await invoke('setEnabled', true)
+  await invoke('connect', address)
+  const [preset] = await invoke('savePreset', { name: 'Test', steps: [
+    { type: 'selectSource', roomId: 22, kind: 'video', sourceId: 40 },
+    { type: 'setVolume', roomId: 22, level: 20 },
+    { type: 'setMuted', roomId: 22, muted: true },
+    { type: 'roomOff', roomId: 22 },
+    { type: 'pressButton', buttonId: 102 },
+    { type: 'runMacro', macroId: 16 }
+  ] })
+  calls.length = 0
+  await invoke('runPreset', preset.id)
+  assert.deepEqual(calls, [
+    ['selectSource', { roomId: 22, kind: 'video', sourceId: 40 }],
+    ['setVolume', { roomId: 22, level: 20 }],
+    ['setMuted', { roomId: 22, muted: true }],
+    ['roomOff', 22], ['pressButton', 102], ['runMacro', 16]
+  ])
+  calls.length = 0
+  backend.setVolume = async () => { throw new Error('offline') }
+  await assert.rejects(invoke('runPreset', preset.id), /Step 2 of 6 failed.*offline/)
+  assert.deepEqual(calls, [['selectSource', { roomId: 22, kind: 'video', sourceId: 40 }]])
+  await assert.rejects(invoke('runPreset', 'invalid'), /preset ID/)
+  await assert.rejects(invoke('selectSource', 'audio:22:9007199254740992'), /Invalid/)
+  await assert.rejects(invoke('selectSource', 'audio:022:40'), /Invalid/)
 })

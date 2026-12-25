@@ -3,7 +3,9 @@
   "description": "control4.description",
   "automationActions": {
     "pressButton": "control4.automationButton",
-    "runMacro": "control4.automationMacro"
+    "runMacro": "control4.automationMacro",
+    "selectSource": "control4.automationSource",
+    "runPreset": "control4.automationPreset"
   },
   "icon": "M23.9 9.3A12.1 11.95 0 1 0 15.6 23.4A11.35 11.15 0 1 1 23.9 9.3ZM13.4 4.2h3.1l-6.6 9h7.7v7.2h-2.5v-5H7l-.5-1.7Z"
 }

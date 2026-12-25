@@ -48,7 +48,12 @@ async function setup(api, { confirm = () => true } = {}) {
   api.getPresets ||= async () => []
   api.savePreset ||= async preset => [{ id: 'preset-id', ...preset, controller: { host: session.host, port: session.port } }]
   api.deletePreset ||= async () => []
+  api.runPreset ||= async () => {}
   api.getRoom ||= async () => structuredClone(room22)
+  api.getRoomSources ||= async id => {
+    const room = await api.getRoom(id)
+    return { video: room.video, audio: room.audio }
+  }
   api.getRoomStatuses ||= async () => [{ id: 22, status: room22.status }]
   const events = {}
   const timers = new Map()
@@ -487,7 +492,7 @@ test('a failed poll flags stale state and stops until a successful retry', async
   await tick()
 })
 
-test('custom presets save and execute validated actions in the user-selected order', async () => {
+test('custom presets save actions in the user-selected order and run the selected preset', async () => {
   const calls = []
   const prompts = []
   let saved = []
@@ -500,8 +505,7 @@ test('custom presets save and execute validated actions in the user-selected ord
     },
     getRoom: async () => structuredClone(room22),
     getRoomStatuses: async () => [{ id: 22, status: room22.status }],
-    roomOff: async id => { calls.push(['roomOff', id]) },
-    selectSource: async request => { calls.push(['selectSource', request]) }
+    runPreset: async id => { calls.push(['runPreset', id]) }
   }
   const { element, ready } = await setup(api, { confirm: prompt => { prompts.push(prompt); return false } })
   await ready
@@ -526,10 +530,7 @@ test('custom presets save and execute validated actions in the user-selected ord
     { type: 'selectSource', roomId: 22, kind: 'video', sourceId: 40 }
   ])
   await element('preset-list').children[0].children[1].children[0].fire('click')
-  assert.deepEqual(plain(calls), [
-    ['roomOff', 22],
-    ['selectSource', { roomId: 22, kind: 'video', sourceId: 40 }]
-  ])
+  assert.deepEqual(plain(calls), [['runPreset', 'preset-id']])
   assert.deepEqual(prompts, [])
   assert.match(element('status').textContent, /control4.presetDone/)
 })
@@ -575,8 +576,7 @@ test('multiple preset cards clearly target the selected run and delete actions',
   const api = {
     connect: async () => session,
     getPresets: async () => presets,
-    pressButton: async id => { calls.push(['press', id]) },
-    roomOff: async id => { calls.push(['off', id]) },
+    runPreset: async id => { calls.push(['run', id]) },
     deletePreset: async id => { calls.push(['delete', id]); return presets.filter(preset => preset.id !== id) }
   }
   const { element, ready } = await setup(api, { confirm: prompt => { prompts.push(prompt); return true } })
@@ -591,10 +591,10 @@ test('multiple preset cards clearly target the selected run and delete actions',
   assert.equal(evening.children[1].children[0].getAttribute('aria-label'), 'control4.runNamedPreset {"name":"Evening"}')
   assert.equal(morning.children[1].children[1].getAttribute('aria-label'), 'control4.deleteNamedPreset {"name":"Morning"}')
   await evening.children[1].children[0].fire('click')
-  assert.deepEqual(calls, [['press', 102]])
+  assert.deepEqual(calls, [['run', 'two']])
   assert.deepEqual(prompts, [])
   await morning.children[1].children[1].fire('click')
-  assert.deepEqual(calls, [['press', 102], ['delete', 'one']])
+  assert.deepEqual(calls, [['run', 'two'], ['delete', 'one']])
   assert.match(prompts[0], /"name":"Morning"/)
   assert.equal(element('create-preset').focused, true)
   assert.equal(element('preset-list').children[0].children[0].children[0].textContent, 'Evening')
@@ -605,18 +605,19 @@ test('a preset runs without confirmation and reports completion', async () => {
   const api = {
     connect: async () => session,
     getPresets: async () => [{ id: 'one', name: 'Evening', steps: [{ type: 'roomOff', roomId: 22 }] }],
-    roomOff: async id => { calls.push(id) }
+    runPreset: async id => { calls.push(id) }
   }
   const { element, ready } = await setup(api, { confirm: () => false })
   await ready
   await element('connect').fire('click')
   await element('preset-list').children[0].children[1].children[0].fire('click')
-  assert.deepEqual(calls, [22])
+  assert.deepEqual(calls, ['one'])
   assert.match(element('status').textContent, /control4.presetDone/)
 })
 
 test('preset cards describe each action, including missing items and asynchronously loaded sources', async () => {
   const lookup = deferred()
+  const roomReads = []
   const next = { ...session, rooms: [...session.rooms, { id: 23, name: 'Hall' }] }
   const steps = [
     { type: 'selectSource', roomId: 23, kind: 'audio', sourceId: 95 },
@@ -634,7 +635,8 @@ test('preset cards describe each action, including missing items and asynchronou
     connect: async () => next,
     getPresets: async () => [{ id: 'one', name: 'Details', steps }],
     getRoomStatuses: async () => [22, 23].map(id => ({ id, status: room22.status })),
-    getRoom: async id => id === 23 ? lookup.promise : structuredClone(room22)
+    getRoom: async id => { roomReads.push(id); return structuredClone(room22) },
+    getRoomSources: async id => id === 23 ? lookup.promise : { video: room22.video, audio: room22.audio }
   }
   const { element, events, ready } = await setup(api)
   await ready
@@ -642,7 +644,8 @@ test('preset cards describe each action, including missing items and asynchronou
   const summary = element('preset-list').children[0].children[0].children[1]
   assert.match(summary.children[0].textContent, /presetSourceId.*95/)
   assert.match(summary.children[1].textContent, /presetRoomId.*99/)
-  lookup.resolve({ ...room22, id: 23 })
+  assert.deepEqual(roomReads, [22])
+  lookup.resolve({ video: room22.video, audio: room22.audio })
   await settle()
   assert.match(summary.children[0].textContent, /Hall.*Wireless Mic.*presetAudio/)
   assert.match(summary.children[2].textContent, /presetSummarySetVolume.*35/)
@@ -666,7 +669,7 @@ test('source lookup failures do not replace preset run feedback', async () => {
     connect: async () => next,
     getPresets: async () => [{ id: 'one', name: 'Evening', steps: [{ type: 'selectSource', roomId: 23, kind: 'audio', sourceId: 95 }] }],
     getRoomStatuses: async () => [22, 23].map(id => ({ id, status: room22.status })),
-    getRoom: async id => id === 23 ? lookup.promise : structuredClone(room22),
+    getRoomSources: async id => id === 23 ? lookup.promise : { video: room22.video, audio: room22.audio },
     selectSource: async () => {}
   }
   const { element, ready } = await setup(api)
@@ -686,7 +689,9 @@ test('a stale preset source lookup cannot update a replacement session', async (
   const api = {
     getPresets: async () => [{ id: 'one', name: 'Evening', steps: [{ type: 'selectSource', roomId: 23, kind: 'audio', sourceId: 95 }] }],
     getRoomStatuses: async () => [22, 23].map(id => ({ id, status: room22.status })),
-    getRoom: async id => id === 23 ? (delayed ? lookup.promise : { ...room22, id: 23, audio: [{ id: 95, name: 'New source' }] }) : structuredClone(room22)
+    getRoomSources: async id => id === 23
+      ? (delayed ? lookup.promise : { video: [], audio: [{ id: 95, name: 'New source' }] })
+      : { video: room22.video, audio: room22.audio }
   }
   const { element, panel, ready } = await setup(api)
   await ready
@@ -694,7 +699,7 @@ test('a stale preset source lookup cannot update a replacement session', async (
   delayed = false
   await panel.connected(next)
   await settle()
-  lookup.resolve({ ...room22, id: 23, audio: [{ id: 95, name: 'Old source' }] })
+  lookup.resolve({ video: [], audio: [{ id: 95, name: 'Old source' }] })
   await settle()
   const line = element('preset-list').children[0].children[0].children[1].children[0].textContent
   assert.match(line, /New source/)
@@ -797,7 +802,7 @@ test('preset editor saves explicitly selected unmute and zero volume values', as
   ])
 })
 
-test('preset execution reports the failed step and does not continue later actions', async () => {
+test('preset execution reports the failed step from the integration', async () => {
   const calls = []
   const preset = {
     id: 'preset-id',
@@ -814,15 +819,16 @@ test('preset execution reports the failed step and does not continue later actio
     getPresets: async () => [preset],
     getRoom: async () => structuredClone(room22),
     getRoomStatuses: async () => [{ id: 22, status: room22.status }],
-    roomOff: async id => { calls.push(['roomOff', id]) },
-    setVolume: async request => { calls.push(['setVolume', request]); throw new Error('offline') },
-    pressButton: async id => { calls.push(['pressButton', id]) }
+    runPreset: async id => {
+      calls.push(['runPreset', id])
+      throw new Error('Step 2 of 3 failed. Earlier actions may already have changed the system. offline')
+    }
   }
   const { element, ready } = await setup(api)
   await ready
   await element('connect').fire('click')
   await element('preset-list').children[0].children[1].children[0].fire('click')
-  assert.deepEqual(plain(calls), [['roomOff', 22], ['setVolume', { roomId: 22, level: 25 }]])
+  assert.deepEqual(plain(calls), [['runPreset', 'preset-id']])
   assert.match(element('status').textContent, /control4\.presetStepFailed/)
   assert.match(element('status').textContent, /current\\":2/)
   assert.match(element('status').textContent, /offline/)

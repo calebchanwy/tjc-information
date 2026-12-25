@@ -60,7 +60,11 @@ export async function initAutomations(catalog, controls) {
     const { provider, method, value, name } = target
     if (provider === 'projector') return target.label ?? choices.get(key(target))?.label ??
       (value.startsWith('custom-') ? value : t(`slides.${value}`))
-    const phrase = entries.get(provider)?.automationActions?.[method]
+    let phrase = entries.get(provider)?.automationActions?.[method]
+    if (provider === 'control4' && method === 'selectSource' && typeof value === 'string') {
+      if (value.startsWith('video:')) phrase = 'control4.automationVideoSource'
+      else if (value.startsWith('audio:')) phrase = 'control4.automationAudioSource'
+    }
     const label = phrase ? t(phrase, { slot: value }) : method
     return name ? `${label} · ${name}` : label
   }

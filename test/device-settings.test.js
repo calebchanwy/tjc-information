@@ -209,6 +209,34 @@ test('automation bindings survive backups and hiding slides but cannot transfer 
   }
 })
 
+test('Control4 automation source and preset values are narrowly validated and survive reload', t => {
+  const { validAutomationTarget } = require('../src/device-settings')
+  const base = { provider: 'control4', deviceId: 'host:5020', deviceName: 'host:5020', name: 'Test' }
+  const source = value => ({ ...base, method: 'selectSource', value })
+  const preset = value => ({ ...base, method: 'runPreset', value })
+  assert.equal(validAutomationTarget(source('video:22:40')), true)
+  assert.equal(validAutomationTarget(source('audio:23:40')), true)
+  assert.equal(validAutomationTarget(preset('123e4567-e89b-42d3-a456-426614174000')), true)
+  for (const value of ['video:022:40', 'video:0:1', 'audio:1:9007199254740992', 'other:1:2', { roomId: 22 }]) {
+    assert.equal(validAutomationTarget(source(value)), false)
+  }
+  assert.equal(validAutomationTarget(preset('invalid')), false)
+  assert.equal(validAutomationTarget({ ...source('video:22:40'), provider: 'obsbot' }), false)
+  assert.equal(validAutomationTarget({ ...preset('123e4567-e89b-42d3-a456-426614174000'), method: 'runMacro' }), false)
+  assert.equal(validAutomationTarget({ ...base, method: 'runMacro', value: 8 }), true)
+  const directory = temporaryProfile(t)
+  const store = createSettingsStore(directory)
+  store.load()
+  store.save(savedSlides())
+  const rules = [
+    { id: 'source', trigger: source('video:22:40'), action: { provider: 'projector', value: 'hymns' }, enabled: true },
+    { id: 'preset', trigger: { provider: 'projector', value: 'hymnal' },
+      action: preset('123e4567-e89b-42d3-a456-426614174000'), enabled: true }
+  ]
+  store.saveDevice({ automations: rules })
+  assert.deepEqual(createSettingsStore(directory).load().device.automations, rules)
+})
+
 test('settings rejects invalid projector language pairs without changing the saved profile', t => {
   const store = createSettingsStore(temporaryProfile(t))
   store.load()

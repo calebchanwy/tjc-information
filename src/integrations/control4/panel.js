@@ -306,9 +306,9 @@ function initControl4({ api, tab, onBusy, createPanelRefresh }) {
       if (session !== currentSession || revision !== sessionRevision) return
       if (presetSources.has(id)) continue
       try {
-        const room = await api.getRoom(id)
+        const sources = await api.getRoomSources(id)
         if (session !== currentSession || revision !== sessionRevision) return
-        rememberPresetSources(room)
+        rememberPresetSources({ id, ...sources })
       } catch (error) {
         if (session !== currentSession || revision !== sessionRevision) return
         i18n.setText(get('preset-sources-error'), 'control4.presetSourcesFailed', { error: error.message })
@@ -352,35 +352,12 @@ function initControl4({ api, tab, onBusy, createPanelRefresh }) {
   async function activatePreset(preset) {
     await run(async () => {
       message('control4.running', false, { name: preset.name })
-      for (const [index, step] of preset.steps.entries()) {
-        try {
-          switch (step.type) {
-            case 'selectSource':
-              await api.selectSource({ roomId: step.roomId, kind: step.kind, sourceId: step.sourceId })
-              break
-            case 'setVolume':
-              await api.setVolume({ roomId: step.roomId, level: step.level })
-              break
-            case 'setMuted':
-              await api.setMuted({ roomId: step.roomId, muted: step.muted })
-              break
-            case 'roomOff':
-              await api.roomOff(step.roomId)
-              break
-            case 'pressButton':
-              await api.pressButton(step.buttonId)
-              break
-            case 'runMacro':
-              await api.runMacro(step.macroId)
-              break
-            default:
-              throw new Error('Unsupported preset action.')
-          }
-        } catch (error) {
-          throw new Error(i18n.t('control4.presetStepFailed', {
-            current: index + 1, total: preset.steps.length, error: error.message
-          }))
-        }
+      try {
+        await api.runPreset(preset.id)
+      } catch (error) {
+        const step = /Step (\d+) of (\d+) failed\. Earlier actions may already have changed the system\. ([\s\S]*)$/.exec(error.message)
+        if (!step) throw error
+        throw new Error(i18n.t('control4.presetStepFailed', { current: Number(step[1]), total: Number(step[2]), error: step[3] }))
       }
       await refreshStatuses()
       message('control4.presetDone', false, { name: preset.name })

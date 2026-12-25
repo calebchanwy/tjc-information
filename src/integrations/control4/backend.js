@@ -136,6 +136,12 @@ function createControl4({ createConnection, wait } = {}) {
     return { ...found, ...choices, remotes, status: await status(current, roomId) }
   }
 
+  function getRoomSources(roomId) {
+    const current = active()
+    room(current, roomId)
+    return sources(current, roomId)
+  }
+
   async function getRoomStatuses() {
     const current = active()
     const snapshot = []
@@ -232,7 +238,7 @@ function createControl4({ createConnection, wait } = {}) {
 
   return {
     get connected() { return Boolean(session?.connection.isOpen) },
-    connect, disconnect, getRoom, getRoomStatuses, selectSource, pressKey, pressButton, runMacro, roomOff, setMuted, setVolume, stepVolume
+    connect, disconnect, getRoom, getRoomSources, getRoomStatuses, selectSource, pressKey, pressButton, runMacro, roomOff, setMuted, setVolume, stepVolume
   }
 }
 

@@ -2,6 +2,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { projectorRatios, slides, isCustomSlide } = require('./presentation')
 const { validPresets } = require('./control4-presets')
+const { validControl4AutomationValue } = require('./control4-automation')
 
 function readDeviceSettings(directory) {
   let contents
@@ -79,7 +80,9 @@ function validAutomationTarget(target) {
       (value === 'blank' || slides.some(slide => slide.id === value) || isCustomSlide(value))
   }
   return Object.keys(target).length === 6 && typeof provider === 'string' && /^[a-z][a-z0-9-]*$/.test(provider) &&
-    typeof method === 'string' && method.length > 0 && Number.isSafeInteger(value) && value > 0 && typeof name === 'string' &&
+    typeof method === 'string' && method.length > 0 &&
+    ((Number.isSafeInteger(value) && value > 0) || (provider === 'control4' && validControl4AutomationValue(method, value))) &&
+    typeof name === 'string' &&
     typeof deviceId === 'string' && deviceId.length > 0 && typeof deviceName === 'string'
 }
 

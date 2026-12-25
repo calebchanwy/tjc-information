@@ -13,7 +13,7 @@
     <ul>
       <li><strong>Projector output:</strong> any slide shown on the Service tab, including saved custom slides, or <strong>Blank screen</strong>. As When, the rule starts when that card goes live. As Then, the app shows that card.</li>
       <li><strong>OBSBOT:</strong> numbered camera presets and <a href="obsbot.html#presets">saved views</a>. As When, the rule starts when you recall one in the OBSBOT tab. As Then, the app recalls it.</li>
-      <li><strong>Control4:</strong> custom buttons, including room shortcuts, and programmed macros from <a href="control4.html#buttons">Scenes</a>. As When, the rule starts when you run one in the Control4 tab. As Then, the app runs it.</li>
+      <li><strong>Control4:</strong> room-specific video and audio sources, app-only custom presets, custom buttons and programmed macros. As When, the rule starts when you select or run one in the Control4 tab. As Then, the app selects or runs it. Each room and source type is a separate choice, even for a shared source.</li>
     </ul>
     <figure><a href="images/guide-settings-integrations.png"><img src="images/guide-settings-integrations.png" alt="Extended Settings with Control4 and OBSBOT enabled and their icons in the sidebar."></a><figcaption>Enable and connect each device first. Its presets, views, buttons and macros then appear in Automations.</figcaption></figure>
     <p>When and Then must use different sources. One event can control each destination only once. To move the camera and run a Control4 button from the same slide, add one rule for each. Automatic actions never start other rules, so rules cannot loop.</p>
@@ -29,7 +29,7 @@
       <li>Under <strong>Automations</strong>, select <strong>Add automation</strong>.</li>
       <li>Under <strong>When</strong>, choose a source, then the event. For example, choose <strong>Projector output</strong> and <strong>Hymnal</strong>.</li>
       <li>Under <strong>Then</strong>, choose a different source, then the action. For example, choose <strong>OBSBOT</strong> and <strong>View 1 &middot; Hymnal</strong>.</li>
-      <li>Select <strong>Save automation</strong>. Make sure you recognise any Control4 button or macro: it can change equipment in several rooms, without a confirmation prompt.</li>
+      <li>Select <strong>Save automation</strong>. Make sure you recognise any Control4 source, preset, button or macro: it can change equipment without a confirmation prompt, potentially in several rooms.</li>
       <li>Test the rule. Show the slide or run the command, then check the equipment and the message in the bottom-right corner.</li>
     </ol>
     <figure><a href="images/guide-settings-automations.png"><img src="images/guide-settings-automations.png" alt="Two projector-to-camera rules for Hymnal and Service hymns, with a reverse rule being added for the Hymnal view."></a><figcaption>Each saved rule reads from left to right: When, then Then. The camera name appears beside OBSBOT.</figcaption></figure>
@@ -38,6 +38,7 @@
     <ul>
       <li><strong>Projector output</strong> starts a rule once when a different card goes live from the desktop or a <a href="remote.html#live">paired remote</a>. Switch away and back to repeat it. Editing, updating the live card, selecting it again and navigating pages do not count. Service hymns still counts when its empty plan shows the service title.</li>
       <li><strong>Camera and Control4 events</strong> count only when the command succeeds in this app while that device is connected. Physical remotes, Control4 touch screens, other camera apps, AI tracking and status checks do not start rules.</li>
+      <li>Running a Control4 app preset starts rules for that preset only after all its steps succeed; its individual steps do not start other rules. If a step fails, earlier changes are not undone.</li>
       <li>If you change slides again before an earlier action starts, the app skips the older action and runs only the newest one.</li>
       <li>A rule that shows a slide does nothing if that slide is already live.</li>
     </ul>
@@ -53,6 +54,7 @@
     <ul>
       <li>OBSBOT reconnects only to the same camera on the same USB port.</li>
       <li>Control4 reconnects only to the last controller address used, and only if it matches the rule.</li>
+      <li>Control4 discovers each room's sources when connecting. If source discovery fails, reconnect to retry. Deleting an app preset makes its rules unavailable; saving a new preset does not restore rules for the deleted one.</li>
       <li>The app never switches devices. If a different camera or controller is connected, or the integration is turned off, the rule is skipped.</li>
       <li>Connecting adds a short delay, so the first action after opening the app can be slower. Connect manually before worship if timing matters.</li>
     </ul>

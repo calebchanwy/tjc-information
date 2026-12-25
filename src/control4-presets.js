@@ -1,3 +1,5 @@
+const { PRESET_ID } = require('./control4-automation')
+
 const MAX_PRESETS = 50
 const MAX_PRESET_STEPS = 30
 const MAX_PRESET_NAME = 80
@@ -41,7 +43,7 @@ function validPresets(presets, validEndpoint) {
   const ids = new Set()
   return presets.every(preset => {
     if (!hasOnlyKeys(preset, ['id', 'name', 'controller', 'steps']) ||
-        typeof preset.id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(preset.id) ||
+        typeof preset.id !== 'string' || !PRESET_ID.test(preset.id) ||
         ids.has(preset.id) || typeof preset.name !== 'string' || !preset.name.trim() ||
         preset.name.length > MAX_PRESET_NAME || [...preset.name].some(char => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127) ||
         !hasOnlyKeys(preset.controller, ['host', 'port']) || !validEndpoint(preset.controller) || !Array.isArray(preset.steps) ||

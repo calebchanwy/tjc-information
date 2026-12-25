@@ -1,5 +1,7 @@
 const { registerAutomations } = require('./automations/rules')
 
+const MAX_PENDING_COMMANDS = 16
+
 const bundled = {
   control4: () => require('./control4/ipc'),
   obsbot: () => require('./obsbot/ipc')
@@ -46,7 +48,12 @@ function registerIntegrations({ ipcMain, isAdminFrame, store, modules = bundled 
 
     // A slow device must not block commands for another integration.
     let queue = Promise.resolve()
+    let queued = 0
     function enqueue(event, command) {
+      if (queued >= MAX_PENDING_COMMANDS) {
+        return Promise.reject(new Error(`${manifest.tab} is busy. Try again shortly.`))
+      }
+      queued++
       const requested = generation
       function checkSender() {
         if (requested !== generation || !isAdminFrame(event)) throw new Error('Control Center is no longer available.')
@@ -54,7 +61,7 @@ function registerIntegrations({ ipcMain, isAdminFrame, store, modules = bundled 
       const result = queue.then(() => {
         checkSender()
         return command(checkSender)
-      })
+      }).finally(() => { queued-- })
       // The caller receives the rejection; the next request still gets a turn.
       queue = result.catch(() => {})
       return result
@@ -68,7 +75,10 @@ function registerIntegrations({ ipcMain, isAdminFrame, store, modules = bundled 
         if (!enabled()) throw new Error(`${manifest.tab} is disabled.`)
         const source = supports(method) && device()
         const result = await actions.get(method)(value)
-        if (source && source === device()) automations.trigger(event, id, value, method)
+        if (source && source === device()) {
+          const triggerValue = integration.automationValue ? integration.automationValue(method, value) : value
+          automations.trigger(event, id, triggerValue, method)
+        }
         return result
       })
     }
