@@ -14,12 +14,16 @@ test('Control Center uses available content width and viewport height without pr
   assert.match(styles, /\.admin-page #tab-content\s*\{[^}]*min-height: 0;[^}]*overflow: hidden;/)
   assert.match(styles, /\.admin-page \.editor-controls\s*\{[^}]*display: flex;[^}]*flex-direction: column;[^}]*overflow: hidden;/)
   assert.match(styles, /\.admin-page \.editor-scroll\s*\{[^}]*flex: 1;[^}]*min-height: 0;[^}]*overflow-y: auto;/)
+  assert.match(styles, /\.admin-page \.editor-scroll\s*\{[^}]*padding: 8px;/)
+  assert.match(styles, /#slide-type-rest\s*\{[^}]*margin: 8px 0 8px;/)
+  assert.match(styles, /\.admin-page :is\(\.draft-preview, \.appearance-preview\) \.slide-frame:not\(:has\(\.slide-pdf, \.slide-embedded, \.slide-video\)\)\s*\{ background: white; \}/)
   assert.doesNotMatch(styles, /\.editor-content\s*\{[^}]*overflow-y:\s*auto;/)
   assert.match(styles, /\.admin-page \.editor-update\s*\{[^}]*flex: none;/)
   assert.doesNotMatch(styles, /\.editor-update\s*\{[^}]*position: sticky;/)
   assert.match(styles, /\.editor-update\s*\{[^}]*padding: 6px 0 0;[^}]*margin-top: 6px;/)
   assert.match(styles, /\.editor-update \.control-actions button\s*\{[^}]*min-height: 34px;[^}]*padding: 5px 10px;/)
   assert.match(styles, /\.admin-page \.projector-controls\s*\{[^}]*overflow-y: auto;/)
+  assert.match(styles, /\.admin-page \.projector-controls\s*\{[^}]*clip-path: inset\(0 round 10px\);/)
   for (const selector of ['\\.output-slide-list']) {
     assert.doesNotMatch(styles, new RegExp(`${selector}\\s*\\{[^}]*overflow-y:\\s*auto;`))
   }

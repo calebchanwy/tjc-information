@@ -299,7 +299,7 @@ function makeHost() {
   }
   const host = {
     ownerDocument: document, children: [], style: { setProperty() {} },
-    replaceChildren() { this.children = [] },
+    replaceChildren() { this.children = []; nodes.length = 0 },
     appendChild(child) { this.children.push(child) },
     querySelector(selector) {
       const className = selector.slice(1)
@@ -423,7 +423,7 @@ test('formatted welcome and communion text retains line breaks and prayer quotes
   assert.equal(quotes.flatMap(node => node.children).map(node => node.textContent).join(''), '“Amen.”')
 })
 
-test('weekly schedules select the next start, including at the start and across weeks', () => {
+test('weekly schedules select the closest start, switching at midpoints and across weeks', () => {
   const schedule = [
     { name: 'Sabbath Service 安息日聚會', day: 6, start: '10:00' },
     { name: 'Bible Study', day: 6, start: '14:00' },
@@ -431,11 +431,15 @@ test('weekly schedules select the next start, including at the start and across 
   ]
   const saturday = new Date(2026, 11, 19, 9, 59, 59)
   assert.equal(presentation.nextService(schedule, saturday).name, 'Sabbath Service 安息日聚會')
-  assert.equal(presentation.nextService(schedule, new Date(2026, 11, 19, 10)).name, 'Bible Study')
-  assert.equal(presentation.nextService(schedule, new Date(2026, 11, 19, 15)).name, 'Sunday service')
+  assert.equal(presentation.nextService(schedule, new Date(2026, 11, 19, 10)).name, 'Sabbath Service 安息日聚會')
+  assert.equal(presentation.nextService(schedule, new Date(2026, 11, 19, 10, 1)).name, 'Sabbath Service 安息日聚會')
+  assert.equal(presentation.nextService(schedule, new Date(2026, 11, 19, 11, 59, 59, 999)).name, 'Sabbath Service 安息日聚會')
+  assert.equal(presentation.nextService(schedule, new Date(2026, 11, 19, 12)).name, 'Bible Study')
+  assert.equal(presentation.nextService(schedule, new Date(2026, 11, 19, 15)).name, 'Bible Study')
   const next = presentation.nextService(schedule, new Date(2026, 11, 20, 10))
-  assert.equal(next.name, 'Sabbath Service 安息日聚會')
-  assert.equal(next.start.getDate(), 26)
+  assert.equal(next.name, 'Sunday service')
+  assert.equal(next.start.getDate(), 20)
+  assert.equal(presentation.nextService(schedule, new Date(2026, 11, 24, 9)).start.getDate(), 26)
   assert.equal(presentation.nextService([], saturday), null)
   assert.equal(presentation.validServiceSchedule([{ name: 'Bad', day: 7, start: '25:00' }]), false)
   assert.throws(() => presentation.nextService([{ name: '', day: 1, start: '09:00' }], saturday), /Invalid/)
@@ -450,11 +454,12 @@ test('dated special events replace weekly services for their entire local calend
     { name: 'Christmas gathering', date: '2026-12-26', start: '12:00' }
   ]
   assert.equal(presentation.nextService(schedule, new Date(2026, 11, 19, 8)).name, 'Conference')
-  assert.equal(presentation.nextService(schedule, new Date(2026, 11, 19, 14)).name, 'Second session')
-  assert.equal(presentation.nextService(schedule, new Date(2026, 11, 19, 17)).name, 'Christmas gathering')
+  assert.equal(presentation.nextService(schedule, new Date(2026, 11, 19, 14)).name, 'Conference')
+  assert.equal(presentation.nextService(schedule, new Date(2026, 11, 19, 15)).name, 'Second session')
+  assert.equal(presentation.nextService(schedule, new Date(2026, 11, 19, 17)).name, 'Second session')
   const next = presentation.nextService(schedule, new Date(2026, 11, 26, 13))
-  assert.equal(next.name, 'Weekly')
-  assert.deepEqual([next.start.getFullYear(), next.start.getMonth(), next.start.getDate()], [2027, 0, 2])
+  assert.equal(next.name, 'Christmas gathering')
+  assert.deepEqual([next.start.getFullYear(), next.start.getMonth(), next.start.getDate()], [2026, 11, 26])
   assert.equal(presentation.nextService([{ name: 'Past', date: '2026-12-19', start: '14:00' }], new Date(2026, 11, 20)), null)
   assert.equal(presentation.validServiceSchedule([{ name: 'Leap', date: '2028-02-29', start: '12:00' }]), true)
   for (const date of ['2027-02-29', '2026-13-01', '2026-04-31', '2026-1-01']) {
@@ -467,8 +472,28 @@ test('dated special events replace weekly services for their entire local calend
     { name: 'Special', date: '2026-03-08', start: '11:00' }
   ]
   const afterSpecial = presentation.nextService(dstWeek, new Date(2026, 2, 8, 12))
-  assert.equal(afterSpecial.start.getDate(), 15)
-  assert.equal(afterSpecial.start.getHours(), 9)
+  assert.equal(afterSpecial.start.getDate(), 8)
+  assert.equal(afterSpecial.start.getHours(), 11)
+})
+
+test('closest sessions handle second-level midpoints and final special sessions expire after ten minutes', () => {
+  const schedule = [
+    { name: 'First', date: '2026-12-19', start: '14:00' },
+    { name: 'Second', date: '2026-12-19', start: '14:03' }
+  ]
+  assert.equal(presentation.nextService(schedule, new Date(2026, 11, 19, 13)).name, 'First')
+  assert.equal(presentation.nextService(schedule, new Date(2026, 11, 19, 14, 1, 29, 999)).name, 'First')
+  assert.equal(presentation.nextService(schedule, new Date(2026, 11, 19, 14, 1, 30)).name, 'Second')
+  assert.equal(presentation.nextService(schedule, new Date(2026, 11, 19, 14, 12, 59, 999)).name, 'Second')
+  assert.equal(presentation.nextService(schedule, new Date(2026, 11, 19, 14, 13)), null)
+  const weekly = [{ name: 'Weekly', day: 6, start: '14:00' }]
+  assert.equal(presentation.nextService(weekly, new Date(2026, 11, 22, 1, 59)).start.getDate(), 19)
+  assert.equal(presentation.nextService(weekly, new Date(2026, 11, 23, 2)).start.getDate(), 26)
+  const duplicate = [
+    { name: 'First listed', day: 6, start: '14:00' },
+    { name: 'Same start', day: 6, start: '14:00' }
+  ]
+  assert.equal(presentation.nextService(duplicate, new Date(2026, 11, 19, 14, 1)).name, 'First listed')
 })
 
 test('Welcome renders the next weekly service and preserves schedules through normalization', () => {
@@ -477,11 +502,11 @@ test('Welcome renders the next weekly service and preserves schedules through no
   assert.deepEqual(data.serviceSchedule, schedule)
   const slide = makeHost()
   presentation.render(slide.host, data, new Date(2026, 11, 19, 10))
-  assert.ok(slide.nodes.some(node => node.className === 'welcome-next-label' && node.textContent === 'NEXT SESSION · 下一個聚會'))
+  assert.equal(slide.host.querySelector('.welcome-next-label').children.map(node => node.textContent).join(''), 'NEXT SESSION · 下一個聚會')
   assert.ok(slide.nodes.some(node => node.className === 'welcome-next-name' && node.textContent === 'Bible Study 查經'))
   const simplified = makeHost()
   presentation.render(simplified.host, { ...data, slideLanguage: 'zh-Hans' }, new Date(2026, 11, 19, 10))
-  assert.equal(simplified.host.querySelector('.welcome-next-label').textContent, 'NEXT SESSION · 下一个聚会')
+  assert.equal(simplified.host.querySelector('.welcome-next-label').children.map(node => node.textContent).join(''), 'NEXT SESSION · 下一个聚会')
   assert.equal(simplified.host.querySelector('.welcome-next-name').textContent, 'Bible Study 查經')
   const nextTime = slide.nodes.find(node => node.className === 'welcome-next-time')
   assert.equal(nextTime.children.length, 0)
@@ -579,6 +604,89 @@ test('optical heading matching uses actual glyph heights and updates when the wo
   chinese.textContent = ''
   context.matchHeadingHeights(host)
   assert.equal(properties['--optical-scale'], undefined)
+})
+
+test('all bilingual pair types match Chinese glyph height to English, including custom fonts and reversed order', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../src/presentation.js'), 'utf8')
+  for (const selector of ['.english-line', '.fixed-label-en', '.reminder-en', '.text-en', '.hymn-caption-en']) {
+    const chinese = { textContent: '中文', style: { fontSize: '' } }
+    const english = { textContent: 'English', parentElement: { querySelector: () => chinese } }
+    const context = vm.createContext({
+      opticalContexts: new WeakMap(),
+      pairedFontSizes: new WeakMap(),
+      getComputedStyle: node => ({ fontStyle: 'normal', fontWeight: '400',
+        fontSize: node === english ? '30px' : '40px', fontFamily: 'Georgia' })
+    })
+    vm.runInContext(source.slice(source.indexOf('  function matchBilingualHeights('), source.indexOf('  function fit(host)')), context)
+    const host = {
+      ownerDocument: { createElement: () => ({ getContext: () => ({
+        measureText: text => ({ actualBoundingBoxAscent: text === 'English' ? 24 : 36, actualBoundingBoxDescent: 0 })
+      }) }) },
+      querySelectorAll: query => query === selector ? [english] : []
+    }
+    context.matchBilingualHeights(host)
+    assert.equal(chinese.style.fontSize, `${40 * 24 / 36}px`)
+    context.matchBilingualHeights(host)
+    assert.equal(chinese.style.fontSize, `${40 * 24 / 36}px`)
+    english.textContent = ''
+    context.matchBilingualHeights(host)
+    assert.equal(chinese.style.fontSize, '')
+  }
+})
+
+test('inline hymn and Bible labels align visible glyph bottoms without stretching', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../src/presentation.js'), 'utf8')
+  for (const text of ['HYMNS', 'BIBLE VERSE']) {
+    const chinese = { textContent: '經文', style: { fontSize: '' } }
+    const english = { textContent: text, parentElement: { querySelector: () => chinese } }
+    const canvas = { measureText: value => ({
+      actualBoundingBoxAscent: value === text ? 20 : 18,
+      actualBoundingBoxDescent: value === text ? 0 : 2
+    }) }
+    const context = vm.createContext({
+      opticalContexts: new WeakMap(), pairedFontSizes: new WeakMap(),
+      getComputedStyle: () => ({ fontStyle: 'normal', fontWeight: '600', fontSize: '30px', fontFamily: 'Arial' })
+    })
+    vm.runInContext(source.slice(source.indexOf('  function matchBilingualHeights('), source.indexOf('  function fit(host)')), context)
+    const host = {
+      ownerDocument: { createElement: () => ({ getContext: () => canvas }) },
+      querySelectorAll: selector => selector === '.fixed-label-en' ? [english] : []
+    }
+    context.matchBilingualHeights(host)
+    assert.equal(chinese.style.fontSize, '30px')
+    assert.equal(chinese.style.top, '-2px')
+    assert.equal(chinese.style.position, 'relative')
+    assert.equal(chinese.style.transform, undefined)
+    chinese.textContent = ''
+    context.matchBilingualHeights(host)
+    assert.equal(chinese.style.top, '')
+    assert.equal(chinese.style.position, '')
+  }
+})
+
+test('hymns labels use the same optical sizing as Bible verse labels', () => {
+  for (const type of ['hymns', 'bible']) {
+    const h = makeHost()
+    presentation.render(h.host, { type, showReminder: false })
+    assert.ok(h.host.querySelector('.fixed-label-en').className.includes('optical-english-heading'))
+  }
+})
+
+test('title divider spacing excludes invisible font descent and line leading', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../src/presentation.js'), 'utf8')
+  const document = {}
+  const field = { textContent: '拿答與亞比戶獻上凡火', getBoundingClientRect: () => ({ bottom: 200 }) }
+  const context = vm.createContext({
+    opticalContexts: new WeakMap([[document, { measureText: () => ({
+      fontBoundingBoxAscent: 26, fontBoundingBoxDescent: 7, actualBoundingBoxDescent: 3
+    }) }]]),
+    getComputedStyle: () => ({ fontStyle: 'normal', fontWeight: '600', fontSize: '26px', fontFamily: 'Arial', lineHeight: '39px' })
+  })
+  vm.runInContext(source.slice(source.indexOf('  function titleInkBottom('), source.indexOf('  function matchBilingualHeights(')), context)
+  const title = { ownerDocument: document, querySelectorAll: () => [field], getBoundingClientRect: () => ({ bottom: 200 }) }
+  assert.equal(context.titleInkBottom(title, 2), 186)
+  field.textContent = ''
+  assert.equal(context.titleInkBottom(title, 2), 200)
 })
 
 test('renderer styles bilingual text, fixed labels, Bible numbers and selected hymn colors', () => {
@@ -1055,6 +1163,12 @@ test('only the selected hymn shows its English and Chinese titles, and only whil
   }
 })
 
+test('Hymnal uses wider number spacing only when no hymn caption is displayed', () => {
+  const styles = fs.readFileSync(path.join(__dirname, '../src/styles/presentation.css'), 'utf8')
+  assert.match(styles, /\.slide-hymnal \.hymn-line \{ line-height: calc\(1\.7 \/ var\(--number-scale\)\); \}/)
+  assert.match(styles, /\.slide-hymnal \.hymn-number:not\(:has\(\.hymn-caption\)\) \.hymn-line \{ line-height: calc\(2\.2 \/ var\(--number-scale\)\); \}/)
+})
+
 test('the projector starts in the live script and keeps it when hymn titles arrive later', async () => {
   const src = path.join(__dirname, '../src')
   const { host } = makeHost()
@@ -1184,9 +1298,31 @@ test('welcome layouts and date/time choices retain defaults and render each comb
       assert.equal(Boolean(nodes.find(node => node.className.includes('clock-date')).hidden), welcomeDisplay === 'time-only')
       assert.ok(nodes.some(node => node.className === 'welcome-next-service'))
       assert.equal(presentation.updateWelcomeClock(host, data, new Date(2026, 11, 19, 9, 30, 1)), false)
-      assert.equal(presentation.updateWelcomeClock(host, data, new Date(2026, 11, 19, 10)), true)
+      assert.equal(presentation.updateWelcomeClock(host, data, new Date(2026, 11, 19, 10)), false)
+      assert.equal(presentation.updateWelcomeClock(host, data, new Date(2026, 11, 19, 10, 1)), false)
+      assert.equal(presentation.updateWelcomeClock(host, data, new Date(2026, 11, 22, 22)), true)
     }
   }
+})
+
+test('welcome clock changes at a midpoint within the same minute and hides an expired final session', () => {
+  const data = presentation.normalize({
+    type: 'welcome',
+    serviceSchedule: [
+      { name: 'First', date: '2026-12-19', start: '14:00' },
+      { name: 'Second', date: '2026-12-19', start: '14:03' }
+    ]
+  })
+  const { host } = makeHost()
+  presentation.render(host, data, new Date(2026, 11, 19, 14, 1, 29))
+  assert.equal(presentation.updateWelcomeClock(host, data, new Date(2026, 11, 19, 14, 1, 29)), false)
+  assert.equal(presentation.updateWelcomeClock(host, data, new Date(2026, 11, 19, 14, 1, 30)), true)
+  presentation.render(host, data, new Date(2026, 11, 19, 14, 1, 30))
+  assert.equal(host.querySelector('.welcome-next-name').textContent, 'Second')
+  assert.equal(presentation.updateWelcomeClock(host, data, new Date(2026, 11, 19, 14, 12, 59)), false)
+  assert.equal(presentation.updateWelcomeClock(host, data, new Date(2026, 11, 19, 14, 13)), true)
+  presentation.render(host, data, new Date(2026, 11, 19, 14, 13))
+  assert.equal(host.querySelector('.welcome-next-service'), null)
 })
 
 test('Welcome reminder uses a separate rounded pill instead of crowding the greeting', () => {
@@ -1313,7 +1449,9 @@ test('welcome clock refresh updates existing text and requests a redraw only whe
     assert.equal(host.querySelector('.welcome-next-service'), next)
     assert.equal(time.textContent, presentation.clock(data, new Date(2026, 11, 19, 9, 59, 58)).time)
     assert.equal(clockFits, 0)
-    assert.equal(presentation.updateWelcomeClock(host, data, new Date(2026, 11, 19, 10)), true)
+    assert.equal(presentation.updateWelcomeClock(host, data, new Date(2026, 11, 19, 10)), false)
+    assert.equal(presentation.updateWelcomeClock(host, data, new Date(2026, 11, 19, 10, 1)), false)
+    assert.equal(presentation.updateWelcomeClock(host, data, new Date(2026, 11, 22, 22)), true)
     assert.equal(clockFits, 0)
 
     const withoutSchedule = { ...data, scheduleEnabled: false }
@@ -1350,6 +1488,49 @@ test('projector resizes the canvas to the entire frame at multiple aspect ratios
     }
     assert.equal(presentation.fit(host), true)
     assert.equal(parseFloat(host.style.height), 720 * height / width)
+    assert.equal(host.style.transform, `translate(-50%, -50%) scale(${width / 720})`)
+  }
+})
+
+test('preview fitting uses fractional inner dimensions instead of rounded client dimensions', () => {
+  const original = global.getComputedStyle
+  global.getComputedStyle = () => ({
+    borderLeftWidth: '1px', borderRightWidth: '1px', borderTopWidth: '1px', borderBottomWidth: '1px'
+  })
+  try {
+    const host = {
+      parentElement: {
+        clientWidth: 371, clientHeight: 208,
+        getBoundingClientRect: () => ({ width: 372.640625, height: 209.609375 })
+      },
+      style: {}, querySelector: () => null, querySelectorAll: () => []
+    }
+    assert.equal(presentation.fit(host), true)
+    assert.equal(host.style.transform, `translate(-50%, -50%) scale(${370.640625 / 720})`)
+    assert.equal(parseFloat(host.style.height) * (370.640625 / 720), 207.609375)
+  } finally {
+    if (original === undefined) delete global.getComputedStyle
+    else global.getComputedStyle = original
+  }
+})
+
+test('embedded players fill the actual frame without scaling and reset when returning to text slides', () => {
+  for (const [width, height] of [[1920, 1080], [1365, 769], [1024, 768], [1280, 800], [531, 298]]) {
+    const host = {
+      className: 'slide-canvas slide-announcements slide-embedded',
+      parentElement: { clientWidth: width, clientHeight: height },
+      style: {},
+      querySelector: () => null,
+      querySelectorAll: () => []
+    }
+    assert.equal(presentation.fit(host), true)
+    assert.equal(host.style.width, '100%')
+    assert.equal(host.style.height, '100%')
+    assert.equal(host.style.transform, 'translate(-50%, -50%)')
+    host.className = 'slide-canvas slide-announcements'
+    assert.equal(presentation.fit(host), true)
+    assert.equal(host.style.width, '')
+    assert.equal(host.style.height, `${720 * height / width}px`)
     assert.equal(host.style.transform, `translate(-50%, -50%) scale(${width / 720})`)
   }
 })
@@ -1400,7 +1581,7 @@ test('service hymns keep equal insets from the divider and a changing footer on 
   const originalGetComputedStyle = global.getComputedStyle
   const scale = 2
   const canvas = { top: 40, bottom: 850 }
-  const title = { textContent: 'Service', style: {}, getBoundingClientRect: () => ({ bottom: 240 }) }
+  const title = { textContent: 'Service', style: {}, querySelectorAll: () => [], getBoundingClientRect: () => ({ bottom: 240 }) }
   const rule = {
     style: {},
     getBoundingClientRect() {
@@ -1888,7 +2069,8 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
   assert.equal(projector.options.webPreferences.backgroundThrottling, false)
   assert.equal(sessionsCleared, 1)
   assert.notEqual(projector.options.alwaysOnTop, true)
-  assert.equal(projector.options.fullscreenable, true)
+  assert.equal(projector.options.fullscreenable, process.platform === 'darwin')
+  assert.equal(projector.options.skipTaskbar, false)
   const headers = { resourceType: 'subFrame', webContentsId: projector.webContents.id, requestHeaders: {} }
   beforeHeaders(headers, result => assert.equal(result.requestHeaders.Referer, 'https://github.com/calebchanwy/tjc-information'))
   for (const details of [
@@ -1991,7 +2173,7 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
     if (!value) queueMicrotask(() => projector.events['leave-full-screen']())
   }
   assert.equal((await handlers['projector:select-monitor']({ sender: admin.webContents }, 2)).ok, true)
-  assert.deepEqual(transitions, [false, true])
+  assert.deepEqual(transitions, process.platform === 'darwin' ? [false, true] : [])
   assert.equal(projector.bounds.x, 1024)
   assert.equal(storedDisplayId, 2)
   projector.events.resize()

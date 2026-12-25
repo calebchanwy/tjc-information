@@ -507,8 +507,8 @@
     return `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`
   }
 
-  function localMinuteKey(now) {
-    return `${localDateKey(now)}-${now.getHours()}-${now.getMinutes()}`
+  function localSecondKey(now) {
+    return `${localDateKey(now)}-${now.getHours()}-${now.getMinutes()}-${now.getSeconds()}`
   }
 
   function validServiceSchedule(schedule) {
@@ -535,19 +535,32 @@
     if (index?.signature !== signature) {
       const dates = [...new Set(schedule.filter(entry => entry.date).map(entry => entry.date))].sort().reverse()
       const skips = new Map()
+      const previousSkips = new Map()
       for (const date of dates) {
         const [year, month, day] = date.split('-').map(Number)
         const following = new Date(year, month - 1, day + 7, 12)
         const key = `${following.getFullYear()}-${String(following.getMonth() + 1).padStart(2, '0')}-${String(following.getDate()).padStart(2, '0')}`
         skips.set(date, 1 + (skips.get(key) || 0))
       }
-      index = { signature, skips, entries: schedule.map(entry => ({
+      for (const date of dates.slice().reverse()) {
+        const [year, month, day] = date.split('-').map(Number)
+        const preceding = new Date(year, month - 1, day - 7, 12)
+        const key = `${preceding.getFullYear()}-${String(preceding.getMonth() + 1).padStart(2, '0')}-${String(preceding.getDate()).padStart(2, '0')}`
+        previousSkips.set(date, 1 + (previousSkips.get(key) || 0))
+      }
+      index = { signature, skips, previousSkips, entries: schedule.map(entry => ({
         ...entry, time: entry.start.split(':').map(Number)
       })) }
       scheduleIndexes.set(schedule, index)
     }
     const localDate = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
     let next = null
+    let previous = null
+    function consider(entry, start) {
+      const candidate = { name: entry.name.trim(), start }
+      if (start >= now && (!next || start < next.start)) next = candidate
+      if (start <= now && (!previous || start > previous.start)) previous = candidate
+    }
     for (const entry of index.entries) {
       const [hour, minute] = entry.time
       const start = new Date(now)
@@ -559,8 +572,21 @@
         start.setDate(start.getDate() + (entry.day - start.getDay() + 7) % 7)
       }
       start.setHours(hour, minute, 0, 0)
-      if (entry.date && start <= now) continue
-      if (!entry.date && start <= now) {
+      if (entry.date) {
+        consider(entry, start)
+        continue
+      }
+      const preceding = new Date(start)
+      if (preceding > now) {
+        preceding.setDate(preceding.getDate() - 7)
+        preceding.setHours(hour, minute, 0, 0)
+      }
+      if (index.previousSkips.has(localDate(preceding))) {
+        preceding.setDate(preceding.getDate() - 7 * index.previousSkips.get(localDate(preceding)))
+        preceding.setHours(hour, minute, 0, 0)
+      }
+      consider(entry, preceding)
+      if (start < now) {
         start.setDate(start.getDate() + 7)
         start.setHours(hour, minute, 0, 0)
       }
@@ -568,8 +594,10 @@
         start.setDate(start.getDate() + 7 * index.skips.get(localDate(start)))
         start.setHours(hour, minute, 0, 0)
       }
-      if (!next || start < next.start) next = { name: entry.name.trim(), start }
+      consider(entry, start)
     }
+    if (!next) return previous && now - previous.start < 10 * 60 * 1000 ? previous : null
+    if (previous && now - previous.start < next.start - now) return previous
     return next
   }
 
@@ -601,7 +629,7 @@
     function textStyle(node, key, useHymnColor = false) {
       node.className = `${node.className} renderer-text-field`
       const font = data[`style${key}Font`]
-      if (['TitleEn', 'HeadingEn', 'BibleLabelEn', 'EnglishBook'].includes(key) && (!font || font === 'Source Sans Pro')) {
+      if (['TitleEn', 'HeadingEn', 'BibleLabelEn', 'HymnsLabelEn', 'EnglishBook'].includes(key) && (!font || font === 'Source Sans Pro')) {
         node.className += ' optical-english-heading'
       }
       if (font) node.style.fontFamily = `"${font}", var(--slide-font)`
@@ -789,7 +817,7 @@
       const values = clock(data, now)
       const time = textStyle(element('div', 'clock-time', values.time, panel), 'Clock')
       time.hidden = data.welcomeDisplay === 'date-only'
-      time.dataset.scheduleMinute = localMinuteKey(now)
+      time.dataset.scheduleSecond = localSecondKey(now)
       const date = textStyle(element('div', 'clock-date', values.date, panel), 'Date')
       date.hidden = data.welcomeDisplay === 'time-only'
       date.dataset.date = localDateKey(now)
@@ -798,7 +826,12 @@
         const section = element('div', 'welcome-next-service', undefined, panel)
         section.dataset.name = next.name
         section.dataset.start = String(next.start.getTime())
-        element('div', 'welcome-next-label', languageOrder(['en', data.slideLanguage]).map(language => i18n.translate(language, 'projection.nextSession')).join(' · '), section)
+        const label = element('div', 'welcome-next-label', undefined, section)
+        languageOrder(['en', data.slideLanguage]).forEach((language, index) => {
+          if (index) element('span', '', ' · ', label)
+          element('span', language === 'en' ? 'fixed-label-en' : 'fixed-label-zh',
+            i18n.translate(language, 'projection.nextSession'), label)
+        })
         element('div', 'welcome-next-name', next.name, section)
         const time = next.start.toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', hour12: !data.clock24 })
         element('div', 'welcome-next-time', `${formatDate(next.start, false)} · ${time}`, section)
@@ -980,9 +1013,9 @@
     if (!time) return true
     const timeValue = (data.clock24 ? dateFormatters.time24 : dateFormatters.time12).format(now)
     if (time.textContent !== timeValue) time.textContent = timeValue
-    const scheduleMinute = localMinuteKey(now)
-    if (time.dataset.scheduleMinute === scheduleMinute) return false
-    time.dataset.scheduleMinute = scheduleMinute
+    const scheduleSecond = localSecondKey(now)
+    if (time.dataset.scheduleSecond === scheduleSecond) return false
+    time.dataset.scheduleSecond = scheduleSecond
 
     const section = host.querySelector('.welcome-next-service')
     const next = data.scheduleEnabled ? nextService(data.serviceSchedule, now) : null
@@ -1025,18 +1058,101 @@
     }
   }
 
+  const pairedFontSizes = new WeakMap()
+  function titleInkBottom(title, scale) {
+    const fields = Array.from(title.querySelectorAll('.renderer-text-field')).filter(node => node.textContent.trim())
+    if (!fields.length) return title.getBoundingClientRect().bottom
+    const context = opticalContexts.get(title.ownerDocument)
+    if (!context) return title.getBoundingClientRect().bottom
+    return Math.max(...fields.map(node => {
+      const style = getComputedStyle(node)
+      context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
+      const metrics = context.measureText(node.textContent.trim())
+      const lineHeight = parseFloat(style.lineHeight)
+      const fontHeight = metrics.fontBoundingBoxAscent + metrics.fontBoundingBoxDescent
+      if (!Number.isFinite(lineHeight) || !Number.isFinite(fontHeight)) return node.getBoundingClientRect().bottom
+      const padding = (lineHeight - fontHeight) / 2 + metrics.fontBoundingBoxDescent - metrics.actualBoundingBoxDescent
+      return node.getBoundingClientRect().bottom - padding * scale
+    }))
+  }
+
+  function matchBilingualHeights(host) {
+    const pairs = [
+      ['.english-line', '.chinese-line'],
+      ['.fixed-label-en', '.fixed-label-zh'],
+      ['.reminder-en', '.reminder-zh'],
+      ['.text-en', '.text-zh'],
+      ['.hymn-caption-en', '.hymn-caption-zh']
+    ]
+    let context = opticalContexts.get(host.ownerDocument)
+    for (const [englishSelector, chineseSelector] of pairs) {
+      for (const english of host.querySelectorAll(englishSelector)) {
+        const chinese = english.parentElement.querySelector(chineseSelector)
+        if (!chinese) continue
+        const previous = pairedFontSizes.get(chinese)
+        if (previous && chinese.style.fontSize === previous.applied) chinese.style.fontSize = previous.original
+        chinese.style.top = ''
+        chinese.style.position = ''
+        pairedFontSizes.delete(chinese)
+        if (!english.textContent.trim() || !chinese.textContent.trim()) continue
+        if (!context) {
+          context = host.ownerDocument.createElement('canvas').getContext('2d')
+          if (!context) return
+          opticalContexts.set(host.ownerDocument, context)
+        }
+        const metrics = node => {
+          const style = getComputedStyle(node)
+          context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
+          return context.measureText(node.textContent.trim())
+        }
+        const englishMetrics = metrics(english)
+        const chineseMetrics = metrics(chinese)
+        const englishHeight = englishMetrics.actualBoundingBoxAscent + englishMetrics.actualBoundingBoxDescent
+        const chineseHeight = chineseMetrics.actualBoundingBoxAscent + chineseMetrics.actualBoundingBoxDescent
+        if (englishHeight > 0 && chineseHeight > 0) {
+          const original = chinese.style.fontSize
+          const size = parseFloat(getComputedStyle(chinese).fontSize) * englishHeight / chineseHeight
+          chinese.style.fontSize = `${size}px`
+          pairedFontSizes.set(chinese, { original, applied: chinese.style.fontSize })
+          if (englishSelector === '.fixed-label-en' || englishSelector === '.reminder-en') {
+            const adjusted = metrics(chinese)
+            chinese.style.position = 'relative'
+            chinese.style.top = `${englishMetrics.actualBoundingBoxDescent - adjusted.actualBoundingBoxDescent}px`
+          }
+        }
+      }
+    }
+  }
+
   function fit(host) {
     const frame = host.parentElement
     if (!frame.clientWidth || !frame.clientHeight) return true
-    const height = 720 * frame.clientHeight / frame.clientWidth
+    // Embedded players need the actual viewport, not a scaled 720px iframe.
+    if (host.className?.split(' ').includes('slide-embedded')) {
+      host.style.width = '100%'
+      host.style.height = '100%'
+      host.style.transform = 'translate(-50%, -50%)'
+      return true
+    }
+    host.style.width = ''
+    let width = frame.clientWidth
+    let frameHeight = frame.clientHeight
+    if (frame.getBoundingClientRect) {
+      const bounds = frame.getBoundingClientRect()
+      const style = getComputedStyle(frame)
+      width = bounds.width - (parseFloat(style.borderLeftWidth) || 0) - (parseFloat(style.borderRightWidth) || 0)
+      frameHeight = bounds.height - (parseFloat(style.borderTopWidth) || 0) - (parseFloat(style.borderBottomWidth) || 0)
+    }
+    const height = 720 * frameHeight / width
     host.style.height = `${height}px`
-    const scale = frame.clientWidth / 720
+    const scale = width / 720
     host.style.transform = `translate(-50%, -50%) scale(${scale})`
     if (host.className === 'slide-canvas slide-pdf') {
       root.PDFPresenter?.resize(host)
       return true
     }
     matchHeadingHeights(host)
+    matchBilingualHeights(host)
     const time = host.querySelector('.clock-time')
     const title = host.querySelector('.slide-title, .slide-heading, .service-title')
     const rule = host.querySelector('.slide-rule')
@@ -1071,8 +1187,8 @@
       if (!serviceTitle) fitFontSize(title, 14, titleOverflows)
       if (rule && content) {
         const hasTitle = Boolean(title.textContent.trim())
-        const titleBottom = (title.getBoundingClientRect().bottom - host.getBoundingClientRect().top) / scale
-        const ruleTop = titleBottom + (hasTitle ? 8 : 0)
+        const titleBottom = (titleInkBottom(title, scale) - host.getBoundingClientRect().top) / scale
+        const ruleTop = titleBottom + (hasTitle ? 12 : 0)
         rule.hidden = !hasTitle
         rule.style.top = `${ruleTop}px`
         content.style.top = `${ruleTop + 14}px`
@@ -1108,6 +1224,15 @@
     // Fit the paired titles together after the surrounding text has its final dimensions.
     if (serviceTitle) fitFontSize(title, 1, titleOverflows)
     if (time) fitClockTime(host)
+    matchBilingualHeights(host)
+    if (title && rule && content && !rule.hidden) {
+      const ruleTop = (titleInkBottom(title, scale) - host.getBoundingClientRect().top) / scale + 12
+      rule.style.top = `${ruleTop}px`
+      content.style.top = `${ruleTop + 14}px`
+      if (communionBodies.length) communionBodies.forEach(fitContentFont)
+      else fitContentFont(content)
+      matchBilingualHeights(host)
+    }
     const titleFits = !title || (rule
       ? title.getBoundingClientRect().bottom <= titleLimit
       : !serviceTitle || !titleOverflows())

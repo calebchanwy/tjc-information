@@ -115,7 +115,7 @@ function projectorSize() {
 async function moveProjector(display) {
   const window = projectorWindow
   if (!window || window.isDestroyed()) throw new Error(t('main.projectorClosedRestart'))
-  if (window.isFullScreen()) {
+  if (process.platform === 'darwin' && window.isFullScreen()) {
     await new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         window.removeListener('leave-full-screen', done)
@@ -130,8 +130,8 @@ async function moveProjector(display) {
     })
   }
   if (window.isDestroyed()) throw new Error(t('main.projectorClosedWhileMoving'))
-  window.setBounds(display.bounds)
-  window.setFullScreen(true)
+  window.setBounds(display.bounds, false)
+  if (process.platform === 'darwin') window.setFullScreen(true)
 }
 
 function createWindows() {
@@ -203,9 +203,12 @@ function createWindows() {
     width: bounds.width,
     height: bounds.height,
     frame: false,
-    fullscreenable: true,
+    thickFrame: false,
+    resizable: false,
+    maximizable: false,
+    fullscreenable: process.platform === 'darwin',
     show: false,
-    skipTaskbar: true,
+    skipTaskbar: false,
     icon: iconPath,
     // ensure no deprecated macOS window types are used
     titleBarStyle: process.platform === 'darwin' ? 'default' : undefined,
@@ -250,7 +253,8 @@ function createWindows() {
   projectorWindow.once('ready-to-show', () => {
     try {
       projectorWindow.show()
-      projectorWindow.setFullScreen(true)
+      if (process.platform === 'darwin') projectorWindow.setFullScreen(true)
+      else projectorWindow.setBounds(bounds, false)
       projectorWindow.focus()
       console.log('projector shown')
     } catch (err) {
