@@ -672,6 +672,20 @@ test('hymns labels use the same optical sizing as Bible verse labels', () => {
   }
 })
 
+test('Communion Bread and Cup labels include Chinese in projector language order', () => {
+  for (const slideLanguage of ['zh-Hant', 'zh-Hans']) {
+    for (const primaryLanguage of ['en', slideLanguage]) {
+      const h = makeHost()
+      presentation.render(h.host, { type: 'communion', slideLanguage, primaryLanguage })
+      const labels = h.nodes.filter(node => node.className.includes('communion-element-label'))
+      assert.equal(labels.length, 2)
+      const bread = slideLanguage === 'zh-Hans' ? '饼' : '餅'
+      assert.deepEqual(labels.map(node => node.children.map(child => child.textContent.trim())),
+        primaryLanguage === 'en' ? [['BREAD', bread], ['CUP', '杯']] : [[bread, 'BREAD'], ['杯', 'CUP']])
+    }
+  }
+})
+
 test('title divider spacing excludes invisible font descent and line leading', () => {
   const source = fs.readFileSync(path.join(__dirname, '../src/presentation.js'), 'utf8')
   const document = {}

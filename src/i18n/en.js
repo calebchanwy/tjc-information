@@ -65,6 +65,8 @@
     "projection.nextSession": "NEXT SESSION",
     "projection.reminder": "Please Turn Off/Silence Your Devices",
     "projection.hymns": "HYMNS",
+    "projection.bread": "BREAD",
+    "projection.cup": "CUP",
     "projection.bible": "BIBLE VERSE",
     "projection.hymnal": "HYMNAL",
     "projection.requests": "PRAYER REQUESTS",

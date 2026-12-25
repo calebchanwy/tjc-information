@@ -65,6 +65,8 @@
     "projection.nextSession": "下一個聚會",
     "projection.reminder": "請靜音或關閉所有電子設備",
     "projection.hymns": "詩",
+    "projection.bread": "餅",
+    "projection.cup": "杯",
     "projection.bible": "經文",
     "projection.hymnal": "詩頌",
     "projection.requests": "代禱",

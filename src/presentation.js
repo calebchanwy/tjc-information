@@ -899,7 +899,8 @@
       const right = element('div', 'communion-elements', undefined, content)
       for (const [label, value] of [['BREAD', data.bread], ['CUP', data.cup]]) {
         const part = element('div', 'communion-part', undefined, right)
-        textStyle(element('div', 'content-heading', label, part), label === 'BREAD' ? 'BreadLabel' : 'CupLabel')
+        const labelKey = label === 'BREAD' ? 'BreadLabel' : 'CupLabel'
+        fixedLabel(part, 'content-heading communion-element-label', label === 'BREAD' ? 'projection.bread' : 'projection.cup', [labelKey, labelKey])
         const node = element('div', 'communion-text', undefined, part)
         const key = label.toLowerCase()
         stylePart(node, key)

@@ -40,6 +40,7 @@
 .slide-reminder .reminder-text { display: flex; align-items: baseline; gap: 4px; }
 .slide-reminder .reminder-en, .slide-reminder .reminder-zh { font-weight: 400; }
 .chinese-line { color: var(--accent); }
+.communion-element-label { display: flex; justify-content: center; align-items: baseline; gap: .4em; }
 .bilingual { white-space: pre-wrap; overflow-wrap: anywhere; }
 .renderer-text-field { font-size: calc(1em * var(--field-scale, 1)); }
 /* Match Latin capital height to the Chinese glyph height, not the font's em box. */

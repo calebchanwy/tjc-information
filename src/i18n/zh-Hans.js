@@ -65,6 +65,8 @@
     "projection.nextSession": "下一个聚会",
     "projection.reminder": "请静音或关闭所有电子设备",
     "projection.hymns": "诗",
+    "projection.bread": "饼",
+    "projection.cup": "杯",
     "projection.bible": "经文",
     "projection.hymnal": "诗颂",
     "projection.requests": "代祷",
