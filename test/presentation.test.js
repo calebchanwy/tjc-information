@@ -2083,7 +2083,7 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
   assert.equal(projector.options.webPreferences.backgroundThrottling, false)
   assert.equal(sessionsCleared, 1)
   assert.notEqual(projector.options.alwaysOnTop, true)
-  assert.equal(projector.options.fullscreenable, process.platform === 'darwin')
+  assert.equal(projector.options.fullscreenable, true)
   assert.equal(projector.options.skipTaskbar, false)
   const headers = { resourceType: 'subFrame', webContentsId: projector.webContents.id, requestHeaders: {} }
   beforeHeaders(headers, result => assert.equal(result.requestHeaders.Referer, 'https://github.com/calebchanwy/tjc-information'))
