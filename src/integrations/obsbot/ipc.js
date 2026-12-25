@@ -94,8 +94,30 @@ function createIntegration({ getSettings, saveSettings, createDriver = () => req
     return entries.slice()
   }
 
+  function upsideDown(id) {
+    const saved = getSettings()?.upsideDown
+    if (saved === undefined) return false
+    if (!record(saved) || Object.values(saved).some(value => typeof value !== 'boolean')) {
+      throw new Error('Invalid camera mounting settings.')
+    }
+    return Object.hasOwn(saved, id) ? saved[id] : false
+  }
+
+  function presetNames(id) {
+    const saved = getSettings()?.presetNames
+    if (saved === undefined) return ['', '', '']
+    if (!record(saved)) throw new Error('Invalid saved camera preset names.')
+    if (!Object.hasOwn(saved, id)) return ['', '', '']
+    const names = saved[id]
+    if (!Array.isArray(names) || names.length !== 3 || !names.every(validName)) {
+      throw new Error('Invalid saved camera preset names.')
+    }
+    return names.slice()
+  }
+
   function describe({ camera, state }) {
-    return { ...state, name: camera.name, views: views(camera.id).map(view => view?.name ?? null) }
+    return { ...state, name: camera.name, upsideDown: upsideDown(camera.id),
+      presetNames: presetNames(camera.id), views: views(camera.id).map(view => view?.name ?? null) }
   }
 
   function automationDevice(target) {
@@ -160,6 +182,8 @@ function createIntegration({ getSettings, saveSettings, createDriver = () => req
       if (index < 0 || target.camera) throw new Error('Choose a camera from the current USB list.')
       const camera = target.cameras[index]
       views(camera.id)
+      upsideDown(camera.id)
+      presetNames(camera.id)
       target.state = await request(target, 'open', index)
       target.camera = camera
       target.automationDevice = automationDevice(target)
@@ -177,8 +201,41 @@ function createIntegration({ getSettings, saveSettings, createDriver = () => req
           typeof options.direction !== 'string' || !Object.hasOwn(directions, options.direction) ||
           ![1, 5, 10].includes(options.steps)) throw new Error('Invalid or unsupported camera move.')
       const [x, y] = directions[options.direction]
-      const next = (range, sign) => nearest(range, options.direction === 'center' ? 0 : range.value + sign * range.step * options.steps)
+      const orientation = upsideDown(target.camera.id) ? -1 : 1
+      const next = (range, sign) => nearest(range, options.direction === 'center' ? 0 : range.value + sign * orientation * range.step * options.steps)
       await aim(target, next(pan, x), next(tilt, y))
+      return describe(target)
+    },
+    async moveVector(options) {
+      const target = current({ manual: true })
+      const { pan, tilt } = target.state.controls
+      if (!pan || !tilt || !record(options) || Object.keys(options).length !== 2 ||
+          ![options.x, options.y].every(value => Number.isFinite(value) && Math.abs(value) <= 1) ||
+          Math.hypot(options.x, options.y) > 1.000001) throw new Error('Invalid or unsupported camera joystick move.')
+      const orientation = upsideDown(target.camera.id) ? -1 : 1
+      const next = (range, value) => nearest(range, range.value + value * orientation * range.step * 10)
+      const nextPan = next(pan, -options.x)
+      const nextTilt = next(tilt, options.y)
+      if (nextPan !== pan.value || nextTilt !== tilt.value) await aim(target, nextPan, nextTilt)
+      return describe(target)
+    },
+    setUpsideDown(value) {
+      const target = current({ allowSleep: true })
+      if (typeof value !== 'boolean') throw new Error('Invalid camera mounting setting.')
+      upsideDown(target.camera.id)
+      saveSettings({ upsideDown: { ...getSettings()?.upsideDown, [target.camera.id]: value } })
+      return describe(target)
+    },
+    renamePreset(options) {
+      const target = current({ allowSleep: true })
+      if (!record(options) || Object.keys(options).length !== 2 || !validName(options.name)) {
+        throw new Error('Invalid camera preset name.')
+      }
+      const index = slotIndex(options.slot)
+      if (!target.state.presets?.includes(options.slot)) throw new Error('Camera preset not available.')
+      const names = presetNames(target.camera.id)
+      names[index] = options.name.trim()
+      saveSettings({ presetNames: { ...getSettings()?.presetNames, [target.camera.id]: names } })
       return describe(target)
     },
     setZoom: value => setControl(current(), 'zoom', value),

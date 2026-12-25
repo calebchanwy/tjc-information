@@ -21,11 +21,19 @@ function setup(api) {
     children = []
     listeners = {}
     dataset = {}
+    style = {}
     classList = { add() {}, toggle() {} }
     get valueAsNumber() { return Number(this.value) }
     setAttribute(name, value) { this[name] = value }
-    addEventListener(event, listener) { this.listeners[event] = listener }
-    fire(event = 'click') { return this.listeners[event]({ preventDefault() {} }) }
+    addEventListener(event, listener) { (this.listeners[event] ??= []).push(listener) }
+    fire(event = 'click', details = {}) {
+      return this.listeners[event]?.map(listener => listener({ preventDefault() {}, ...details })).at(-1)
+    }
+    focus() {}
+    getBoundingClientRect() { return { left: 0, top: 0, width: 160, height: 160 } }
+    setPointerCapture(id) { this.pointer = id }
+    hasPointerCapture(id) { return this.pointer === id }
+    releasePointerCapture() { this.pointer = undefined }
     append(node) { this.children.push(node) }
     add(option) {
       if (!this.children.length) this.value = option.value
@@ -52,6 +60,7 @@ function setup(api) {
   const tab = { active: true, getAttribute() { return String(this.active) } }
   const timers = new Set()
   const window = {
+    addEventListener: (event, listener) => document.addEventListener(`window-${event}`, listener),
     document,
     confirm: () => true,
     setTimeout(callback, delay) {
@@ -103,7 +112,8 @@ test('OBSBOT requires an explicit scan and selection and hides unavailable contr
   get('camera').value = 'meet'
   await get('connect').fire()
   assert.deepEqual(calls, ['find', 'find', 'meet'])
-  for (const id of ['motion', 'power', 'onboard', 'settings']) assert.equal(get(id).hidden, true)
+  for (const id of ['motion', 'mounting', 'power', 'settings']) assert.equal(get(id).hidden, true)
+  assert.equal(get('joystick').disabled, true)
   assert.equal(get('zoom-value').textContent, '25%')
   await get('in').fire()
   assert.equal(calls.at(-1), 160)
@@ -118,13 +128,12 @@ test('OBSBOT requires an explicit scan and selection and hides unavailable contr
   assert.equal(timers.size, 0)
 })
 
-test('Tiny 2 Lite keeps camera presets separate from named views and locks manual controls while tracking or asleep', async () => {
+test('Tiny 2 Lite shows only named saved views and locks manual controls while tracking or asleep', async () => {
   const calls = []
   const { get, timers } = setup({
     listCameras: () => devices,
     connect: () => tiny,
     move(options) { calls.push(structuredClone(options)); return tiny },
-    recallPreset(slot) { calls.push(['preset', slot]); return tiny },
     saveView(options) { calls.push(structuredClone(options)); return { ...tiny, views: [options.name, null, null] } },
     recallView(slot) { calls.push(['view', slot]); return tiny },
     setTracking: tracking => ({ ...tiny, tracking }),
@@ -133,10 +142,12 @@ test('Tiny 2 Lite keeps camera presets separate from named views and locks manua
   await get('find').fire()
   await get('connect').fire()
   assert.equal(get('focus-group').hidden, true)
-  const presets = get('slots').children
-  assert.deepEqual(presets.map(button => button.disabled), [false, true, false])
+  assert.equal(get('mounting').hidden, false)
+  assert.ok(markup.indexOf('id="obsbot-adjust-title"') < markup.indexOf('id="obsbot-steps"'))
+  assert.ok(markup.indexOf('id="obsbot-zoom-group"') < markup.indexOf('id="obsbot-mounting"'))
+  assert.equal(get('slots'), undefined)
+  assert.equal(get('onboard'), undefined)
   await get('pad').children.find(arrow => arrow.dataset.move === 'left').fire()
-  await presets[2].fire()
   const [view, save] = get('views').children
   assert.equal(view.disabled, true)
   save.fire()
@@ -145,10 +156,11 @@ test('Tiny 2 Lite keeps camera presets separate from named views and locks manua
   await get('save-form').fire('submit')
   assert.equal(view.textContent, '1. Pulpit')
   await view.fire()
-  assert.deepEqual(calls, [{ direction: 'left', steps: 5 }, ['preset', 3], { slot: 1, name: 'Pulpit' }, ['view', 1]])
+  assert.deepEqual(calls, [{ direction: 'left', steps: 5 }, { slot: 1, name: 'Pulpit' }, ['view', 1]])
   get('tracking').value = '2'
   await get('tracking').fire('change')
-  assert.ok(get('motion').disabled && save.disabled && presets[0].disabled)
+  assert.ok(get('motion').disabled && save.disabled && view.disabled)
+  assert.equal(get('joystick').disabled, true)
   await get('power').fire()
   assert.equal(get('layout').hidden, true)
   assert.equal(get('power').textContent, 'obsbot.wake')
@@ -166,6 +178,157 @@ test('a camera opened by an automation shows its controls and resumes updates on
   panel.connected(tiny)
   assert.equal(get('controls').hidden, true)
   assert.equal(timers.size, 0)
+})
+
+test('saved views can be named, replaced and cleared without showing camera presets', async () => {
+  const calls = []
+  let state = { ...tiny, views: ['Pulpit', null, null] }
+  const { get } = setup({
+    connect: () => state,
+    saveView(options) {
+      calls.push(structuredClone(options))
+      state = { ...state, views: state.views.map((name, index) => index === options.slot - 1 ? options.name.trim() : name) }
+      return state
+    }
+  })
+  await get('connect').fire()
+  const [view, save, empty, emptySave] = get('views').children
+  assert.equal(view.textContent, '1. Pulpit')
+  assert.equal(empty.disabled, true)
+  assert.equal(emptySave.disabled, false)
+  save.fire()
+  assert.equal(get('view-name').value, 'Pulpit')
+  assert.equal(get('name-label').textContent, 'obsbot.viewName')
+  assert.equal(get('save-help').textContent, 'obsbot.saveHelp')
+  get('view-name').value = 'Altar'
+  get('cancel').fire()
+  assert.deepEqual(calls, [])
+  save.fire()
+  get('view-name').value = 'Altar'
+  await get('save-form').fire('submit')
+  assert.equal(view.textContent, '1. Altar')
+  assert.deepEqual(calls, [{ slot: 1, name: 'Altar' }])
+  save.fire()
+  get('view-name').value = ''
+  await get('save-form').fire('submit')
+  assert.match(view.textContent, /^obsbot.view /)
+  assert.equal(view.disabled, false)
+})
+
+test('failed view replacement reports the error without displaying an unsaved name', async () => {
+  const { get } = setup({
+    connect: () => ({ ...tiny, views: ['Pulpit', null, null] }),
+    saveView() { throw new Error('Unable to save settings') },
+    getState: async () => ({ connected: true })
+  })
+  await get('connect').fire()
+  get('views').children[1].fire()
+  get('view-name').value = 'Choir'
+  await get('save-form').fire('submit')
+  assert.match(get('status').textContent, /Unable to save settings/)
+  assert.equal(get('views').children[0].textContent, '1. Pulpit')
+})
+
+test('joystick repeats proportional diagonal moves without queuing and stops on release, including an in-flight move', async () => {
+  const calls = []
+  let pending
+  const { get, tick, timers } = setup({
+    connect: () => tiny,
+    moveVector(vector) { calls.push(structuredClone(vector)); return pending?.promise ?? tiny }
+  })
+  await get('connect').fire()
+  const stick = get('joystick')
+  await stick.fire('pointerdown', { button: 0, pointerId: 1, clientX: 110, clientY: 40 })
+  assert.equal(calls.length, 1)
+  assert.ok(calls[0].x > 0 && calls[0].y > calls[0].x)
+  assert.ok(Math.hypot(calls[0].x, calls[0].y) < 1)
+  assert.equal(get('controls').disabled, false)
+  stick.fire('pointermove', { pointerId: 1, clientX: 300, clientY: 80 })
+  pending = Promise.withResolvers()
+  const moving = tick(100)
+  assert.deepEqual(calls[1], { x: 1, y: 0 })
+  stick.fire('pointermove', { pointerId: 1, clientX: 80, clientY: 0 })
+  assert.equal(calls.length, 2)
+  stick.fire('pointerup', { pointerId: 1 })
+  assert.equal(get('stick').style.transform, '')
+  assert.equal(stick.pointer, undefined)
+  pending.resolve(tiny)
+  await moving
+  assert.equal(calls.length, 2)
+  assert.deepEqual([...timers].map(timer => timer.delay), [1200])
+})
+
+test('joystick has a dead zone, keyboard diagonal control and stops on cancellation or leaving the panel', async () => {
+  const calls = []
+  const { get, tick, tab, document, panel } = setup({
+    connect: () => tiny,
+    moveVector(vector) { calls.push(structuredClone(vector)); return tiny }
+  })
+  await get('connect').fire()
+  const stick = get('joystick')
+  await stick.fire('pointerdown', { button: 0, pointerId: 1, clientX: 82, clientY: 82 })
+  await tick(100)
+  assert.equal(calls.length, 0)
+  stick.fire('pointercancel', { pointerId: 1 })
+  await stick.fire('keydown', { key: 'ArrowRight' })
+  stick.fire('keydown', { key: 'ArrowUp' })
+  await tick(100)
+  assert.ok(Math.abs(calls.at(-1).x - Math.SQRT1_2) < 1e-10)
+  assert.ok(Math.abs(calls.at(-1).y - Math.SQRT1_2) < 1e-10)
+  stick.fire('keyup', { key: 'ArrowRight' })
+  await tick(100)
+  assert.deepEqual(calls.at(-1), { x: 0, y: 1 })
+  stick.fire('keyup', { key: 'ArrowUp' })
+  for (const stop of [
+    () => stick.fire('blur'),
+    () => document.fire('window-blur'),
+    () => { document.hidden = true; document.fire('visibilitychange') },
+    () => { tab.active = false; document.fire('admin-tab-change') },
+    () => panel.disable()
+  ]) {
+    document.hidden = false
+    tab.active = true
+    await stick.fire('keydown', { key: 'ArrowLeft' })
+    stop()
+    assert.equal(get('stick').style.transform, '')
+  }
+})
+
+test('disconnect interrupts the joystick and waits for its single in-flight bounded move', async () => {
+  const pending = Promise.withResolvers()
+  const calls = []
+  const { get, timers } = setup({
+    connect: () => tiny,
+    moveVector() { calls.push('move'); return pending.promise },
+    disconnect() { calls.push('disconnect') }
+  })
+  await get('connect').fire()
+  const moving = get('joystick').fire('keydown', { key: 'ArrowRight' })
+  const disconnecting = get('disconnect').fire()
+  assert.equal(get('stick').style.transform, '')
+  assert.deepEqual(calls, ['move'])
+  pending.resolve(tiny)
+  await Promise.all([moving, disconnecting])
+  assert.deepEqual(calls, ['move', 'disconnect'])
+  assert.equal(get('controls').hidden, true)
+  assert.equal(timers.size, 0)
+})
+
+test('joystick stops on command errors and mounting changes are rendered from camera state', async () => {
+  const { get, timers } = setup({
+    connect: () => tiny,
+    setUpsideDown: upsideDown => ({ ...tiny, upsideDown }),
+    async moveVector() { throw new Error('Motor failed') },
+    getState: async () => ({ connected: true })
+  })
+  await get('connect').fire()
+  get('upside-down').checked = true
+  await get('upside-down').fire('change')
+  assert.equal(get('upside-down').checked, true)
+  await get('joystick').fire('keydown', { key: 'ArrowLeft' })
+  assert.match(get('status').textContent, /Motor failed/)
+  assert.equal(get('stick').style.transform, '')
+  assert.deepEqual([...timers].map(timer => timer.delay), [1200])
 })
 
 test('a late refresh cannot replace a newer command, poll a hidden tab or reopen a disabled panel', async () => {

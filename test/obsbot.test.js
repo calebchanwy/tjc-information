@@ -108,12 +108,104 @@ test('camera-specific features respect the driver ranges, sleep, tracking and fo
   assert.deepEqual(calls.at(-1), ['zoom', 160])
 })
 
+test('joystick moves both axes proportionally, clamps limits and reverses manual directions for inverted cameras', async () => {
+  const { api, calls, connect, settings, integration } = setup()
+  await connect()
+  await api.moveVector({ x: .6, y: .8 })
+  assert.deepEqual(calls.at(-1), ['aim', -21600, 28800])
+  await api.setUpsideDown(true)
+  await api.moveVector({ x: .6, y: .8 })
+  assert.deepEqual(calls.at(-1), ['aim', 0, 0])
+  await api.move({ direction: 'left', steps: 5 })
+  assert.deepEqual(calls.at(-1), ['aim', -18000, 0])
+  await api.move({ direction: 'up', steps: 1 })
+  assert.deepEqual(calls.at(-1), ['aim', -18000, -3600])
+  for (let i = 0; i < 20; i++) await api.moveVector({ x: 1, y: 0 })
+  assert.deepEqual(calls.at(-1), ['aim', 468000, -3600])
+  const count = calls.length
+  await api.moveVector({ x: 1, y: 0 })
+  await api.moveVector({ x: 0, y: 0 })
+  assert.equal(calls.length, count)
+  await api.move({ direction: 'center', steps: 5 })
+  assert.deepEqual(calls.at(-1), ['aim', 0, 0])
+  await api.saveView({ slot: 1, name: 'Front' })
+  assert.equal(Object.values(settings.upsideDown)[0], true)
+  await integration.disconnect()
+  assert.equal((await connect(1)).upsideDown, false)
+  await integration.disconnect()
+  assert.equal((await connect()).upsideDown, true)
+  assert.equal(Object.values(settings.views)[0][0].name, 'Front')
+})
+
+test('joystick rejects invalid vectors and respects tracking, sleep and unsupported cameras', async () => {
+  const { api, calls, connect, integration } = setup()
+  await connect()
+  const count = calls.length
+  for (const vector of [null, {}, { x: 1, y: 1 }, { x: NaN, y: 0 }, { x: Infinity, y: 0 },
+    { x: '1', y: 0 }, { x: -1.1, y: 0 }, { x: 0, y: 0, extra: true }]) {
+    await assert.rejects(api.moveVector(vector), /Invalid/)
+  }
+  assert.throws(() => api.setUpsideDown('true'), /Invalid/)
+  assert.equal(calls.length, count)
+  await api.setTracking(1)
+  await assert.rejects(api.moveVector({ x: 1, y: 0 }), /tracking/)
+  await api.setSleep(true)
+  await assert.rejects(api.moveVector({ x: 1, y: 0 }), /Wake/)
+  await integration.disconnect()
+  await connect(1)
+  await assert.rejects(api.moveVector({ x: 1, y: 0 }), /unsupported/)
+})
+
 test('a rejected USB write cannot report a new position or leave the camera connected', async () => {
   const { api, integration, connect } = setup(() => false)
   await connect()
   await assert.rejects(api.setZoom(41), /response/)
   assert.equal(integration.connected, false)
   await assert.rejects(api.refresh(), /Connect/)
+})
+
+test('preset names persist per camera without USB writes, changing views or automation identities', async () => {
+  const { api, calls, connect, integration, settings } = setup()
+  assert.deepEqual((await connect()).presetNames, ['', '', ''])
+  await api.setUpsideDown(true)
+  await api.saveView({ slot: 1, name: 'View' })
+  const choices = integration.automationDevice.choices
+  const count = calls.length
+  assert.deepEqual(api.renamePreset({ slot: 1, name: ' Pulpit ' }).presetNames, ['Pulpit', '', ''])
+  assert.deepEqual(api.renamePreset({ slot: 3, name: 'Choir' }).presetNames, ['Pulpit', '', 'Choir'])
+  assert.equal(calls.length, count)
+  assert.deepEqual(integration.automationDevice.choices, choices)
+  assert.equal(Object.values(settings.upsideDown)[0], true)
+  assert.equal(Object.values(settings.views)[0][0].name, 'View')
+  await api.setTracking(1)
+  api.renamePreset({ slot: 1, name: 'Altar' })
+  await api.setSleep(true)
+  api.renamePreset({ slot: 1, name: 'Pulpit' })
+  await integration.disconnect()
+  assert.deepEqual((await connect(1)).presetNames, ['', '', ''])
+  await integration.disconnect()
+  assert.deepEqual((await connect()).presetNames, ['Pulpit', '', 'Choir'])
+  assert.deepEqual(api.renamePreset({ slot: 1, name: '   ' }).presetNames, ['', '', 'Choir'])
+})
+
+test('preset rename rejects unavailable slots, malformed names and corrupt saved labels without moving', async () => {
+  const { api, calls, connect, integration, settings } = setup()
+  await connect()
+  const count = calls.length
+  for (const input of [null, {}, { slot: 0, name: '' }, { slot: 4, name: '' },
+    { slot: 1, name: 'x'.repeat(41) }, { slot: 1, name: 'bad\nname' }, { slot: 1, name: 123 },
+    { slot: 1, name: 'A', extra: true }]) {
+    assert.throws(() => api.renamePreset(input), /Invalid/)
+  }
+  assert.throws(() => api.renamePreset({ slot: 2, name: 'Empty' }), /not available/)
+  assert.equal(calls.length, count)
+  api.renamePreset({ slot: 1, name: '<b>Pulpit</b>' })
+  assert.equal(Object.values(settings.presetNames)[0][0], '<b>Pulpit</b>')
+  Object.values(settings.presetNames)[0][0] = 123
+  assert.throws(() => api.renamePreset({ slot: 1, name: 'New' }), /Invalid saved/)
+  assert.equal(calls.length, count)
+  await integration.disconnect()
+  await assert.rejects(connect(), /Invalid saved/)
 })
 
 test('camera presets replace the previous framing before the next manual nudge', async () => {

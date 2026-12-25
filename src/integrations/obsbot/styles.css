@@ -21,25 +21,46 @@
 #obsbot-controls #obsbot-bar { margin-bottom: 12px; }
 #obsbot-name { display: flex; align-items: center; gap: 9px; margin-right: auto; font-size: 17px; font-weight: 600; color: var(--identity-navy); overflow-wrap: anywhere; }
 #obsbot-name::before { content: ''; width: 9px; height: 9px; flex: none; border-radius: 50%; background: #168049; }
-#obsbot-layout { display: grid; gap: 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#obsbot-layout { display: grid; gap: 14px; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); align-items: start; }
 #obsbot-layout .control-card { display: flex; flex-direction: column; gap: 14px; }
 #obsbot-layout .control-card h2 { margin: 0; }
 .obsbot-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; font-size: 14px; font-weight: 600; }
 .obsbot-row output { color: #466172; font-variant-numeric: tabular-nums; }
 .obsbot-row .control-field { display: flex; gap: 8px; align-items: center; }
 .obsbot-row .control-field select { padding: 5px; width: auto; margin: 0; }
-#obsbot-controls #obsbot-pad { display: grid; grid-template-columns: repeat(3, minmax(0, 68px)); justify-content: center; gap: 6px; margin: 10px auto 0; }
-#obsbot-pad button { height: 50px; background: white; color: var(--identity-navy); padding: 4px; font-size: 23px; border-radius: 10px; }
+#obsbot-motion-layout { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: 12px; margin-top: 14px; }
+.obsbot-motion-mode { min-width: 0; padding: 14px 10px; border: 1px solid #e2e8f0; border-radius: 10px; }
+.obsbot-motion-mode:first-child { background: var(--admin-accent-surface); border-color: #bccdd7; }
+.obsbot-motion-mode h3 { margin: 0; text-align: center; font-size: 13px; font-weight: 600; color: var(--identity-navy); }
+#obsbot-workspace #obsbot-joystick { display: block; position: relative; width: 160px; height: 160px; margin: 14px auto; padding: 0; border: 2px solid var(--identity-blue); border-radius: 50%; background: radial-gradient(circle, white 25%, var(--admin-accent-surface) 26%, var(--admin-accent-surface) 65%, white 66%); touch-action: none; user-select: none; cursor: grab; }
+#obsbot-workspace #obsbot-joystick:active { transform: none; cursor: grabbing; }
+#obsbot-workspace #obsbot-joystick:enabled:hover { background: radial-gradient(circle, white 25%, var(--admin-accent-surface) 26%, var(--admin-accent-surface) 65%, white 66%); box-shadow: 0 0 0 4px rgb(18 105 160 / .1); }
+#obsbot-joystick:focus-visible { outline: 2px solid var(--identity-blue); outline-offset: 3px; }
+#obsbot-stick { position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; margin: -24px; border-radius: 50%; background: var(--identity-blue); box-shadow: 0 3px 8px rgb(28 42 66 / .25); pointer-events: none; }
+#obsbot-joystick:disabled { opacity: .5; cursor: default; }
+#obsbot-joystick-help { margin: 0; font-size: 12px; line-height: 1.5; text-align: center; color: #466172; }
+.obsbot-compass { position: absolute; color: #466172; font-size: 16px; line-height: 1; pointer-events: none; }
+.obsbot-compass-up { top: 6px; left: calc(50% - 8px); }
+.obsbot-compass-down { bottom: 6px; left: calc(50% - 8px); }
+.obsbot-compass-left { left: 6px; top: calc(50% - 8px); }
+.obsbot-compass-right { right: 6px; top: calc(50% - 8px); }
+#obsbot-controls #obsbot-pad { display: grid; grid-template-columns: repeat(3, minmax(44px, 52px)); justify-content: center; gap: 4px; margin: 14px auto; }
+#obsbot-pad button { min-height: 44px; height: 50px; background: white; color: var(--identity-navy); padding: 4px; font-size: 21px; border-radius: 8px; }
 #obsbot-pad [data-move=up] { grid-area: 1 / 2; }
 #obsbot-pad [data-move=left] { grid-area: 2 / 1; }
-#obsbot-pad [data-move=center] { grid-area: 2 / 2; font-size: 14px; border-color: var(--identity-blue); }
+#obsbot-pad [data-move=center] { grid-area: 2 / 2; font-size: 12px; border-color: var(--identity-blue); }
 #obsbot-pad [data-move=right] { grid-area: 2 / 3; }
 #obsbot-pad [data-move=down] { grid-area: 3 / 2; }
-#obsbot-zoom-group { margin-block: auto; }
+#obsbot-step-field { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px 8px; font-size: 12px; }
+#obsbot-step-field select { margin: 0; width: auto; padding: 5px 8px; }
+#obsbot-zoom-group { padding-top: 14px; border-top: 1px solid #e2e8f0; }
+#obsbot-motion[hidden] + #obsbot-zoom-group { padding-top: 0; border-top: 0; }
+#obsbot-mounting { padding-top: 12px; border-top: 1px solid #e2e8f0; }
+#obsbot-mounting .checkbox-field { min-height: 32px; font-size: 12px; }
+#obsbot-mounting-help { margin: 4px 0 0 24px; font-size: 12px; line-height: 1.5; color: #466172; }
 #obsbot-controls #obsbot-zoom-buttons { flex-wrap: nowrap; gap: 12px; margin-top: 5px; }
 #obsbot-zoom-buttons button { flex: none; font-size: 22px; width: 41px; padding: 4px; }
 #obsbot-presets > div { display: grid; gap: 8px; }
-#obsbot-slots button { flex: 1 1 0; padding: 8px; }
 #obsbot-views { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
 #obsbot-views button:nth-child(odd) { text-align: left; color: var(--identity-navy); }
 #obsbot-views button:nth-child(odd):enabled { background: var(--admin-accent-surface); }
@@ -50,5 +71,8 @@
 #obsbot-dialog::backdrop { background: rgb(28 42 66 / .45); }
 #obsbot-dialog .control-actions { justify-content: flex-end; }
 @container admin-workspace (max-width: 640px) {
+  #obsbot-layout { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
   #obsbot-layout { grid-template-columns: minmax(0, 1fr); }
 }

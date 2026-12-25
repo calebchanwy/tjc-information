@@ -26,22 +26,36 @@
       <div id="obsbot-layout">
         <section id="obsbot-framing" class="control-card">
           <fieldset id="obsbot-motion" aria-labelledby="obsbot-pan-title">
-            <div class="obsbot-row">
-              <h2 id="obsbot-pan-title" data-i18n="obsbot.panTilt">Pan &amp; tilt</h2>
-              <label class="control-field" for="obsbot-steps"><span data-i18n="obsbot.step">Step</span>
-                <select id="obsbot-steps">
-                  <option value="1" data-i18n="obsbot.fine">Fine</option>
-                  <option value="5" selected data-i18n="obsbot.normal">Normal</option>
-                  <option value="10" data-i18n="obsbot.large">Large</option>
-                </select>
-              </label>
-            </div>
-            <div id="obsbot-pad" class="control-actions">
-              <button type="button" data-move="up" data-i18n-aria-label="obsbot.up" data-i18n-title="obsbot.up">&uarr;</button>
-              <button type="button" data-move="left" data-i18n-aria-label="obsbot.left" data-i18n-title="obsbot.left">&larr;</button>
-              <button type="button" data-move="center" data-i18n="obsbot.center">Center</button>
-              <button type="button" data-move="right" data-i18n-aria-label="obsbot.right" data-i18n-title="obsbot.right">&rarr;</button>
-              <button type="button" data-move="down" data-i18n-aria-label="obsbot.down" data-i18n-title="obsbot.down">&darr;</button>
+            <h2 id="obsbot-pan-title" data-i18n="obsbot.panTilt">Pan &amp; tilt</h2>
+            <div id="obsbot-motion-layout">
+              <section class="obsbot-motion-mode" aria-labelledby="obsbot-free-title">
+                <h3 id="obsbot-free-title" data-i18n="obsbot.freeMovement">Free movement</h3>
+                <button type="button" id="obsbot-joystick" aria-label="Pan &amp; tilt joystick" data-i18n-aria-label="obsbot.joystick" aria-describedby="obsbot-joystick-help">
+                  <span class="obsbot-compass obsbot-compass-up" aria-hidden="true">&uarr;</span>
+                  <span class="obsbot-compass obsbot-compass-left" aria-hidden="true">&larr;</span>
+                  <span class="obsbot-compass obsbot-compass-right" aria-hidden="true">&rarr;</span>
+                  <span class="obsbot-compass obsbot-compass-down" aria-hidden="true">&darr;</span>
+                  <span id="obsbot-stick" aria-hidden="true"></span>
+                </button>
+                <p id="obsbot-joystick-help" class="control-help" data-i18n="obsbot.joystickHelp">Hold and drag. Farther = faster. Release to stop. Or hold arrow keys.</p>
+              </section>
+              <section class="obsbot-motion-mode" aria-labelledby="obsbot-adjust-title">
+                <h3 id="obsbot-adjust-title" data-i18n="obsbot.preciseAdjustment">Step adjustment</h3>
+                <div id="obsbot-pad" class="control-actions">
+                  <button type="button" data-move="up" data-i18n-aria-label="obsbot.up" data-i18n-title="obsbot.up">&uarr;</button>
+                  <button type="button" data-move="left" data-i18n-aria-label="obsbot.left" data-i18n-title="obsbot.left">&larr;</button>
+                  <button type="button" data-move="center" data-i18n="obsbot.center">Center</button>
+                  <button type="button" data-move="right" data-i18n-aria-label="obsbot.right" data-i18n-title="obsbot.right">&rarr;</button>
+                  <button type="button" data-move="down" data-i18n-aria-label="obsbot.down" data-i18n-title="obsbot.down">&darr;</button>
+                </div>
+                <label class="control-field" id="obsbot-step-field" for="obsbot-steps"><span data-i18n="obsbot.arrowStep">Arrow step</span>
+                  <select id="obsbot-steps">
+                    <option value="1" data-i18n="obsbot.fine">Fine</option>
+                    <option value="5" selected data-i18n="obsbot.normal">Normal</option>
+                    <option value="10" data-i18n="obsbot.large">Large</option>
+                  </select>
+                </label>
+              </section>
             </div>
           </fieldset>
           <div id="obsbot-zoom-group">
@@ -55,16 +69,16 @@
               <button type="button" id="obsbot-in" data-i18n-aria-label="obsbot.zoomIn" data-i18n-title="obsbot.zoomIn">+</button>
             </div>
           </div>
+          <div id="obsbot-mounting">
+            <label class="control-field checkbox-field"><input id="obsbot-upside-down" type="checkbox" aria-describedby="obsbot-mounting-help" /><span data-i18n="obsbot.upsideDown">Mounted upside down (reverse directions)</span></label>
+            <p id="obsbot-mounting-help" class="control-help" data-i18n="obsbot.mountingHelp">Reverses pan and tilt controls, not the video. Remembered for this camera.</p>
+          </div>
         </section>
         <section id="obsbot-presets" class="control-card">
-          <div id="obsbot-onboard" hidden>
-            <h2 data-i18n="obsbot.presets">Camera presets</h2>
-            <div class="control-actions" id="obsbot-slots"></div>
-          </div>
           <div id="obsbot-local">
             <h2 data-i18n="obsbot.views">Saved views</h2>
             <div class="control-actions" id="obsbot-views"></div>
-            <p class="control-help" data-i18n="obsbot.viewsHelp">Save the framing for this camera and USB port. This does not change presets on the camera.</p>
+            <p class="control-help" data-i18n="obsbot.viewsHelp">Save and name the current framing. Views are stored on this computer for this camera and USB port.</p>
           </div>
         </section>
         <section id="obsbot-settings" class="control-card">
@@ -104,10 +118,10 @@
     <dialog id="obsbot-dialog" class="control-card" aria-labelledby="obsbot-save-title">
       <form id="obsbot-save-form">
         <h2 id="obsbot-save-title"></h2>
-        <label class="control-field" for="obsbot-view-name"><span data-i18n="obsbot.viewName">View name (optional)</span>
+        <label class="control-field" for="obsbot-view-name"><span id="obsbot-name-label" data-i18n="obsbot.viewName">View name (optional)</span>
           <input id="obsbot-view-name" type="text" maxlength="40" autocomplete="off" />
         </label>
-        <p class="control-help" data-i18n="obsbot.saveHelp">Wait for the camera to stop moving before saving the current view.</p>
+        <p id="obsbot-save-help" class="control-help" data-i18n="obsbot.saveHelp">Wait for the camera to stop moving before saving the current view.</p>
         <div class="control-actions">
           <button id="obsbot-cancel" type="button" data-i18n="obsbot.cancel">Cancel</button>
           <button id="obsbot-save" type="submit" class="primary" data-i18n="obsbot.save">Save</button>
