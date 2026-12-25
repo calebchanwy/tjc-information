@@ -59,6 +59,7 @@ test('resize and font bursts fit existing preview content once without rebuildin
   const warning = {}
   const context = vm.createContext({
     requestAnimationFrame: callback => { frames.push(callback); return frames.length },
+    cancelAnimationFrame: () => { frames.length = 0 },
     presentation: { fit: canvas => { fitted.push(canvas); return false } },
     get: () => warning,
     i18n: { setText: (node, value) => { node.text = value } }
@@ -88,6 +89,14 @@ test('resize and font bursts fit existing preview content once without rebuildin
   refit()
   frames.shift()()
   assert.equal(fitted.length, 2)
+  refit()
+  assert.equal(frames.length, 1)
+  refit(true)
+  assert.equal(frames.length, 0)
+  assert.equal(fitted.length, 3)
+  visible = false
+  refit(true)
+  assert.equal(fitted.length, 3)
 })
 
 test('hidden draft previews stay dirty and render the latest draft after the admin tab is revealed', () => {
@@ -221,11 +230,11 @@ test('indexed schedule skips consecutive weekly overrides and detects in-place e
   }
   const next = presentation.nextService(schedule, start)
   assert.equal(next.name, 'Replacement')
-  assert.equal(next.start.getDate(), 10)
+  assert.equal(next.start.getDate(), 3)
   schedule.splice(1, 1)
   assert.equal(presentation.nextService(schedule, start).name, 'Weekly')
   schedule[0].start = '07:00'
-  assert.equal(presentation.nextService(schedule, start).name, 'Replacement')
+  assert.equal(presentation.nextService(schedule, start).name, 'Weekly')
   const before = structuredClone(schedule)
   presentation.nextService(schedule, start)
   assert.deepEqual(schedule, before)
@@ -243,11 +252,28 @@ test('schedule override jumps retain local weekly time across daylight-saving bo
     }
     const now = new Date(2026, month, day + 21, 9)
     const result = presentation.nextService(schedule, now)
-    assert.equal(result.name, 'Weekly')
-    assert.equal(result.start.getTime(), new Date(2026, month, day + 28, 10, 30).getTime())
-    assert.equal(result.start.getHours(), 10)
-    assert.equal(result.start.getMinutes(), 30)
+    assert.equal(result.name, 'Past replacement')
+    assert.equal(result.start.getTime(), new Date(2026, month, day + 21, 8).getTime())
+    const following = presentation.nextService(schedule, new Date(2026, month, day + 26, 9))
+    assert.equal(following.name, 'Weekly')
+    assert.equal(following.start.getTime(), new Date(2026, month, day + 28, 10, 30).getTime())
+    assert.equal(following.start.getHours(), 10)
+    assert.equal(following.start.getMinutes(), 30)
   }
+})
+
+test('closest-session lookup skips consecutive overrides when finding the previous weekly occurrence', () => {
+  const schedule = [{ name: 'Weekly', day: 6, start: '10:30' }]
+  for (let week = 0; week < 100; week++) {
+    const date = new Date(2026, 0, 3 + week * 7)
+    schedule.push({ name: 'Replacement', start: '08:00',
+      date: `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}` })
+  }
+  const lastOverride = new Date(2026, 0, 3 + 99 * 7, 11)
+  const result = presentation.nextService(schedule, lastOverride)
+  assert.equal(result.name, 'Replacement')
+  assert.equal(result.start.getTime(), new Date(2026, 0, 3 + 99 * 7, 8).getTime())
+  assert.equal(presentation.nextService(schedule, new Date(2026, 0, 3 + 103 * 7, 11)).name, 'Weekly')
 })
 
 test('projector font and resize events share one fit and retain resize priority', async () => {

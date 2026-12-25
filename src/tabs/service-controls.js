@@ -153,7 +153,7 @@ window.initServiceControls = function (bindLiveControls) {
     const indicator = get('slide-status')
     const stored = savedDrafts[currentType]
     const current = presentation.normalize(slideDraft(currentType))
-    // Bible fields are applied individually on Enter, but pending input is still unsaved.
+    // Pending Bible input stays unsaved until the full reference is applied.
     if (currentType === 'bible') {
       for (const key of bibleReferenceKeys) current[key] = get(key).value
     }
@@ -1169,13 +1169,22 @@ window.initServiceControls = function (bindLiveControls) {
   }
   function createPreviewRefitter(frame, canvas, warning) {
     let pendingFrame = null
-    return () => {
+    const fit = () => {
+      if (!frame.getClientRects().length || !canvas.children.length) return
+      const fits = presentation.fit(canvas)
+      i18n.setText(get(warning), fits ? '' : warning === 'layout-warning' ? 'preview.overflow' : 'appearance.fitWarning')
+    }
+    return (beforePaint = false) => {
+      if (beforePaint === true) {
+        if (pendingFrame !== null) cancelAnimationFrame(pendingFrame)
+        pendingFrame = null
+        fit()
+        return
+      }
       if (pendingFrame !== null) return
       pendingFrame = requestAnimationFrame(() => {
         pendingFrame = null
-        if (!frame.getClientRects().length || !canvas.children.length) return
-        const fits = presentation.fit(canvas)
-        i18n.setText(get(warning), fits ? '' : warning === 'layout-warning' ? 'preview.overflow' : 'appearance.fitWarning')
+        fit()
       })
     }
   }
@@ -1462,7 +1471,7 @@ window.initServiceControls = function (bindLiveControls) {
   function sharedChangesAffectSlide(type, keys) {
     if (keys.some(key => titleKeys.includes(key)) && ['service', 'hymns', 'bible'].includes(type)) return true
     return keys.includes('service') && !presentation.isCustomSlide(type) &&
-      !['blank', 'pdf', 'devices', 'requests', 'announcements', 'prayer', 'times', 'communion'].includes(type)
+      !['welcome', 'blank', 'pdf', 'devices', 'requests', 'announcements', 'prayer', 'times', 'communion'].includes(type)
   }
   function updateWebsite() {
     slideError(storageError)
@@ -1641,10 +1650,7 @@ window.initServiceControls = function (bindLiveControls) {
   }
   async function updateCurrentSlide(applyBibleInputs = true) {
     if (currentType === 'bible' && applyBibleInputs) {
-      drafts.bible = {
-        ...(drafts.bible || presentation.defaults('bible')),
-        ...Object.fromEntries(bibleReferenceKeys.map(key => [key, get(key).value]))
-      }
+      applyBibleInputsToDraft()
     }
     let draft
     if (!savesAutomatically(currentType)) {
@@ -1895,9 +1901,15 @@ window.initServiceControls = function (bindLiveControls) {
   get('slide-fields').addEventListener('focusin', event => {
     if (bibleBookKeys.includes(event.target.id)) bibleBookInput = event.target
   })
-  function applyBibleField(key) {
-    const keys = bibleBookKeys.includes(key) ? bibleBookKeys : [key]
-    for (const field of keys) drafts.bible[field] = get(field).value
+  function applyBibleInputsToDraft() {
+    if (bibleBookKeys.every(field => !get(field).value.trim())) {
+      for (const field of bibleReferenceKeys) get(field).value = ''
+    }
+    drafts.bible = drafts.bible || presentation.defaults('bible')
+    for (const field of bibleReferenceKeys) drafts.bible[field] = get(field).value
+  }
+  function applyBibleReference() {
+    applyBibleInputsToDraft()
     updateCurrentSlide(false)
   }
   get('slide-fields').addEventListener('keydown', event => {
@@ -1907,7 +1919,14 @@ window.initServiceControls = function (bindLiveControls) {
       if (event.key === 'Enter' && !event.shiftKey) {
         event.preventDefault()
         if (event.repeat) return
-        applyBibleField(key)
+        if (bibleBookKeys.includes(key) && !event.target.value.trim()) {
+          for (const field of bibleReferenceKeys) get(field).value = ''
+          applyBibleReference()
+          event.target.focus()
+          event.target.select()
+          return
+        }
+        if (key === 'verse') applyBibleReference()
         const next = get(key === 'verse' ? 'englishBook' : key === 'chapter' ? 'verse' : 'chapter')
         next.focus()
         next.select()
@@ -2105,8 +2124,8 @@ window.initServiceControls = function (bindLiveControls) {
   }
   const refitDraftPreview = createPreviewRefitter(get('preview-slide').parentElement, get('preview-slide'), 'layout-warning')
   const refitAppearancePreview = createPreviewRefitter(get('appearance-frame'), get('appearance-slide'), 'appearance-fit-warning')
-  new ResizeObserver(refitDraftPreview).observe(get('preview-slide').parentElement)
-  new ResizeObserver(refitAppearancePreview).observe(get('appearance-frame'))
+  new ResizeObserver(() => refitDraftPreview(true)).observe(get('preview-slide').parentElement)
+  new ResizeObserver(() => refitAppearancePreview(true)).observe(get('appearance-frame'))
   function tickWelcomePreview(id, redraw) {
     const canvas = get(id)
     if (canvas.getClientRects().length && presentation.updateWelcomeClock(canvas, slideDraft('welcome'))) redraw()

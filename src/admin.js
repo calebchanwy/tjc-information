@@ -133,8 +133,10 @@ function bindServiceInputHandlers() {
         next.scrollIntoView({ block: 'nearest' })
         return
       }
-      if (event.key !== 'Enter' || list.classList.contains('hidden')) return
-      const option = list.querySelector('[aria-selected="true"]') || list.firstElementChild
+      if (!['Enter', 'Tab'].includes(event.key) || list.classList.contains('hidden')) return
+      const active = list.querySelector('[aria-selected="true"]')
+      if (!el.value.trim() && !active) return
+      const option = active || list.firstElementChild
       if (!option) return
       event.preventDefault()
       if (event.repeat) return

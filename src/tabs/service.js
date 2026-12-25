@@ -21,6 +21,12 @@ window.initHymnPanel = function () {
       sortNumber: parseInt(number.replace(/[^0-9]/g, ''), 10) || 0
     }
   }).sort((a, b) => a.sortNumber - b.sortNumber || a.entry[0].localeCompare(b.entry[0]))
+  const exactEntries = new Map()
+  for (const entry of searchableEntries) {
+    for (const label of entry.exactLabels) {
+      if (!exactEntries.has(label)) exactEntries.set(label, entry)
+    }
+  }
   let selected = []
   const current = document.getElementById('selectedHymn')
   let draggedIndex = null
@@ -156,8 +162,17 @@ window.initHymnPanel = function () {
     window.serviceController.updateHymnPlan()
   }
   function add(entry) {
-    if (!selected.length) current.value = entry[0]
-    if (!selected.some(([number]) => number === entry[0])) selected.push(entry)
+    addEntries([entry])
+  }
+  function addEntries(entries) {
+    if (!selected.length) current.value = entries[0][0]
+    const numbers = new Set(selected.map(([number]) => number))
+    for (const entry of entries) {
+      if (!numbers.has(entry[0])) {
+        selected.push(entry)
+        numbers.add(entry[0])
+      }
+    }
     search.value = ''
     closeSuggestions()
     commitPlan()
@@ -173,7 +188,13 @@ window.initHymnPanel = function () {
     const value = search.value.trim().toLowerCase()
     closeSuggestions()
     suggestions.replaceChildren()
-    const matches = value ? searchableEntries.filter(entry => entry.searchText.includes(value)).slice(0, 80) : []
+    const matches = []
+    if (value) {
+      for (const entry of searchableEntries) {
+        if (entry.searchText.includes(value)) matches.push(entry)
+        if (matches.length === 80) break
+      }
+    }
     if (!matches.length) return
     suggestions.classList.remove('hidden')
     search.setAttribute('aria-expanded', 'true')
@@ -218,13 +239,14 @@ window.initHymnPanel = function () {
     }
     if (event.key !== 'Enter') return
     event.preventDefault()
+    if (event.repeat) return
     if (activeSuggestion !== -1) {
       suggestions.children[activeSuggestion].click()
       return
     }
-    const value = search.value.trim().toLowerCase()
-    const match = searchableEntries.find(entry => entry.exactLabels.includes(value))
-    if (match) add(match.entry)
+    const values = window.Presentation.hymnNumbers(search.value).map(value => value.toLowerCase())
+    const matches = values.map(value => exactEntries.get(value))
+    if (matches.length && matches.every(Boolean)) addEntries(matches.map(match => match.entry))
     else {
       const error = document.getElementById('slide-status-error')
       i18n.setText(error, 'hymns.noExactMatch')

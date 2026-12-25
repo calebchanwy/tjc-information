@@ -72,6 +72,38 @@ test('changing the footer from PDF saves only the preference without sending a l
   assert.equal(context.shared.englishTitle, 'Unfinished')
 })
 
+test('service type edits save without replacing live Welcome but still update slides displaying the service label', () => {
+  for (const liveType of ['welcome', 'service', 'hymns', 'bible', 'hymnal']) {
+    const { context } = createSaveHarness()
+    const sends = []
+    const saves = []
+    context.liveType = liveType
+    context.currentType = 'announcements'
+    context.shared = { service: 'Sabbath' }
+    Object.assign(context, {
+      titleKeys: ['englishTitle', 'chineseTitle'],
+      sharedKeys: ['englishTitle', 'chineseTitle', 'service', 'showReminder'],
+      readEditorDraft() {
+        context.shared = { service: 'Bible Study' }
+        return { data: { type: 'announcements', service: 'Bible Study' } }
+      },
+      scheduleDraftPreview() {}, scheduleDraftStatus() {},
+      savesAutomatically: () => false,
+      scheduleSave(drafts, shared) { saves.push(shared); context.savedShared = shared },
+      updateLiveDraft: data => sends.push(data)
+    })
+    vm.runInContext([
+      implementation('  function update() {', '  function updateHymnPlan()'),
+      implementation('  function sharedChangesAffectSlide(', '  function updateWebsite()')
+    ].join('\n'), context)
+    context.update()
+    assert.equal(saves[0].service, 'Bible Study')
+    assert.equal(sends.length, liveType === 'welcome' ? 0 : 1)
+    if (sends.length) assert.equal(sends[0].service, 'Bible Study')
+    assert.equal(context.sharedChangesAffectSlide('welcome', ['englishTitle', 'chineseTitle', 'service']), false)
+  }
+})
+
 test('Welcome only reports saved after confirmation and preserves the confirmed snapshot', async () => {
   const { context, writes, status } = createSaveHarness()
   context.drafts.welcome.welcomeLayout = 'centered'
