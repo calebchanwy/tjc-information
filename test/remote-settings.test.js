@@ -15,6 +15,14 @@ test('Extended Settings connects live controls but waits for explicit enablement
     return elements.get(id)
   }
   const toggles = []
+  let qrLookups = 0
+  const urls = Array.from({ length: 64 }, (_, index) => `http://192.168.1.${index + 1}:1234`)
+  const qrCodes = urls.map((url, index) => ({ url, image: `data:image/png;base64,qr-${index}` }))
+  const findQR = qrCodes.find.bind(qrCodes)
+  qrCodes.find = (...args) => {
+    qrLookups++
+    return findQR(...args)
+  }
   let fail = false
   let onRequest
   const replies = []
@@ -42,8 +50,8 @@ test('Extended Settings connects live controls but waits for explicit enablement
         toggles.push(enabled)
         return fail ? { ok: false, error: 'Port unavailable' }
           : {
-            ok: true, enabled, code: enabled ? '123456' : '', urls: enabled ? ['http://192.168.1.1:1234'] : [],
-            qrCodes: enabled ? [{ url: 'http://192.168.1.1:1234', image: 'data:image/png;base64,qr' }] : []
+            ok: true, enabled, code: enabled ? '123456' : '', urls: enabled ? urls : [],
+            qrCodes: enabled ? qrCodes : []
           }
       }
     }
@@ -53,11 +61,15 @@ test('Extended Settings connects live controls but waits for explicit enablement
   await get('remote-enable').listeners.click()
   assert.deepEqual(toggles, [true])
   assert.equal(get('remote-code').textContent, '123456')
-  const address = get('remote-addresses').children[0]
+  const addresses = get('remote-addresses').children
+  assert.equal(addresses.length, urls.length)
+  assert.equal(qrLookups, 0)
+  const address = addresses[0]
   assert.equal(address.children[0].textContent, 'http://192.168.1.1:1234')
-  assert.equal(address.children[1].src, 'data:image/png;base64,qr')
+  assert.equal(address.children[1].src, 'data:image/png;base64,qr-0')
   assert.equal(address.children[1].alt, 'http://192.168.1.1:1234')
   assert.equal(address.children[1].width, 240)
+  assert.equal(addresses.at(-1).children[1].src, 'data:image/png;base64,qr-63')
   assert.equal(get('remote-enable').hidden, true)
   await onRequest({ id: 42, action: 'state' })
   assert.deepEqual(replies, [[42, { ok: true, data: state }]])

@@ -25,12 +25,16 @@ export async function initRemoteControl(controls, root = window) {
     get('remote-code').textContent = state.enabled ? state.code : ''
     const addresses = get('remote-addresses')
     addresses.replaceChildren()
+    const qrCodes = new Map()
+    for (const qr of state.qrCodes ?? []) {
+      if (!qrCodes.has(qr.url)) qrCodes.set(qr.url, qr)
+    }
     for (const url of state.urls || []) {
       const item = document.createElement('li')
       const address = document.createElement('span')
       address.textContent = url
       item.appendChild(address)
-      const qr = state.qrCodes?.find(entry => entry.url === url)
+      const qr = qrCodes.get(url)
       if (qr) {
         const image = document.createElement('img')
         image.src = qr.image
