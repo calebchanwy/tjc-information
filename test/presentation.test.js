@@ -2187,7 +2187,7 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
     if (!value) queueMicrotask(() => projector.events['leave-full-screen']())
   }
   assert.equal((await handlers['projector:select-monitor']({ sender: admin.webContents }, 2)).ok, true)
-  assert.deepEqual(transitions, process.platform === 'darwin' ? [false, true] : [])
+  assert.deepEqual(transitions, [false, true])
   assert.equal(projector.bounds.x, 1024)
   assert.equal(storedDisplayId, 2)
   projector.events.resize()
