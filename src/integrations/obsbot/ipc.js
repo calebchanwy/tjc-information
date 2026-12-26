@@ -213,7 +213,7 @@ function createIntegration({ getSettings, saveSettings, createDriver = () => req
           ![options.x, options.y].every(value => Number.isFinite(value) && Math.abs(value) <= 1) ||
           Math.hypot(options.x, options.y) > 1.000001) throw new Error('Invalid or unsupported camera joystick move.')
       const orientation = upsideDown(target.camera.id) ? -1 : 1
-      const next = (range, value) => nearest(range, range.value + value * orientation * range.step * 10)
+      const next = (range, value) => nearest(range, range.value + value * orientation * range.step * 2)
       const nextPan = next(pan, -options.x)
       const nextTilt = next(tilt, options.y)
       if (nextPan !== pan.value || nextTilt !== tilt.value) await aim(target, nextPan, nextTilt)

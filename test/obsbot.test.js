@@ -112,7 +112,7 @@ test('joystick moves both axes proportionally, clamps limits and reverses manual
   const { api, calls, connect, settings, integration } = setup()
   await connect()
   await api.moveVector({ x: .6, y: .8 })
-  assert.deepEqual(calls.at(-1), ['aim', -21600, 28800])
+  assert.deepEqual(calls.at(-1), ['aim', -3600, 7200])
   await api.setUpsideDown(true)
   await api.moveVector({ x: .6, y: .8 })
   assert.deepEqual(calls.at(-1), ['aim', 0, 0])
@@ -120,7 +120,7 @@ test('joystick moves both axes proportionally, clamps limits and reverses manual
   assert.deepEqual(calls.at(-1), ['aim', -18000, 0])
   await api.move({ direction: 'up', steps: 1 })
   assert.deepEqual(calls.at(-1), ['aim', -18000, -3600])
-  for (let i = 0; i < 20; i++) await api.moveVector({ x: 1, y: 0 })
+  for (let i = 0; i < 70; i++) await api.moveVector({ x: 1, y: 0 })
   assert.deepEqual(calls.at(-1), ['aim', 468000, -3600])
   const count = calls.length
   await api.moveVector({ x: 1, y: 0 })
@@ -154,6 +154,22 @@ test('joystick rejects invalid vectors and respects tracking, sleep and unsuppor
   await integration.disconnect()
   await connect(1)
   await assert.rejects(api.moveVector({ x: 1, y: 0 }), /unsupported/)
+})
+
+test('joystick maximum movement is five times slower and lower deflection remains finer', async () => {
+  const { api, calls, connect } = setup()
+  await connect()
+  await api.moveVector({ x: 1, y: 0 })
+  assert.deepEqual(calls.at(-1), ['aim', -7200, 0])
+  await api.moveVector({ x: .5, y: 0 })
+  assert.deepEqual(calls.at(-1), ['aim', -10800, 0])
+  await api.moveVector({ x: 0, y: 1 })
+  assert.deepEqual(calls.at(-1), ['aim', -10800, 7200])
+  await api.moveVector({ x: 0, y: .5 })
+  assert.deepEqual(calls.at(-1), ['aim', -10800, 10800])
+  await api.move({ direction: 'center', steps: 5 })
+  await api.move({ direction: 'left', steps: 5 })
+  assert.deepEqual(calls.at(-1), ['aim', 18000, 0])
 })
 
 test('a rejected USB write cannot report a new position or leave the camera connected', async () => {
