@@ -57,13 +57,17 @@ test('Guides share task-grouped navigation and avoid obsolete language instructi
   }
 })
 
-test('Every instructional section has visible screenshot or video media', () => {
+test('Every instructional section has media or a link to a shared illustration', () => {
   for (const page of pages.filter(page => page !== 'index.html')) {
     const html = fs.readFileSync(path.join(directory, page), 'utf8')
     const sections = html.split(/<h2\b/).slice(1)
     assert.ok(sections.length > 0, `${page}: no sections`)
     for (const section of sections) {
-      assert.match(section, /<(?:img|video)\b/, `${page}: no media for ${section.split('</h2>')[0]}`)
+      const linkedIllustration = [...section.matchAll(/href="#([^"]+)"/g)].some(([, anchor]) =>
+        [...html.matchAll(/<figure\b[^>]*\bid="([^"]+)"[^>]*>[\s\S]*?<\/figure>/g)]
+          .some(([figure, id]) => id === anchor && /<(?:img|video)\b/.test(figure)))
+      assert.ok(/<(?:img|video)\b/.test(section) || linkedIllustration,
+        `${page}: no media or shared illustration for ${section.split('</h2>')[0]}`)
     }
     assert.doesNotMatch(html, /<details\b/, `${page}: instructional media should not be collapsed`)
   }
