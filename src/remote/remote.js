@@ -207,8 +207,9 @@ function render() {
     }))
   }
   for (const button of slides.children) {
-    button.disabled = !ready
-    button.setAttribute('aria-current', String(button.dataset.slide === live?.type))
+    if (button.disabled !== !ready) button.disabled = !ready
+    const current = String(button.dataset.slide === live?.type)
+    if (button.getAttribute('aria-current') !== current) button.setAttribute('aria-current', current)
   }
 
   pdfControls.hidden = !pdfReady

@@ -24,7 +24,17 @@ function registerAutomations({ ipcMain, isAdminFrame, instances, store }) {
       return target
     }
     const instance = instances.get(provider)
-    return choices(provider, instance)?.find(choice => isDeepStrictEqual(choice, target))
+    const device = instance?.device
+    if (!device) return
+    for (const choice of device.choices) {
+      if (choice.method !== target.method || choice.value !== target.value || choice.name !== target.name ||
+          !instance.supports(choice.method)) continue
+      const resolved = {
+        provider, deviceId: device.id, deviceName: device.name,
+        method: choice.method, value: choice.value, name: choice.name
+      }
+      if (isDeepStrictEqual(resolved, target)) return resolved
+    }
   }
 
   function handle(channel, handler) {
@@ -58,11 +68,8 @@ function registerAutomations({ ipcMain, isAdminFrame, instances, store }) {
     store.saveDevice({ automations: remaining })
   })
 
-  async function perform(event, { trigger, action }, current) {
-    if (!resolve(trigger)) return
+  async function perform(event, { action }, current, source, origin) {
     if (action.provider === 'projector') return resolve(action) ? 'show' : 'unavailable'
-    const source = instances.get(trigger.provider)
-    const origin = source?.device
     const instance = instances.get(action.provider)
     if (!instance) return 'unavailable'
     // Share the manual command queue, but never feed an automatic command back into trigger().
@@ -82,17 +89,38 @@ function registerAutomations({ ipcMain, isAdminFrame, instances, store }) {
     // A newer selection supersedes queued work from this source, not unrelated commands.
     const request = Symbol()
     latest.set(provider, request)
-    for (const rule of rules()) {
+    const matching = rules().filter(rule => {
       const source = rule.trigger
-      if (!rule.enabled || source.provider !== provider || source.value !== value || source.method !== method) continue
-      const current = () => latest.get(provider) === request && isAdminFrame(event) && rules().includes(rule)
-      const notify = (status, error) => {
-        if (status && current()) event.sender.send('automations:result', { status, action: rule.action, error })
+      return rule.enabled && source.provider === provider && source.value === value && source.method === method
+    })
+    const groups = new Map()
+    for (const rule of matching) {
+      const source = rule.trigger
+      const key = JSON.stringify([
+        source.provider, source.deviceId, source.deviceName,
+        source.method, source.value, source.name
+      ])
+      let group = groups.get(key)
+      if (!group) {
+        group = { trigger: rule.trigger, rules: [] }
+        groups.set(key, group)
       }
-      perform(event, rule, current).then(notify, error => {
-        console.error('Unable to run automation', error)
-        notify('failed', error.message)
-      })
+      group.rules.push(rule)
+    }
+    for (const { trigger, rules: matchingRules } of groups.values()) {
+      if (!resolve(trigger)) continue
+      const source = instances.get(trigger.provider)
+      const origin = source?.device
+      for (const rule of matchingRules) {
+        const current = () => latest.get(provider) === request && isAdminFrame(event) && rules().includes(rule)
+        const notify = (status, error) => {
+          if (status && current()) event.sender.send('automations:result', { status, action: rule.action, error })
+        }
+        perform(event, rule, current, source, origin).then(notify, error => {
+          console.error('Unable to run automation', error)
+          notify('failed', error.message)
+        })
+      }
     }
   }
   return { trigger, cancelOutput: () => latest.delete('projector'), cancel: () => latest.clear() }
