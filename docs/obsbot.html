@@ -6,33 +6,28 @@
   <div class="sidebar" id="sidebar"><nav aria-label="User guides"><a href="index.html">All guides</a></nav></div>
   <main>
     <h1>OBSBOT cameras</h1>
-    <p>Use <a href="setup.html#install">Extended</a> to control one OBSBOT USB camera at a time. No OBSBOT Center, account or network connection is needed.</p>
-    <aside><strong>Before going live:</strong> check movement and framing in your video app. The controls can change a live shot immediately. Control Center does not open a video or audio stream. The screenshots use a simulated Tiny 2 Lite.</aside>
+    <p><a href="setup.html#install">Extended</a> controls one OBSBOT USB camera at a time. OBSBOT Center, an account and a network connection are not required.</p>
+    <aside><strong>Before going live:</strong> check the shot in your video app. Camera commands act immediately; Control Center does not capture video or audio. Examples use a simulated Tiny 2 Lite.</aside>
     <h2 id="connect">1. Find and connect a camera</h2>
-    <p>Connect the camera to the presentation computer with a USB data cable. Select USB webcam mode if the camera offers a choice. In <a href="settings.html#integrations">Settings &rarr; Integrations</a>, enable <strong>OBSBOT</strong> and choose <strong>Configure</strong>.</p>
-    <figure><a href="images/guide-settings-integrations.png"><img src="images/guide-settings-integrations.png" alt="OBSBOT enabled in Settings, with the circular OBSBOT icon in the sidebar and status Not connected."></a><figcaption>Enabling the tab does not scan for or connect to cameras.</figcaption></figure>
-    <p>Select <strong>Find cameras</strong>, choose the USB camera and select <strong>Connect</strong>. To switch cameras, select <strong>Disconnect</strong>, then find and connect the other camera.</p>
+    <p>Connect the camera to the presentation computer with a USB data cable; select USB webcam mode if prompted. In <a href="settings.html#integrations">Settings &rarr; Integrations</a>, enable OBSBOT and choose <strong>Configure</strong>. In the OBSBOT tab, select <strong>Find cameras</strong>, choose the camera and select <strong>Connect</strong>. Disconnect before switching cameras.</p>
     <figure><a href="images/guide-obsbot-connect.png"><img loading="lazy" src="images/guide-obsbot-connect.png" alt="OBSBOT tab with Find cameras, the Tiny 2 Lite selected and Connect ready."></a><figcaption>If the list is empty, check the cable, webcam mode and camera permissions. Virtual cameras and network-only connections are not supported.</figcaption></figure>
     <h2 id="framing">2. Frame the shot</h2>
-    <p>Available controls depend on the camera and USB driver.</p>
+    <p>Controls depend on the camera and USB driver. Turn AI tracking off for manual movement and saved views.</p>
     <ul>
-      <li><strong>Joystick:</strong> turn AI tracking off, then hold and drag in any direction. Farther from centre moves faster; release to stop. You can also focus it and hold arrow keys. The lens may finish its last step after release.</li>
-      <li><strong>Step adjustment:</strong> arrows move one step; Fine or Large changes arrow distance, not joystick speed. Center recenters without resetting zoom.</li>
-      <li><strong>Mounted upside down:</strong> reverses joystick and arrow pan/tilt, remembered per camera and USB port. It does not rotate video or alter saved views or the centre position.</li>
-      <li>Use minus and plus or drag <strong>Zoom</strong> and release. The percentage shows the position in the camera's zoom range, not a magnification factor.</li>
-      <li>Leave <strong>Auto focus</strong> on, or turn it off to adjust <strong>Focus</strong> manually. Check <strong>Brightness</strong> and <strong>HDR</strong> in the lighting you will use.</li>
+      <li><strong>Pan and tilt:</strong> hold and drag the joystick; farther from centre moves faster. Release to stop. You can also hold its arrow keys at the slowest speed. The lens may finish its last step after release. The direction pad moves in Fine, Normal or Large steps; <strong>Center</strong> recenters without changing zoom.</li>
+      <li><strong>Mounted upside down</strong> reverses pan and tilt controls. This setting is remembered for that camera and USB port; it does not rotate video or change saved views.</li>
+      <li>Adjust <strong>Zoom</strong> with the slider or minus/plus buttons. Its percentage is the position in the camera's range, not magnification. Leave <strong>Auto focus</strong> on or turn it off to adjust <strong>Focus</strong>; <strong>Brightness</strong> and <strong>HDR</strong> are also available when supported.</li>
     </ul>
-    <figure><a href="images/guide-obsbot-controls.png"><img loading="lazy" src="images/guide-obsbot-controls.png" alt="Tiny 2 Lite with the direction pad, step selector, zoom slider, presets, saved views and image controls."></a><figcaption>Allow the lens to settle. Select Refresh to read the camera settings again. Some drivers report the last requested position rather than the live position.</figcaption></figure>
+    <p>Select <strong>Refresh</strong> to reread settings. Allow the lens to settle; some drivers report the last requested position, not the live position.</p>
+    <figure><a href="images/guide-obsbot-controls.png"><img loading="lazy" src="images/guide-obsbot-controls.png" alt="Simulated OBSBOT pan-and-tilt panel with free movement and step-adjustment controls."></a><figcaption>Simulated controls; no physical camera is connected.</figcaption></figure>
     <h2 id="presets">3. Save and recall a view</h2>
-    <p><strong>Saved views</strong> are three separate slots on this computer. Frame the shot, wait for movement to stop, then choose <strong>Save</strong> beside a slot. Give it a name such as Pulpit or Choir and confirm. Select the view name to recall it, or <strong>Replace</strong> to save the current framing instead.</p>
-    <figure><a href="images/guide-obsbot-views.png"><img loading="lazy" src="images/guide-obsbot-views.png" alt="Save view 1 dialog with Pulpit entered as the optional name."></a><figcaption>Views store supported pan, tilt and zoom values, not images. They do not overwrite camera presets. Use the same USB port; another port can have a different set of views.</figcaption></figure>
-    <p>The panel uses saved views; camera presets in older screenshots are now automation-only.</p>
-    <p>Use <a href="automations.html">Automations</a> to recall a view when a slide goes live, or to change projector output when you recall a view in this app.</p>
-    <h2 id="tracking">4. Use tracking and finish the session</h2>
-    <p>Choose <strong>Person</strong>, <strong>Upper body</strong>, <strong>Close-up</strong> or <strong>Group</strong> under AI tracking. Set tracking to <strong>Off</strong> before using the joystick, direction pad or saved views.</p>
-    <figure><a href="images/guide-obsbot-tracking.png"><img loading="lazy" src="images/guide-obsbot-tracking.png" alt="Upper body tracking selected with manual movement and preset buttons disabled."></a><figcaption>The reminder above the controls explains how to return to manual framing.</figcaption></figure>
-    <p><strong>Disconnect</strong> ends control without putting the camera to sleep. Closing Control Center or disabling OBSBOT also disconnects. <strong>Sleep</strong> interrupts video and may move the lens. Select <strong>Wake</strong> to resume.</p>
-    <p>If a command fails, check the USB connection and close other camera control utilities. On Windows check camera access for desktop apps; on Linux check access to the video device. Select <strong>Find cameras</strong> again and reconnect. Verify the actual shot before going live.</p>
+    <p>There are three <strong>Saved views</strong>. Frame the shot, wait for movement to stop, choose <strong>Save</strong>, optionally name the view and confirm. Select its name to recall it or <strong>Replace</strong> to overwrite it. Views store supported framing values, not images, and are saved on this computer for that camera and USB port. They do not change camera presets.</p>
+    <p>Camera presets are available to <a href="automations.html">Automations</a>, not as buttons in this panel. Rules can recall a saved view or change projector output when you recall a view.</p>
+    <figure><a href="images/guide-obsbot-views.png"><img loading="lazy" src="images/guide-obsbot-views.png" alt="Simulated OBSBOT saved views with Replace and Save buttons."></a><figcaption>Example names only; saved views are stored locally for the selected camera and USB port.</figcaption></figure>
+    <h2 id="tracking">4. Tracking, sleep and troubleshooting</h2>
+    <p>Choose <strong>Person</strong>, <strong>Upper body</strong>, <strong>Close-up</strong> or <strong>Group</strong> for AI tracking. Turn it <strong>Off</strong> before manual movement or saved views. <strong>Disconnect</strong> ends control but does not sleep the camera. <strong>Sleep</strong> interrupts video and may move the lens; select <strong>Wake</strong> to resume.</p>
+    <figure><a href="images/guide-obsbot-tracking.png"><img loading="lazy" src="images/guide-obsbot-tracking.png" alt="Simulated camera settings with Upper body tracking, autofocus, brightness and HDR controls."></a><figcaption>Example settings only; choose Off before using manual movement or saved views.</figcaption></figure>
+    <p>If a command fails, check the USB cable and camera permissions, and close other camera utilities. On Windows, allow camera access for desktop apps; on Linux, allow access to the video device. Then find the camera and reconnect. Verify the shot in your video app before going live. Closing Control Center or disabling OBSBOT disconnects the camera.</p>
     <footer><a href="control4.html">Control4 room control (Extended)</a><a href="automations.html">Automations (Extended)</a></footer>
   </main>
 </body>

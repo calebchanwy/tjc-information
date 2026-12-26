@@ -6,68 +6,57 @@
   <div class="sidebar" id="sidebar"><nav aria-label="User guides"><a href="index.html">All guides</a></nav></div>
   <main>
     <h1>Automations</h1>
-    <p>Use <a href="setup.html#install">Extended</a> to link projector output, <a href="obsbot.html">OBSBOT</a> and <a href="control4.html">Control4</a>. Each rule has one <strong>When</strong> event and one <strong>Then</strong> action.</p>
+    <p>In <a href="setup.html#install">Extended</a>, link projector output, <a href="obsbot.html">OBSBOT</a> and <a href="control4.html">Control4</a> with rules: one <strong>When</strong> event and one <strong>Then</strong> action.</p>
     <aside><strong>Test before worship:</strong> automations run without asking, including when a paired phone changes the slide. After each test, check the camera shot and room equipment yourself.</aside>
     <h2 id="plan">1. Plan what to link</h2>
-    <p>Each source can start a rule under When or be controlled under Then:</p>
+    <p>Each item below can trigger a rule or be its action:</p>
     <ul>
-      <li><strong>Projector output:</strong> any slide shown on the Service tab, including saved custom slides, or <strong>Blank screen</strong>. As When, the rule starts when that card goes live. As Then, the app shows that card.</li>
-      <li><strong>OBSBOT:</strong> numbered camera presets and <a href="obsbot.html#presets">saved views</a>. As When, the rule starts when you recall one in the OBSBOT tab. As Then, the app recalls it.</li>
-      <li><strong>Control4:</strong> room-specific video and audio sources, app-only custom presets, custom buttons and programmed macros. As When, the rule starts when you select or run one in the Control4 tab. As Then, the app selects or runs it. Each room and source type is a separate choice, even for a shared source.</li>
+      <li><strong>Projector:</strong> a visible Service slide, including a saved custom slide, or Blank screen. A trigger fires when that card goes live; an action shows it.</li>
+      <li><strong>OBSBOT:</strong> camera presets and <a href="obsbot.html#presets">saved views</a>. Trigger by recalling one in the OBSBOT tab, or recall one as an action.</li>
+      <li><strong>Control4:</strong> a room's video/audio source, app-only custom preset, custom button or programmed macro. Trigger by selecting or running one in the Control4 tab, or make it an action. Room and source type are distinct choices for shared sources.</li>
     </ul>
     <figure><a href="images/guide-settings-integrations.png"><img src="images/guide-settings-integrations.png" alt="Extended Settings with Control4 and OBSBOT enabled and their icons in the sidebar."></a><figcaption>Connect devices to list their available commands.</figcaption></figure>
-    <p>When and Then must use different sources. One event can control each destination only once. To move the camera and run a Control4 button from the same slide, add one rule for each. Automatic actions never start other rules, so rules cannot loop.</p>
-    <p>Examples: Hymnal &rarr; camera Hymnal view; camera Pulpit view &rarr; Service title; Control4 end-service button &rarr; Blank screen.</p>
+    <p>When and Then must use different integrations. An event can control a destination only once; make separate rules to move the camera and run a Control4 button from one slide. Automatic actions never trigger other rules, so they cannot loop. Examples: Hymnal slide &rarr; Hymnal camera view; Pulpit view &rarr; Service title; end-service button &rarr; Blank screen.</p>
     <h2 id="add">2. Add an automation</h2>
     <ol>
-      <li>Enable and connect equipment in <a href="settings.html#integrations">Settings &rarr; Integrations</a>. Save camera views with AI tracking off.</li>
-      <li>Under <strong>Automations</strong>, select <strong>Add automation</strong>.</li>
-      <li>Under <strong>When</strong>, choose a source and event, such as Projector output &rarr; Hymnal.</li>
-      <li>Under <strong>Then</strong>, choose a different destination and action, such as OBSBOT &rarr; Hymnal view.</li>
-      <li>Select <strong>Save automation</strong>. Make sure you recognise any Control4 source, preset, button or macro: it can change equipment without a confirmation prompt, potentially in several rooms.</li>
-      <li>Test the rule. Show the slide or run the command, then check the equipment and the message in the bottom-right corner.</li>
+      <li>Enable integrations and connect devices in <a href="settings.html#integrations">Settings &rarr; Integrations</a>. Turn off camera tracking before saving views.</li>
+      <li>Select <strong>Add automation</strong>; choose the event under <strong>When</strong> and a different integration/action under <strong>Then</strong>.</li>
+      <li>Save and test the rule. Check the device and the desktop message. Recognise Control4 actions before saving: they run without confirmation and may affect several rooms.</li>
     </ol>
     <figure><a href="images/guide-settings-automations.png"><img src="images/guide-settings-automations.png" alt="Two projector-to-camera rules for Hymnal and Service hymns, with a reverse rule being added for the Hymnal view."></a><figcaption>Each saved rule reads from left to right: When, then Then. The camera name appears beside OBSBOT.</figcaption></figure>
-    <p>If <strong>This trigger already controls that destination</strong> appears, edit the existing rule instead. Hidden slides, unsaved custom slides, empty preset slots and unsaved views are not listed.</p>
+    <p>If the trigger already controls that destination, edit its existing rule. Hidden or unsaved slides, empty camera presets and unsaved views are unavailable.</p>
     <h2 id="run">3. Know when rules run</h2>
     <ul>
-      <li><strong>Projector output</strong> starts a rule once when a different card goes live from the desktop or a <a href="remote.html#live">paired remote</a>. Switch away and back to repeat it. Editing, updating the live card, selecting it again and navigating pages do not count. Service hymns still counts when its empty plan shows the service title.</li>
-      <li><strong>Camera and Control4 events</strong> count only when the command succeeds in this app while that device is connected. Physical remotes, Control4 touch screens, other camera apps, AI tracking and status checks do not start rules.</li>
-      <li>Running a Control4 app preset starts rules for that preset only after all its steps succeed; its individual steps do not start other rules. If a step fails, earlier changes are not undone.</li>
-      <li>If you change slides again before an earlier action starts, the app skips the older action and runs only the newest one.</li>
-      <li>A rule that shows a slide does nothing if that slide is already live.</li>
+      <li>Projector triggers fire once when a different card goes live on the desktop or <a href="remote.html#live">paired remote</a>. Switch away and back to repeat it. Editing, updating the current card, selecting it again or navigating pages does not count. Service hymns still counts when an empty plan shows its title.</li>
+      <li>Camera and Control4 triggers fire only after a successful command in this app. Physical remotes, touch screens, other camera apps, tracking and status checks do not trigger rules.</li>
+      <li>A Control4 preset triggers only after all its steps succeed; its steps do not trigger rules. Failed steps do not undo earlier actions. If another slide goes live before an action starts, the older action is skipped. Showing an already-live slide does nothing.</li>
     </ul>
-    <p>Check the bottom-right desktop message, including for remote-triggered rules:</p>
+    <p>The bottom-right desktop message also reports remote-triggered rules:</p>
     <ul>
       <li><strong>Ran:</strong> completed; verify the shot or equipment.</li>
-      <li><strong>Skipped:</strong> unavailable device, command or slide; <a href="#manage">check the rule</a>.</li>
-      <li><strong>Failed:</strong> read the error and retry manually. Earlier changes are not undone.</li>
+      <li><strong>Skipped:</strong> device, command or slide unavailable; <a href="#manage">check the rule</a>.</li>
+      <li><strong>Failed:</strong> read the error and retry manually. Completed changes are not undone.</li>
     </ul>
     <figure><a href="images/guide-automations-skipped.png"><img loading="lazy" src="images/guide-automations-skipped.png" alt="A red message reading Automation skipped: OBSBOT: View 1, Hymnal. Check the connection or projector output."></a><figcaption>Here the Hymnal slide went live while its camera was unplugged. The slide still changed, but no camera command was sent.</figcaption></figure>
     <h2 id="connections">4. Let rules connect equipment</h2>
-    <p>Keep integrations enabled. A rule can reconnect its own equipment before acting; connect manually before worship if timing matters.</p>
+    <p>Keep integrations enabled. An action may reconnect its device before running; connect manually first if timing matters.</p>
     <ul>
-      <li>OBSBOT reconnects only to the same camera on the same USB port.</li>
-      <li>Control4 reconnects only to the last controller address used, and only if it matches the rule.</li>
-      <li>If Control4 source discovery fails, reconnect. Deleting a preset makes its rules unavailable; a new preset does not restore them.</li>
-      <li>The app never switches devices. If a different camera or controller is connected, or the integration is turned off, the rule is skipped.</li>
+      <li>OBSBOT reconnects only to the camera and USB port saved in the rule. Control4 reconnects only to its matching controller address.</li>
+      <li>The app does not switch devices. A different camera/controller or disabled integration makes the rule unavailable.</li>
+      <li>If Control4 cannot discover sources, reconnect. Deleting a preset makes its rules unavailable; creating a new preset does not restore them.</li>
     </ul>
     <figure><a href="images/guide-obsbot-connect.png"><img loading="lazy" src="images/guide-obsbot-connect.png" alt="OBSBOT tab with Find cameras, the Tiny 2 Lite selected and Connect ready."></a><figcaption>A rule does what Find cameras and Connect would do, but only for the camera it was saved with.</figcaption></figure>
-    <p>Camera and Control4 events need their own device connected, because you run those commands from its tab.</p>
-    <p>Closing Control Center disconnects devices and stops the phone remote. It does not turn rooms off, sleep the camera or undo actions.</p>
+    <p>Camera and Control4 triggers require that device to be connected, since the command must be run in its tab. Closing Control Center disconnects devices and stops the remote, but does not turn rooms off, sleep the camera or undo actions.</p>
     <h2 id="manage">5. Edit, pause and troubleshoot</h2>
-    <p>Use <strong>Enable</strong> to pause or resume a rule, <strong>Edit</strong> to change it or <strong>Remove</strong> to delete it. Connect the rule's devices before editing or resuming it, so the app can check its commands.</p>
-    <p>A connection/command/visibility warning means review the rule. Disconnected equipment can still reconnect automatically if enabled and matching.</p>
+    <p>Use <strong>Enable</strong> to pause/resume, <strong>Edit</strong> to change, or <strong>Remove</strong> to delete a rule. Connect its devices to check commands while editing or resuming. A warning means a connection, command or slide is unavailable; matching disconnected action devices may reconnect automatically.</p>
     <figure><a href="images/guide-automations-disconnected.png"><img loading="lazy" src="images/guide-automations-disconnected.png" alt="Two enabled rules, Hymnal to View 1 and Service hymns to View 2, each with a warning, and Add automation unavailable."></a><figcaption>With the camera disconnected, existing rules show a warning and Add automation is unavailable until a device with commands connects.</figcaption></figure>
-    <p>Deleting a custom slide removes its rules. Renaming a saved view, emptying a camera preset or changing Control4 programming can make a rule unavailable. Edit the rule to choose the new command.</p>
-    <p><a href="settings.html#backups">Backups</a> include rules, not connections. After restoring or moving to a new computer, use the same camera and USB port or controller address, then review each rule. Reconnecting never replays missed commands.</p>
+    <p>Deleting a custom slide removes its rules. Renaming a view, emptying a camera preset or changing Control4 programming can make a rule unavailable; edit it to choose a current command. <a href="settings.html#backups">Backups</a> include rules, not connections. After restoring or moving computers, reconnect the same camera/USB port or controller address and review rules. Reconnecting never replays missed actions.</p>
     <p>If a rule does not behave as expected:</p>
     <ul>
-      <li><strong>Add automation is unavailable:</strong> connect equipment with supported commands, sources or saved views/presets.</li>
-      <li><strong>A slide is missing:</strong> turn it back on under <a href="settings.html#content">Slide content</a>, or save the custom slide.</li>
-      <li><strong>Automation skipped:</strong> check that the integration is enabled, the camera is plugged into the same port and no other camera or controller is connected. For Control4, connect once to the controller address used by the rule. For a slide, check that it is still shown on the Service tab.</li>
-      <li><strong>Automation failed: Turn off AI tracking first:</strong> set AI tracking to Off in the OBSBOT tab.</li>
-      <li><strong>Nothing happened:</strong> check that the rule is enabled, that a different card went live and that the command was run in this app.</li>
+      <li><strong>Add automation unavailable:</strong> connect an integration with supported commands, sources or saved views/presets.</li>
+      <li><strong>Slide missing:</strong> make it visible in <a href="settings.html#content">Slide content</a> or save the custom slide.</li>
+      <li><strong>Skipped:</strong> check the integration, matching device/USB port or controller address, and that the slide is visible on Service.</li>
+      <li><strong>Tracking error:</strong> turn AI tracking off. <strong>No action:</strong> check the rule is enabled, a different card went live, or the command ran in this app.</li>
     </ul>
     <footer><a href="obsbot.html">OBSBOT cameras (Extended)</a><a href="settings.html">Settings and backups</a></footer>
   </main>
