@@ -4,6 +4,40 @@ const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
 
+test('slide content settings group visibility, limits and output options without changing controls', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../src/tabs/settings.html'), 'utf8')
+  const css = fs.readFileSync(path.join(__dirname, '../src/styles/presentation.css'), 'utf8')
+  const card = html.match(/<section class="control-card slide-settings-card"[\s\S]*?<\/section>/)[0]
+  assert.equal([...card.matchAll(/class="slide-settings-group(?: slide-settings-options)?"/g)].length, 3)
+  assert.equal([...card.matchAll(/class="slide-setting-option"/g)].length, 2)
+  assert.match(card, /id="slide-visibility"[^>]*role="group" aria-labelledby="slide-visibility-title"/)
+  for (const [id, value] of [['max-hymns', 2], ['max-hymnal', 3], ['max-communion', 3]]) {
+    assert.match(card, new RegExp(`for="${id}"`))
+    assert.match(card, new RegExp(`id="${id}" type="number" min="1" step="1" value="${value}"`))
+  }
+  assert.match(card, /id="show-hymn-titles" type="checkbox" checked aria-describedby="hymn-titles-help"/)
+  assert.match(card, /id="showReminder" type="checkbox" checked/)
+  assert.match(css, /\.slide-settings-card #slide-visibility\s*\{[^}]*repeat\(auto-fit/)
+  assert.match(css, /\.slide-settings-card \.checkbox-field:focus-within\s*\{[^}]*outline:/)
+})
+
+test('Settings follows task order and separates interface language from live projector controls', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../src/tabs/settings.html'), 'utf8')
+  const css = fs.readFileSync(path.join(__dirname, '../src/styles/presentation.css'), 'utf8')
+  const headings = [...html.matchAll(/<section[^>]*aria-labelledby="([^"]+)"/g)].map(match => match[1])
+  assert.deepEqual(headings, ['app-updates-title', 'language-settings-title', 'display-settings-title',
+    'slide-settings-title', 'editing-settings-title', 'integration-title'])
+  const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1])
+  assert.equal(new Set(ids).size, ids.length)
+  assert.match(html, /class="projector-language-fields">[\s\S]*?id="primary-language"[\s\S]*?id="secondary-language"/)
+  assert.match(html, /id="apply-projector-monitor"[^>]*disabled><svg[^>]*aria-hidden="true"[\s\S]*?<span data-i18n="settings.applyMonitor"/)
+  assert.match(html, /id="primary-language" aria-describedby="language-settings-help"/)
+  assert.match(html, /id="secondary-language" aria-describedby="language-settings-help"/)
+  assert.match(css, /\.settings-workspace\s*\{[^}]*align-items: start;/)
+  assert.match(css, /\.settings-workspace \.control-status:empty\s*\{ display: none; \}/)
+  assert.match(css, /\.settings-workspace #integration-list\s*\{[^}]*repeat\(auto-fit/)
+})
+
 test('app settings groups updates, help and backups without spreading links across the card', () => {
   const html = fs.readFileSync(path.join(__dirname, '../src/tabs/settings.html'), 'utf8')
   const css = fs.readFileSync(path.join(__dirname, '../src/styles/presentation.css'), 'utf8')

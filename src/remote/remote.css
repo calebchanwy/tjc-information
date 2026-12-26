@@ -39,9 +39,17 @@ button, input {
 input { background: #101923; color: inherit; }
 button { background: #27394b; color: inherit; font-weight: 600; cursor: pointer; overflow-wrap: anywhere; }
 button:disabled, input:disabled { opacity: .6; cursor: default; }
+@media (hover: hover) and (pointer: fine) {
+  button:enabled:hover { filter: brightness(1.15); box-shadow: 0 2px 8px #0005; }
+  input:enabled:hover { border-color: #a6d9ff; }
+}
+button:enabled:active { box-shadow: inset 0 2px 4px #0006; }
+@media (prefers-reduced-motion: no-preference) {
+  button, input { transition: background-color 180ms ease-out, border-color 120ms ease-out, box-shadow 180ms ease-out, filter 120ms ease-out; }
+}
 :focus-visible { outline: 3px solid #a6d9ff; outline-offset: 3px; }
 .blank { background: #752f3a; border-color: #e48d9b; min-height: 3.5rem; }
-.preview { margin: .75rem 0; background: #000; border: 1px solid #6f8599; border-radius: .55rem; overflow: hidden; }
+.preview { margin: .75rem 0; background: #000; border: 0; border-radius: 8px; box-shadow: 0 2px 10px #0006; overflow: hidden; }
 .preview img { display: block; width: 100%; max-height: 55vh; object-fit: contain; }
 .preview iframe { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; pointer-events: none; }
 .youtube-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }

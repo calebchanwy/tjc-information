@@ -54,6 +54,8 @@ test('owned save snapshots avoid copying while public saves remain isolated', as
 
 test('resize and font bursts fit existing preview content once without rebuilding it', () => {
   const source = fs.readFileSync(path.join(__dirname, '../src/tabs/service-controls.js'), 'utf8')
+  assert.match(source, /new ResizeObserver\(\(\) => refitDraftPreview\(\)\)/)
+  assert.doesNotMatch(source, /new ResizeObserver\(\(\) => refitDraftPreview\(true\)\)/)
   const frames = []
   const fitted = []
   const warning = {}
@@ -64,14 +66,42 @@ test('resize and font bursts fit existing preview content once without rebuildin
     get: () => warning,
     i18n: { setText: (node, value) => { node.text = value } }
   })
+
+  test('stable remote slide polls avoid DOM writes and update only changed live selections', () => {
+    const source = fs.readFileSync(path.join(__dirname, '../src/remote/remote.js'), 'utf8')
+    const start = source.indexOf('  for (const button of slides.children)')
+    const loop = source.slice(start, source.indexOf('\n\n  pdfControls.hidden', start))
+    let writes = 0
+    const buttons = Array.from({ length: 100 }, (_, i) => {
+      let disabled = false
+      const attrs = { 'aria-current': String(i === 0) }
+      return {
+        dataset: { slide: `custom-${i}` },
+        get disabled() { return disabled },
+        set disabled(value) { disabled = value; writes++ },
+        getAttribute: key => attrs[key],
+        setAttribute(key, value) { attrs[key] = value; writes++ }
+      }
+    })
+    const context = vm.createContext({ slides: { children: buttons }, ready: true, live: { type: 'custom-0' } })
+    vm.runInContext(loop, context)
+    assert.equal(writes, 0)
+    context.live.type = 'custom-1'
+    vm.runInContext(loop, context)
+    assert.equal(writes, 2)
+    context.ready = false
+    vm.runInContext(loop, context)
+    assert.equal(writes, 102)
+    vm.runInContext(loop, context)
+    assert.equal(writes, 102)
+  })
   const start = source.indexOf('  function createPreviewRefitter(')
   vm.runInContext(source.slice(start, source.indexOf('  function scheduleDraftStatus()', start)), context)
   let visible = true
   const frame = { getClientRects: () => visible ? [{}] : [] }
   const canvas = { children: [{}] }
   const refit = context.createPreviewRefitter(frame, canvas, 'layout-warning')
-  refit()
-  refit()
+  for (let i = 0; i < 100; i++) refit()
   assert.equal(frames.length, 1)
   frames.shift()()
   assert.deepEqual(fitted, [canvas])
@@ -183,7 +213,6 @@ test('opening Personalisation renders its initially hidden preview and refreshes
     'appearance-frame': { getClientRects: () => visible ? [{}] : [] },
     'appearance-slide': canvas,
     'style-slide': { value: 'bible' },
-    'appearance-embed-note': {},
     'appearance-fit-warning': {}
   }
   const context = vm.createContext({
@@ -228,6 +257,166 @@ test('opening Personalisation renders its initially hidden preview and refreshes
   frames.shift()()
   assert.equal(rendered[1].titleEn, 'Updated title')
   assert.equal(fitted.length, 2)
+})
+
+test('rapid Personalisation size edits coalesce preview work without sending or disabling output', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../src/tabs/service-controls.js'), 'utf8')
+  const frames = []
+  let previews = 0
+  const status = { classList: { add() {}, remove() {} } }
+  const context = vm.createContext({
+    drafts: {}, currentType: 'bible', revision: 0, storageError: '',
+    appearancePreviewFrame: null,
+    get: () => status,
+    presentation: { defaults: () => ({ type: 'bible' }) },
+    i18n: { setText() {} }, readEditorDraft() {}, scheduleDraftPreview() {},
+    savesAutomatically: () => false, scheduleDraftStatus() {},
+    requestAnimationFrame: callback => { frames.push(callback); return frames.length },
+    previewAppearance: () => { previews++ }
+  })
+  const scheduler = source.indexOf('  function scheduleAppearancePreview()')
+  vm.runInContext(source.slice(scheduler, source.indexOf('  function createPreviewRefitter(', scheduler)), context)
+  const update = source.indexOf('  function updateAppearance(')
+  vm.runInContext(source.slice(update, source.indexOf('  function showTextFormatting()', update)), context)
+  for (const value of ['110', '150', '200']) {
+    context.updateAppearance('bible', 'styleTitleEnSize', {
+      type: 'number', value, validity: { valid: true }, removeAttribute() {}
+    })
+  }
+  assert.equal(context.drafts.bible.styleTitleEnSize, 200)
+  assert.equal(frames.length, 1)
+  assert.equal(previews, 0)
+  frames.shift()()
+  assert.equal(previews, 1)
+  context.updateAppearance('bible', 'styleTitleEnSize', {
+    type: 'number', value: '', validity: { valid: true }, setAttribute() {}
+  })
+  assert.equal(context.drafts.bible.styleTitleEnSize, 200)
+  assert.equal(frames.length, 0)
+})
+
+test('Personalisation preview cannot capture output clicks and reset preserves unrelated draft fields', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../src/tabs/personalisation.html'), 'utf8')
+  assert.match(html, /id="appearance-frame"[^>]*inert aria-hidden="true"/)
+  const source = fs.readFileSync(path.join(__dirname, '../src/tabs/service-controls.js'), 'utf8')
+  let reset
+  const context = vm.createContext({
+    drafts: { bible: { bodyEn: 'Keep this', styleTitleEnSize: 200, styleTitleZhSize: 125 } },
+    revision: 0, currentType: 'hymns',
+    get: id => id === 'reset-style-element' ? { addEventListener: (name, handler) => { reset = handler } }
+      : { value: id === 'style-slide' ? 'bible' : 'styleTitleEn' },
+    presentation: { defaults: () => ({ styleTitleEnSize: 100, styleTitleZhSize: 100 }) },
+    textAppearanceFields: [['Size'], ['Font']], savesAutomatically: () => false,
+    showTextFormatting() {}, scheduleAppearancePreview() {}
+  })
+  const start = source.indexOf("  get('reset-style-element').addEventListener")
+  vm.runInContext(source.slice(start, source.indexOf('  function preview()', start)), context)
+  reset()
+  assert.equal(context.drafts.bible.styleTitleEnSize, 100)
+  assert.equal(context.drafts.bible.styleTitleZhSize, 125)
+  assert.equal(context.drafts.bible.bodyEn, 'Keep this')
+})
+
+test('overflow warns after successful projection for manual, editor and automated output without blocking', async () => {
+  const source = fs.readFileSync(path.join(__dirname, '../src/tabs/service-controls.js'), 'utf8')
+  const statuses = []
+  const sent = []
+  let fits = false
+  let fail = false
+  const context = vm.createContext({
+    pendingOutput: null, queuedOutput: null, queuedLiveUpdate: null, pendingOutputOrder: null,
+    liveType: 'hymnal', liveSlide: null, currentType: 'hymnal', drafts: { service: {} },
+    revision: 0, storageError: '', hiddenSlides: new Set(),
+    i18n: { slideLanguage: 'zh-Hant', primaryLanguage: 'en' },
+    presentation: { slideForOutput: data => data },
+    googleSlidesDeck: () => false, fitsProjector: () => fits,
+    t: key => key, slideError() {}, outputStatus: key => statuses.push(key),
+    updateGoogleSlidesButtons() {}, updateYouTubePanel() {},
+    markLive: () => statuses.push(''),
+    get: () => ({ setAttribute() {}, removeAttribute() {} }),
+    window: { electronAPI: { sendVerse: async (data, options) => {
+      sent.push({ data, options })
+      return fail ? { ok: false, error: 'Projector failed' } : { ok: true }
+    } } },
+    console: { error() {} }
+  })
+  const start = source.indexOf('  async function broadcast(')
+  vm.runInContext(source.slice(start, source.indexOf('  async function updateCurrentSlide(', start)), context)
+  for (const options of [{}, { fromEditor: true }, { automated: true }]) {
+    assert.equal((await context.broadcast({ type: 'hymnal', styleHeadingEnSize: 200 }, options)).ok, true)
+    assert.equal(statuses.at(-1), 'output.overflowWarning')
+    assert.equal(context.pendingOutput, null)
+  }
+  assert.equal(sent.length, 3)
+  fits = true
+  await context.broadcast({ type: 'hymnal' })
+  assert.equal(statuses.at(-1), '')
+  fits = false
+  fail = true
+  assert.equal((await context.broadcast({ type: 'hymnal' })).ok, false)
+  assert.equal(statuses.at(-1), 'output.showFailed')
+})
+
+test('the editor still updates the live slide when its preview overflows', async () => {
+  const source = fs.readFileSync(path.join(__dirname, '../src/tabs/service-controls.js'), 'utf8')
+  const updates = []
+  const context = vm.createContext({
+    currentType: 'hymnal', liveType: 'hymnal', savesAutomatically: () => true,
+    window: { electronAPI: { sendVerse() {} } },
+    document: { querySelectorAll: () => [] }, preview: () => false,
+    slideDraft: () => ({ type: 'hymnal', styleHeadingEnSize: 200 }),
+    updateLiveDraft: data => updates.push(data)
+  })
+  const start = source.indexOf('  async function updateCurrentSlide(')
+  vm.runInContext(source.slice(start, source.indexOf("  get('update-slide').addEventListener", start)), context)
+  await context.updateCurrentSlide()
+  assert.equal(updates.length, 1)
+  assert.equal(updates[0].styleHeadingEnSize, 200)
+})
+
+test('editor toolbar toggles emphasis and preserves inherited alignment, spacing and Communion booleans', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../src/tabs/service-controls.js'), 'utf8')
+  function node() {
+    return { children: [], attrs: {}, value: '', classList: { add() {} }, appendChild(child) { this.children.push(child) },
+      setAttribute(key, value) { this.attrs[key] = value },
+      addEventListener(name, handler) { this[name] = handler } }
+  }
+  const changes = []
+  const context = vm.createContext({
+    document: { createElement: node }, t: key => key,
+    lineIcon: () => node(), appearanceIcons: { Bold: [], Italic: [], Underline: [], LineSpacing: [] },
+    updateAppearance: (type, key, input) => changes.push({
+      type, key, value: input.type === 'checkbox' ? input.checked : input.value
+    })
+  })
+  const start = source.indexOf('  function appearanceChoices(')
+  vm.runInContext(source.slice(start, source.indexOf('  function showTextFormatting()', start)), context)
+  for (const [suffix, value, count, selected] of [
+    ['Align', 'center', 4, 2], ['LineSpacing', '1.5', 5, 3]
+  ]) {
+    const field = context.appearanceChoices('hymnal', `styleHeadingEn${suffix}`, suffix, suffix, value)
+    const buttons = field.children[1].children
+    assert.equal(buttons.length, count)
+    assert.equal(buttons[selected].attrs['aria-pressed'], 'true')
+    buttons[0].click()
+    assert.equal(changes.at(-1).value, '')
+    assert.equal(buttons.filter(b => b.attrs['aria-pressed'] === 'true').length, 1)
+  }
+  for (const [suffix, initial] of [['Bold', ''], ['Italic', 'false'], ['Underline', 'true']]) {
+    const button = context.appearanceChoices('hymnal', `styleHeadingEn${suffix}`, suffix, suffix, initial)
+    assert.equal(button.attrs['aria-label'], suffix)
+    assert.equal(button.attrs['aria-pressed'], String(initial === 'true'))
+    if (initial === '') assert.match(button.title, /appearance.slideDefault/)
+    button.click()
+    assert.equal(changes.at(-1).value, initial === 'true' ? 'false' : 'true')
+    button.click()
+    assert.equal(changes.at(-1).value, initial === 'true' ? 'true' : 'false')
+  }
+  const button = context.appearanceChoices('communion', 'breadBold', 'Bold', 'Bold', true, true)
+  button.click()
+  assert.equal(changes.at(-1).value, false)
+  button.click()
+  assert.equal(changes.at(-1).value, true)
 })
 
 test('editor expansion refreshes only a dirty draft preview', () => {

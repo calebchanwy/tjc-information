@@ -22,8 +22,7 @@ window.initServiceControls = function (bindLiveControls) {
     welcomeZh: ['textarea'],
     clock24: ['checkbox'],
     welcomeLayout: ['choice'],
-    welcomeDisplay: ['choice'],
-    textSize: ['number']
+    welcomeDisplay: ['choice']
   }
   const choiceOptions = {
     layout: presentation.layouts.map(({ id }) => [id, `layoutCaptions.${id}`]),
@@ -46,11 +45,19 @@ window.initServiceControls = function (bindLiveControls) {
   const appearanceIcons = {
     Font: ['M4 6V4h16v2M12 4v16m-4 0h8'],
     Size: ['M4 8V4h4m8 0h4v4m0 8v4h-4m-8 0H4v-4', 'M8 16l4-8 4 8m-7-2h6'],
-    Color: ['M12 3c2 4 6 7 6 11a6 6 0 0 1-12 0c0-4 4-7 6-11z']
+    Color: ['M12 3c2 4 6 7 6 11a6 6 0 0 1-12 0c0-4 4-7 6-11z'],
+    Bold: ['M7 4h6a4 4 0 0 1 0 8H7m0-8v16h7a4 4 0 0 0 0-8H7'],
+    Italic: ['M10 4h10M4 20h10M15 4 9 20'],
+    Underline: ['M6 3v8a6 6 0 0 0 12 0V3M4 21h16'],
+    LineSpacing: ['M8 5h12M8 12h12M8 19h12M3 4v16m-2-14 2-2 2 2m-4 12 2 2 2-2']
   }
   function addFontOptions(select, includeDefault = false) {
     if (includeDefault) select.add(new Option(t('appearance.slideDefault'), ''))
-    for (const font of presentation.fontFamilies) select.add(new Option(font, font))
+    for (const font of presentation.fontFamilies) {
+      const option = new Option(font, font)
+      option.style.fontFamily = font
+      select.add(option)
+    }
   }
   const profile = window.controlSettings
   const drafts = {}
@@ -181,6 +188,7 @@ window.initServiceControls = function (bindLiveControls) {
   function outputStatus(key, params, isError = false) {
     i18n.setText(get('output-status'), key, params)
     get('output-status').classList.toggle('error', isError)
+    get('output-status').classList.toggle('warning', key === 'output.overflowWarning')
   }
   function markLive(data, selectedType = data?.selectedType ?? data?.type) {
     const previousDeck = googleSlidesDeck(liveSlide)
@@ -227,9 +235,14 @@ window.initServiceControls = function (bindLiveControls) {
   function googleSlidesDeck(slide) {
     return slide?.embedWebsite ? presentation.googleSlidesEmbedURL(slide.websiteUrl) : null
   }
+  function youtubeTarget() {
+    return liveType !== 'blank' && liveSlide?.embedWebsite && presentation.youtubeURL(liveSlide.websiteUrl)
+      ? liveSlide : youtubeEditorSlide
+  }
   function youtubeMatchesLive() {
-    return youtubeEditorSlide && !pendingOutput && liveSlide && liveType === youtubeEditorSlide.type &&
-      liveSlide.embedWebsite && liveSlide.websiteUrl === youtubeEditorSlide.websiteUrl
+    const target = youtubeTarget()
+    return target && !pendingOutput && liveSlide && liveType === target.type &&
+      liveSlide.embedWebsite && liveSlide.websiteUrl === target.websiteUrl
   }
   function canPreviewYouTube() {
     const panel = get('youtube-controls')
@@ -296,14 +309,16 @@ window.initServiceControls = function (bindLiveControls) {
   }
   function updateYouTubePanel(reset = false) {
     const panel = get('youtube-controls')
-    panel.hidden = !youtubeEditorSlide
+    panel.hidden = !youtubeTarget()
+    if (youtubeMatchesLive()) get('editor-slide-picker').after(panel)
+    else get('draft-preview').after(panel)
     if (reset) {
       youtubeRevision++
       youtubePlayer = null
       i18n.setText(get('youtube-error'), '')
       releaseYouTubePreview()
     }
-    if (youtubeEditorSlide) {
+    if (youtubeTarget()) {
       i18n.setText(get('youtube-status'), youtubeMatchesLive() ? 'youtube.waiting' : 'youtube.notLive')
     }
     updateYouTubeButtons()
@@ -314,7 +329,7 @@ window.initServiceControls = function (bindLiveControls) {
       ? { type: data.type, websiteUrl: data.websiteUrl } : null
     const changed = next?.type !== youtubeEditorSlide?.type || next?.websiteUrl !== youtubeEditorSlide?.websiteUrl
     youtubeEditorSlide = next
-    if (changed) updateYouTubePanel(true)
+    if (changed && !youtubeMatchesLive()) updateYouTubePanel(true)
   }
   function scheduleYouTubePreview(delay = 0) {
     clearTimeout(youtubeTimer)
@@ -347,7 +362,7 @@ window.initServiceControls = function (bindLiveControls) {
     youtubePlayer = result.player
     const frame = get('youtube-preview')
     if (!frame.hasAttribute('src')) {
-      const url = new URL(presentation.youtubeURL(youtubeEditorSlide.websiteUrl))
+      const url = new URL(presentation.youtubeURL(youtubeTarget().websiteUrl))
       url.searchParams.set('mute', '1')
       url.searchParams.set('autoplay', '0')
       url.searchParams.set('controls', '0')
@@ -368,7 +383,7 @@ window.initServiceControls = function (bindLiveControls) {
   async function refreshYouTubePreview() {
     if (!youtubeMatchesLive() || !canPreviewYouTube()) return
     const currentRevision = youtubeRevision
-    const target = youtubeEditorSlide
+    const target = youtubeTarget()
     youtubeReading = true
     try {
       const result = await window.electronAPI.getYouTubeState(target.type, target.websiteUrl)
@@ -390,7 +405,7 @@ window.initServiceControls = function (bindLiveControls) {
   async function controlYouTube(action) {
     if (!youtubeMatchesLive() || !canPreviewYouTube() || youtubeBusy || !youtubePlayer?.ready || youtubePlayer.error) return
     const currentRevision = youtubeRevision
-    const target = youtubeEditorSlide
+    const target = youtubeTarget()
     const generation = youtubeGeneration
     youtubeBusy = true
     i18n.setText(get('youtube-error'), '')
@@ -993,11 +1008,6 @@ window.initServiceControls = function (bindLiveControls) {
     input.type = kind
     if (hasPlaceholder) i18n.setAttribute(input, 'placeholder', `placeholders.${key}`)
     if (kind === 'text') input.maxLength = 200
-    if (key === 'textSize') {
-      input.min = '70'
-      input.max = '120'
-      input.step = '5'
-    }
     label.appendChild(input)
     if (kind === 'checkbox') {
       label.classList.add('checkbox-field')
@@ -1018,9 +1028,8 @@ window.initServiceControls = function (bindLiveControls) {
       input.setAttribute('aria-expanded', 'false')
     }
     if (sharedKeys.includes(key)) get('service-type-row').before(label)
-    else get(key === 'textSize' ? 'draft-formatting' : 'slide-fields').appendChild(label)
-    if (key === 'textSize') input.addEventListener('input', () => updateAppearance(get('style-slide').value, key, input))
-    else if (!bibleReferenceKeys.includes(key)) input.addEventListener('input', update)
+    else get('slide-fields').appendChild(label)
+    if (!bibleReferenceKeys.includes(key)) input.addEventListener('input', update)
     if ([...titleKeys, 'customTitle'].includes(key)) input.addEventListener('blur', () => {
       const trimmed = input.value.trim()
       if (trimmed !== input.value) {
@@ -1103,8 +1112,8 @@ window.initServiceControls = function (bindLiveControls) {
         if (fields.includes(key)) editors[key].writeTo(data)
         continue
       }
-      // Personalisation and the Bible Enter handler apply these directly to the draft.
-      if (key === 'textSize' || bibleReferenceKeys.includes(key)) continue
+      // The Bible Enter handler applies these directly to the draft.
+      if (bibleReferenceKeys.includes(key)) continue
       const input = get(key)
       data[key] = kind === 'checkbox' ? input.checked : input.value
     }
@@ -1266,10 +1275,12 @@ window.initServiceControls = function (bindLiveControls) {
   }
   function updateAppearance(type, key, input) {
     if (!input.validity.valid || (input.type === 'number' && input.value === '')) {
+      input.setAttribute('aria-invalid', 'true')
       i18n.setText(get('style-status'), 'appearance.invalidSize')
       get('style-status').classList.add('error')
       return
     }
+    input.removeAttribute('aria-invalid')
     i18n.setText(get('style-status'), '')
     get('style-status').classList.remove('error')
     const value = input.type === 'checkbox' ? input.checked : input.type === 'number' ? Number(input.value) : input.value
@@ -1285,11 +1296,90 @@ window.initServiceControls = function (bindLiveControls) {
     else revision++
     if (savesAutomatically(type)) scheduleSlideSave(type, latestShared())
     else if (type === currentType) scheduleDraftStatus()
-    previewAppearance()
+    scheduleAppearancePreview()
     if (storageError) {
       i18n.setText(get('style-status'), storageError)
       get('style-status').classList.add('error')
     }
+  }
+  function appearanceChoices(type, name, suffix, caption, value, boolean = false) {
+    const emphasis = ['Bold', 'Italic', 'Underline'].includes(suffix)
+    if (emphasis) {
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.className = 'appearance-emphasis'
+      button.setAttribute('aria-label', t(caption))
+      button.appendChild(lineIcon(appearanceIcons[suffix]))
+      const input = document.createElement('input')
+      input.type = boolean ? 'checkbox' : 'text'
+      if (boolean) input.checked = value
+      else input.value = value
+      const sync = () => {
+        const enabled = boolean ? input.checked : input.value === 'true'
+        button.setAttribute('aria-pressed', String(enabled))
+        button.title = `${t(caption)}: ${t(!boolean && input.value === '' ? 'appearance.slideDefault'
+          : enabled ? 'appearance.on' : 'appearance.off')}`
+      }
+      button.addEventListener('click', () => {
+        if (boolean) input.checked = !input.checked
+        else input.value = input.value === 'true' ? 'false' : 'true'
+        sync()
+        updateAppearance(type, name, input)
+      })
+      sync()
+      return button
+    }
+    const options = suffix === 'Align'
+        ? [['left', 'appearance.left'], ['center', 'appearance.centre'], ['right', 'appearance.right']]
+        : [['1', 'appearance.tight'], ['1.2', 'appearance.normal'], ['1.5', 'appearance.relaxed'], ['1.8', 'appearance.spacious']]
+    if (!boolean) options.unshift(['', 'appearance.slideDefault'])
+    const field = document.createElement('fieldset')
+    field.className = 'control-field appearance-choice-field'
+    const legend = document.createElement('legend')
+    legend.textContent = t(caption)
+    field.appendChild(legend)
+    const group = document.createElement('div')
+    group.className = 'appearance-choice-buttons'
+    group.classList.add('appearance-choice-grid')
+    if (suffix === 'Align') group.classList.add('appearance-alignment-buttons')
+    const input = document.createElement('input')
+    input.type = boolean ? 'checkbox' : 'text'
+    if (boolean) input.checked = value
+    else input.value = value
+    const buttons = []
+    const sync = () => {
+      for (const [button, option] of buttons) {
+        button.setAttribute('aria-pressed', String(option === (boolean ? String(input.checked) : input.value)))
+      }
+    }
+    for (const [option, phrase] of options) {
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.title = `${t(caption)}: ${t(phrase)}`
+      if (option === '') button.appendChild(lineIcon(['M4 10a8 8 0 1 1 1 8M4 4v6h6']))
+      else if (suffix === 'Align') {
+        const paths = {
+          left: ['M4 5h16M4 10h10M4 15h16M4 20h10'],
+          center: ['M4 5h16M7 10h10M4 15h16M7 20h10'],
+          right: ['M4 5h16M10 10h10M4 15h16M10 20h10']
+        }
+        button.appendChild(lineIcon(paths[option]))
+      } else if (appearanceIcons[suffix]) button.appendChild(lineIcon(appearanceIcons[suffix]))
+      const text = document.createElement('span')
+      text.textContent = t(phrase)
+      button.appendChild(text)
+      button.addEventListener('click', () => {
+        if (boolean) input.checked = option === 'true'
+        else input.value = option
+        sync()
+        updateAppearance(type, name, input)
+      })
+      buttons.push([button, option])
+      group.appendChild(button)
+    }
+    sync()
+    field.appendChild(group)
+    return field
   }
   function showTextFormatting() {
     const type = get('style-slide').value
@@ -1297,57 +1387,61 @@ window.initServiceControls = function (bindLiveControls) {
     const communionPart = type === 'communion' && Object.hasOwn(presentation.communionParts, prefix)
     const container = get('text-formatting')
     container.replaceChildren()
+    const spacing = get('appearance-spacing')
+    spacing.replaceChildren()
     i18n.setText(get('style-status'), storageError)
     get('style-status').classList.toggle('error', Boolean(storageError))
     const data = presentation.normalize({ ...(drafts[type] || {}), type })
     for (const [suffix, caption, kind] of textAppearanceFields) {
       const name = `${prefix}${suffix}`
-      const field = document.createElement('label')
+      if (['Align', 'Bold', 'Italic', 'Underline', 'LineSpacing'].includes(suffix)) {
+        const target = suffix === 'LineSpacing' ? spacing : container
+        target.appendChild(appearanceChoices(type, name, suffix, caption, data[name],
+          communionPart && ['Bold', 'Italic', 'Underline'].includes(suffix)))
+        continue
+      }
+      const field = document.createElement(kind === 'number' ? 'div' : 'label')
       field.className = 'control-field'
       const label = document.createElement('span')
       label.className = 'appearance-label'
       if (appearanceIcons[suffix]) label.appendChild(lineIcon(appearanceIcons[suffix]))
       label.append(t(caption))
-      const checkbox = communionPart && ['Bold', 'Italic', 'Underline'].includes(suffix)
-      const input = document.createElement(kind === 'select' && !checkbox ? 'select' : 'input')
-      if (checkbox) input.type = 'checkbox'
-      else if (kind === 'select') {
+      const input = document.createElement(kind === 'select' ? 'select' : 'input')
+      input.setAttribute('aria-label', t(caption))
+      if (kind === 'select') {
         if (suffix === 'Font') addFontOptions(input, !communionPart)
-        if (['Bold', 'Italic', 'Underline'].includes(suffix)) {
-          for (const [value, option] of [['', 'appearance.slideDefault'], ['true', 'appearance.on'], ['false', 'appearance.off']]) {
-            input.add(new Option(t(option), value))
-          }
-        }
-        if (suffix === 'Align') {
-          for (const [value, option] of [['', 'appearance.slideDefault'], ['left', 'appearance.left'], ['center', 'appearance.centre'], ['right', 'appearance.right']]) {
-            input.add(new Option(t(option), value))
-          }
-        }
-        if (suffix === 'LineSpacing') {
-          for (const [value, option] of [['', 'appearance.slideDefault'], ['1', 'appearance.tight'], ['1.2', 'appearance.normal'], ['1.5', 'appearance.relaxed'], ['1.8', 'appearance.spacious']]) {
-            input.add(new Option(t(option), value))
-          }
-        }
       } else input.type = kind
-      if (checkbox) {
-        field.classList.add('appearance-toggle')
-        input.checked = data[name]
-        field.append(input, label)
-      } else {
-        input.value = data[name]
-        if (kind === 'number') { input.min = '50'; input.max = '200'; input.step = communionPart ? '5' : '1' }
-        if (suffix === 'LetterSpacing') { input.min = '-2'; input.max = '10'; input.step = '0.5' }
-        field.append(label, input)
-      }
+      input.value = data[name]
+      if (kind === 'number') { input.min = '50'; input.max = '200'; input.step = communionPart ? '5' : '1' }
+      if (suffix === 'LetterSpacing') { input.min = '-2'; input.max = '10'; input.step = '0.5' }
+      field.appendChild(label)
+      if (kind === 'number') {
+        const stepper = document.createElement('div')
+        stepper.className = 'appearance-stepper'
+        for (const direction of [-1, 1]) {
+          const button = document.createElement('button')
+          button.type = 'button'
+          button.setAttribute('aria-label', `${t(direction < 0 ? 'appearance.decrease' : 'appearance.increase')}: ${t(caption)}`)
+          button.title = button.getAttribute('aria-label')
+          button.textContent = direction < 0 ? '-' : '+'
+          button.addEventListener('click', event => {
+            event.preventDefault()
+            if (direction < 0) input.stepDown()
+            else input.stepUp()
+            updateAppearance(type, name, input)
+          })
+          stepper.appendChild(button)
+          if (direction < 0) stepper.appendChild(input)
+        }
+        field.appendChild(stepper)
+      } else field.appendChild(input)
       input.addEventListener('input', () => updateAppearance(type, name, input))
-      container.appendChild(field)
+      const target = suffix === 'LetterSpacing' ? spacing : container
+      target.appendChild(field)
     }
   }
   function selectStyleSlide(type, element = '') {
     get('style-slide').value = type
-    const data = presentation.normalize({ ...(drafts[type] || {}), type })
-    get('textSize').value = data.textSize
-    get('textSize').closest('[data-field]').hidden = ['welcome', 'devices', 'service', 'pdf'].includes(type)
     const elements = get('style-element')
     elements.replaceChildren()
     for (const { key } of presentation.styleFieldsFor(type)) elements.add(new Option(t(styleFieldPhrase(type, key)), `style${key}`))
@@ -1356,20 +1450,39 @@ window.initServiceControls = function (bindLiveControls) {
     }
     if (element && Array.from(elements.options).some(option => option.value === element)) elements.value = element
     showTextFormatting()
-    previewAppearance()
+    scheduleAppearancePreview()
   }
   function previewAppearance() {
     const frame = get('appearance-frame')
     if (!frame.getClientRects().length) return
     const type = get('style-slide').value
     const data = slideDraft(type)
-    get('appearance-embed-note').hidden = !data.embedWebsite
     const canvas = get('appearance-slide')
     presentation.render(canvas, { ...data, embedWebsite: false })
     i18n.setText(get('appearance-fit-warning'), presentation.fit(canvas) ? '' : 'appearance.fitWarning')
   }
   get('style-slide').addEventListener('change', event => selectStyleSlide(event.target.value))
   get('style-element').addEventListener('change', showTextFormatting)
+  get('reset-style-element').addEventListener('click', () => {
+    const type = get('style-slide').value
+    const prefix = get('style-element').value
+    const defaults = presentation.defaults(type)
+    const changes = Object.fromEntries(textAppearanceFields.map(([suffix]) => `${prefix}${suffix}`)
+      .filter(key => Object.hasOwn(defaults, key)).map(key => [key, defaults[key]]))
+    drafts[type] = { ...(drafts[type] || defaults), ...changes }
+    if (type === 'prayer' && type === currentType) {
+      editors.bodyEn.updatePrayerStyle(drafts[type])
+      editors.bodyZh.updatePrayerStyle(drafts[type])
+    }
+    if (type === currentType) {
+      readEditorDraft(false)
+      scheduleDraftPreview()
+    } else revision++
+    if (savesAutomatically(type)) scheduleSlideSave(type, latestShared())
+    else if (type === currentType) scheduleDraftStatus()
+    showTextFormatting()
+    scheduleAppearancePreview()
+  })
   function preview() {
     const data = presentation.slideForOutput(slideDraft(currentType), drafts.service)
     const deck = googleSlidesDeck(data)
@@ -1524,7 +1637,6 @@ window.initServiceControls = function (bindLiveControls) {
     const custom = presentation.isCustomSlide(currentType)
     i18n.setAttribute(get('bodyZh'), 'placeholder', custom ? 'placeholders.bodyEn' : 'placeholders.bodyZh')
     for (const [key, [kind]] of Object.entries(definitions)) {
-      if (key === 'textSize') continue
       const input = get(key)
       if (kind === 'textarea') {
         if (fields.includes(key)) editors[key].load(data)
@@ -1600,9 +1712,7 @@ window.initServiceControls = function (bindLiveControls) {
         return reportError(fromEditor ? 'output.notUpdated' : 'output.notShown', { error: t('output.invalidWebsite') })
       }
     }
-    if (!fitsProjector(data)) {
-      return reportError(fromEditor ? 'output.notUpdatedOverflow' : 'output.notShownOverflow')
-    }
+    const overflow = !fitsProjector(data)
     if (!window.electronAPI?.sendVerse) {
       return reportError('output.unavailable')
     }
@@ -1623,6 +1733,7 @@ window.initServiceControls = function (bindLiveControls) {
       const result = await window.electronAPI.sendVerse(data, { selectedType, onlyIfLive: fromEditor, automated })
       if (!result?.ok) throw new Error(result?.error || t('output.notAccepted'))
       markLive(data, selectedType)
+      if (overflow) outputStatus('output.overflowWarning')
       const draftChanged = revision !== sentRevision
       if (!fromEditor && !automated && !queuedOutput && isGoogleSlides && !draftChanged && !hiddenSlides.has(data.type)) {
         if (currentType !== data.type) {
@@ -1682,10 +1793,7 @@ window.initServiceControls = function (bindLiveControls) {
         return
       }
     }
-    if (!(draft?.fits ?? preview())) {
-      slideError('editor.notUpdatedOverflow')
-      return
-    }
+    if (!draft) preview()
     updateLiveDraft(draft?.data ?? slideDraft(currentType))
   }
   get('update-slide').addEventListener('click', updateCurrentSlide)
@@ -1955,6 +2063,7 @@ window.initServiceControls = function (bindLiveControls) {
     const ratio = get('preview-shape').value === 'auto' ? projectorShape : get('preview-shape').value
     get('preview-slide').parentElement.style.aspectRatio = ratio
     get('appearance-frame').style.aspectRatio = ratio
+    get('appearance-frame').style.setProperty('--appearance-ratio', ratio)
     preview()
   }
   get('preview-shape').addEventListener('change', () => {
@@ -2059,7 +2168,8 @@ window.initServiceControls = function (bindLiveControls) {
     }
   })
   window.electronAPI?.onYouTubeState?.(data => {
-    if (data && data.type === youtubeEditorSlide?.type && data.url === youtubeEditorSlide?.websiteUrl &&
+    const target = youtubeTarget()
+    if (data && data.type === target?.type && data.url === target?.websiteUrl &&
         youtubeMatchesLive() && canPreviewYouTube() && Number.isSafeInteger(data.generation) && data.player &&
         (youtubeGeneration === null || data.generation >= youtubeGeneration)) {
       youtubeLastPush = Date.now()
@@ -2124,8 +2234,8 @@ window.initServiceControls = function (bindLiveControls) {
   }
   const refitDraftPreview = createPreviewRefitter(get('preview-slide').parentElement, get('preview-slide'), 'layout-warning')
   const refitAppearancePreview = createPreviewRefitter(get('appearance-frame'), get('appearance-slide'), 'appearance-fit-warning')
-  new ResizeObserver(() => refitDraftPreview(true)).observe(get('preview-slide').parentElement)
-  new ResizeObserver(() => refitAppearancePreview(true)).observe(get('appearance-frame'))
+  new ResizeObserver(() => refitDraftPreview()).observe(get('preview-slide').parentElement)
+  new ResizeObserver(() => refitAppearancePreview()).observe(get('appearance-frame'))
   function tickWelcomePreview(id, redraw) {
     const canvas = get(id)
     if (canvas.getClientRects().length && presentation.updateWelcomeClock(canvas, slideDraft('welcome'))) redraw()
@@ -2153,6 +2263,7 @@ window.initServiceControls = function (bindLiveControls) {
     refreshDraftSaveStatus()
     save()
     renderSlidePickers()
+    selectStyleSlide(get('style-slide').value, get('style-element').value)
     updateGoogleSlidesPanel()
     updateYouTubePanel()
     i18n.setText(get('editor-title'), 'editor.titleFor', { label: labelFor(currentType) })

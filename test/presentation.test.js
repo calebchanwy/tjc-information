@@ -664,6 +664,122 @@ test('inline hymn and Bible labels align visible glyph bottoms without stretchin
   }
 })
 
+test('footer alignment uses rendered baselines and excludes punctuation from visible letter height', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../src/presentation.js'), 'utf8')
+  const measured = []
+  const english = { textContent: 'Turn Off/Silence', appendChild() {} }
+  const chinese = { textContent: '請靜音', style: { fontSize: '' }, appendChild() {} }
+  english.parentElement = { querySelector: () => chinese }
+  let markers = 0
+  const context = vm.createContext({
+    opticalContexts: new WeakMap(), pairedFontSizes: new WeakMap(),
+    getComputedStyle: () => ({ fontStyle: 'normal', fontWeight: '400', fontSize: '10px', fontFamily: 'Arial' })
+  })
+  vm.runInContext(source.slice(source.indexOf('  function matchBilingualHeights('), source.indexOf('  function fit(host)')), context)
+  const host = {
+    ownerDocument: { createElement: tag => tag === 'canvas' ? { getContext: () => ({
+      measureText: text => {
+        measured.push(text)
+        return { actualBoundingBoxAscent: 8, actualBoundingBoxDescent: 0 }
+      }
+    }) } : {
+      style: {},
+      getBoundingClientRect: () => ({ bottom: ++markers % 2 ? 100 : 104, height: 2 }),
+      remove() {}
+    } },
+    querySelectorAll: selector => selector === '.reminder-en' ? [english] : []
+  }
+  context.matchBilingualHeights(host)
+  assert.equal(measured[0], 'Turn OffSilence')
+  assert.equal(chinese.style.fontSize, '10px')
+  assert.equal(chinese.style.top, '-2px')
+  context.matchBilingualHeights(host)
+  assert.equal(chinese.style.fontSize, '10px')
+  assert.equal(chinese.style.top, '-2px')
+})
+
+test('Chinese titles receive a six percent optical increase without changing body text', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../src/presentation.js'), 'utf8')
+  for (const name of ['slide-title', 'service-title', 'slide-heading', 'body']) {
+    const chinese = { textContent: '中文', style: { fontSize: '' } }
+    const english = { textContent: 'Title', parentElement: {
+      querySelector: () => chinese, classList: { contains: value => value === name }
+    } }
+    const context = vm.createContext({
+      opticalContexts: new WeakMap(), pairedFontSizes: new WeakMap(),
+      getComputedStyle: () => ({ fontStyle: 'normal', fontWeight: '600', fontSize: '30px', fontFamily: 'Arial' })
+    })
+    vm.runInContext(source.slice(source.indexOf('  function matchBilingualHeights('), source.indexOf('  function fit(host)')), context)
+    const host = {
+      ownerDocument: { createElement: () => ({ getContext: () => ({
+        measureText: () => ({ actualBoundingBoxAscent: 20, actualBoundingBoxDescent: 0 })
+      }) }) },
+      querySelectorAll: selector => selector === '.english-line' ? [english] : []
+    }
+    context.matchBilingualHeights(host)
+    assert.equal(chinese.style.fontSize, `${30 * (name === 'body' ? 1 : 1.06)}px`)
+  }
+})
+
+test('a fitted heading is checked against its relocated divider, not its original position', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../src/presentation.js'), 'utf8')
+  const title = {
+    textContent: 'HYMNAL 詩頌', classList: { contains: () => false },
+    getBoundingClientRect: () => ({ bottom: 64 })
+  }
+  const rule = {
+    hidden: false, style: { top: '' },
+    getBoundingClientRect: () => ({ top: parseFloat(rule.style.top) || 54 })
+  }
+  const content = { style: {}, hidden: false }
+  let contentOverflows = false
+  const host = {
+    parentElement: { clientWidth: 720, clientHeight: 405 },
+    style: {}, className: 'slide-canvas slide-hymnal',
+    classList: { contains: () => false },
+    getBoundingClientRect: () => ({ top: 0 }),
+    querySelector: selector => selector === '.slide-title, .slide-heading, .service-title' ? title
+      : selector === '.slide-rule' ? rule : selector === '.slide-content' ? content : null,
+    querySelectorAll: selector => selector.startsWith('.slide-content,') ? [content] : []
+  }
+  const context = vm.createContext({
+    matchHeadingHeights() {}, matchBilingualHeights() {}, fitFontSize() {}, fitContentFont() {},
+    titleInkBottom: () => 55, overflows: node => node === content && contentOverflows
+  })
+  vm.runInContext(source.slice(source.indexOf('  function fit(host)'), source.indexOf('  const api =')), context)
+  assert.equal(context.fit(host), true)
+  assert.equal(rule.style.top, '67px')
+  assert.equal(content.style.top, '81px')
+  assert.equal(context.fit(host), true)
+  contentOverflows = true
+  assert.equal(context.fit(host), false)
+})
+
+test('bilingual matching preserves independent Chinese and English size choices', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../src/presentation.js'), 'utf8')
+  for (const [enScale, zhScale] of [[1, 2], [2, 1], [1, .5]]) {
+    const chinese = { textContent: '詩頌', scale: zhScale, style: { fontSize: '' } }
+    const english = { textContent: 'HYMNAL', scale: enScale, parentElement: {
+      querySelector: () => chinese, classList: { contains: name => name === 'slide-heading' }
+    } }
+    const context = vm.createContext({
+      opticalContexts: new WeakMap(), pairedFontSizes: new WeakMap(),
+      getComputedStyle: node => ({ fontStyle: 'normal', fontWeight: '600',
+        fontSize: node.style?.fontSize || `${20 * node.scale}px`, fontFamily: 'Arial',
+        getPropertyValue: () => String(node.scale) })
+    })
+    vm.runInContext(source.slice(source.indexOf('  function matchBilingualHeights('), source.indexOf('  function fit(host)')), context)
+    const host = {
+      ownerDocument: { createElement: () => ({ getContext: () => ({
+        measureText: text => ({ actualBoundingBoxAscent: text === 'HYMNAL' ? 20 * enScale : 20 * zhScale, actualBoundingBoxDescent: 0 })
+      }) }) },
+      querySelectorAll: selector => selector === '.english-line' ? [english] : []
+    }
+    context.matchBilingualHeights(host)
+    assert.equal(parseFloat(chinese.style.fontSize), 20 * zhScale * 1.06)
+  }
+})
+
 test('hymns labels use the same optical sizing as Bible verse labels', () => {
   for (const type of ['hymns', 'bible']) {
     const h = makeHost()

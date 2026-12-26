@@ -1104,7 +1104,10 @@
         const metrics = node => {
           const style = getComputedStyle(node)
           context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
-          return context.measureText(node.textContent.trim())
+          const text = node.textContent.trim()
+          // The footer slash extends below the letters; do not size Chinese against punctuation.
+          return context.measureText(englishSelector === '.reminder-en'
+            ? text.replace(/[^\p{L}\p{N}\s]/gu, '') : text)
         }
         const englishMetrics = metrics(english)
         const chineseMetrics = metrics(chinese)
@@ -1112,13 +1115,38 @@
         const chineseHeight = chineseMetrics.actualBoundingBoxAscent + chineseMetrics.actualBoundingBoxDescent
         if (englishHeight > 0 && chineseHeight > 0) {
           const original = chinese.style.fontSize
-          const size = parseFloat(getComputedStyle(chinese).fontSize) * englishHeight / chineseHeight
+          const title = english.parentElement.classList?.contains('slide-title')
+            || english.parentElement.classList?.contains('service-title')
+            || english.parentElement.classList?.contains('slide-heading')
+          const englishStyle = getComputedStyle(english)
+          const chineseStyle = getComputedStyle(chinese)
+          const englishScale = parseFloat(englishStyle.getPropertyValue?.('--field-scale')) || 1
+          const chineseScale = parseFloat(chineseStyle.getPropertyValue?.('--field-scale')) || 1
+          const size = parseFloat(chineseStyle.fontSize) * englishHeight / chineseHeight
+            * chineseScale / englishScale * (title ? 1.06 : 1)
           chinese.style.fontSize = `${size}px`
           pairedFontSizes.set(chinese, { original, applied: chinese.style.fontSize })
           if (englishSelector === '.fixed-label-en' || englishSelector === '.reminder-en') {
             const adjusted = metrics(chinese)
             chinese.style.position = 'relative'
             chinese.style.top = `${englishMetrics.actualBoundingBoxDescent - adjusted.actualBoundingBoxDescent}px`
+            if (englishSelector === '.reminder-en' && host.ownerDocument.createElement && english.appendChild) {
+              chinese.style.top = '0px'
+              const baseline = node => {
+                const marker = host.ownerDocument.createElement('span')
+                marker.style.cssText = 'display:inline-block;width:0;height:1px;vertical-align:baseline;padding:0;margin:0;border:0'
+                node.appendChild(marker)
+                const bounds = marker.getBoundingClientRect()
+                marker.remove()
+                return { bottom: bounds.bottom, scale: bounds.height }
+              }
+              const en = baseline(english)
+              const zh = baseline(chinese)
+              if (zh.scale > 0) {
+                chinese.style.top = `${(en.bottom + englishMetrics.actualBoundingBoxDescent * en.scale
+                  - zh.bottom - adjusted.actualBoundingBoxDescent * zh.scale) / zh.scale}px`
+              }
+            }
           }
         }
       }
@@ -1235,7 +1263,7 @@
       matchBilingualHeights(host)
     }
     const titleFits = !title || (rule
-      ? title.getBoundingClientRect().bottom <= titleLimit
+      ? rule.hidden || titleInkBottom(title, scale) <= rule.getBoundingClientRect().top
       : !serviceTitle || !titleOverflows())
     return titleFits && !communionBodies.some(overflows) &&
       !Array.from(host.querySelectorAll('.slide-content, .bilingual, .bible-numbers, .device-banner, .slide-reminder, .clock-date, .slide-service-label, .clock-time, .welcome-sidebar, .welcome-reminder, .welcome-clock, .welcome-next-service')).some(node => !node.hidden && overflows(node))

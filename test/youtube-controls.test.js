@@ -13,6 +13,7 @@ function harness() {
     if (!elements.has(id)) elements.set(id, {
       hidden: false, disabled: false, listeners: {}, attributes: {},
       addEventListener(name, callback) { this.listeners[name] = callback },
+      after(node) { node.placedAfter = this },
       removeAttribute(name) { delete this.attributes[name] },
       hasAttribute(name) { return name in this.attributes },
       set src(value) { this.attributes.src = value },
@@ -53,7 +54,7 @@ function harness() {
     clearTimeout: id => timers.delete(id)
   })
   const source = fs.readFileSync(path.join(__dirname, '../src/tabs/service-controls.js'), 'utf8')
-  vm.runInContext(source.slice(source.indexOf('  function youtubeMatchesLive()'),
+  vm.runInContext(source.slice(source.indexOf('  function youtubeTarget()'),
     source.indexOf('  function googleSlidesPreviewStatus(')), context)
   reportPreview = state => {
     context.youtubePreviewState = state
@@ -67,12 +68,14 @@ function harness() {
   return { context, get, timers, api, commands, previewCommands, url, reportPreview, advance: ms => { now += ms } }
 }
 
-test('YouTube preview is muted, synchronized and controlled only for the selected live slide', async () => {
+test('YouTube controls follow the live slide independently of editor selection', async () => {
   const h = harness()
   h.context.selectYouTubeEditor({ type: 'requests', embedWebsite: true, websiteUrl: h.url })
   assert.equal(h.get('youtube-controls').hidden, false)
-  assert.equal(h.get('youtube-status').text, 'youtube.notLive')
-  assert.equal(h.timers.size, 0)
+  h.context.updateYouTubePanel()
+  assert.equal(h.get('youtube-controls').placedAfter, h.get('editor-slide-picker'))
+  assert.equal(h.get('youtube-status').text, 'youtube.waiting')
+  assert.equal(h.timers.size, 1)
   await h.context.controlYouTube('pause')
   assert.equal(h.commands.length, 0)
   h.context.selectYouTubeEditor({ type: 'announcements', embedWebsite: true, websiteUrl: h.url })
@@ -87,6 +90,9 @@ test('YouTube preview is muted, synchronized and controlled only for the selecte
   assert.equal(h.get('youtube-status').text, 'youtube.state1')
   assert.equal(h.get('youtube-play').disabled, true)
   assert.equal(h.get('youtube-pause').disabled, false)
+  h.context.selectYouTubeEditor({ type: 'bible' })
+  assert.equal(h.get('youtube-controls').hidden, false)
+  assert.equal(h.get('youtube-preview').hidden, false)
   await h.context.controlYouTube('pause')
   assert.deepEqual(h.commands[0], ['announcements', h.url, 'pause', 1])
   assert.deepEqual(h.previewCommands.at(-1), ['pause', 1])
@@ -104,6 +110,8 @@ test('YouTube preview rejects obsolete state and exposes errors without controll
   let resolve
   h.api.getYouTubeState = () => new Promise(done => { resolve = done })
   const pending = h.context.refreshYouTubePreview()
+  h.context.liveType = 'blank'
+  h.context.liveSlide = { type: 'blank' }
   h.context.selectYouTubeEditor({ type: 'requests', embedWebsite: true, websiteUrl: h.url })
   resolve({ ok: true, generation: 1, player: { ready: true, state: 1, error: null } })
   await pending
@@ -111,6 +119,8 @@ test('YouTube preview rejects obsolete state and exposes errors without controll
   assert.equal(h.get('youtube-status').text, 'youtube.notLive')
   assert.equal(h.get('youtube-pause').disabled, true)
   h.context.selectYouTubeEditor({ type: 'announcements', embedWebsite: true, websiteUrl: h.url })
+  h.context.liveType = 'announcements'
+  h.context.liveSlide = { type: 'announcements', embedWebsite: true, websiteUrl: h.url }
   h.api.getYouTubeState = async () => ({ ok: false, error: 'state failed' })
   await h.context.refreshYouTubePreview()
   assert.equal(h.get('youtube-status').text, 'youtube.previewError')
@@ -127,6 +137,21 @@ test('YouTube preview rejects obsolete state and exposes errors without controll
   await h.context.controlYouTube('play')
   assert.equal(h.get('youtube-error').text, 'youtube.commandError')
   assert.equal(h.get('youtube-error').params.error, 'rejected')
+})
+
+test('a live YouTube slide exposes controls without ever being selected for editing', async () => {
+  const h = harness()
+  h.context.updateYouTubePanel(true)
+  assert.equal(h.get('youtube-controls').hidden, false)
+  await h.context.refreshYouTubePreview()
+  await h.context.controlYouTube('pause')
+  assert.deepEqual(h.commands[0], ['announcements', h.url, 'pause', 1])
+  h.context.liveType = 'blank'
+  h.context.liveSlide = { type: 'blank' }
+  h.context.updateYouTubePanel(true)
+  assert.equal(h.get('youtube-controls').hidden, true)
+  assert.equal(h.get('youtube-preview').src, undefined)
+  assert.equal(h.get('youtube-pause').disabled, true)
 })
 
 test('preview corrects significant drift without loops or unnecessary seeks', async () => {

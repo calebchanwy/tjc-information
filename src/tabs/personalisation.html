@@ -1,8 +1,9 @@
 <section data-tab-panel="Personalisation" class="tab-panel hidden">
-  <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-    <h2 class="text-xl font-semibold text-slate-900" data-i18n="appearance.title">Slide appearance</h2>
-    <div class="appearance-workspace mt-4">
+  <div class="control-card personalisation-card">
+    <h2 data-i18n="appearance.title">Slide appearance</h2>
+    <div class="appearance-workspace">
       <div class="appearance-controls">
+        <div class="appearance-targets">
         <label class="control-field" for="style-slide">
           <span class="appearance-label">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v13H3zM8 21h8m-4-4v4"/></svg>
@@ -10,8 +11,6 @@
           </span>
           <select id="style-slide"></select>
         </label>
-        <div id="draft-formatting"></div>
-        <section class="appearance-text" aria-label="Text appearance" data-i18n-aria-label="appearance.text">
           <label class="control-field" for="style-element">
             <span class="appearance-label">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
@@ -19,15 +18,27 @@
             </span>
             <select id="style-element"></select>
           </label>
+        </div>
+        <section class="appearance-text" aria-label="Text appearance" data-i18n-aria-label="appearance.text">
           <div id="text-formatting" class="appearance-fields"></div>
         </section>
+        <details class="appearance-advanced">
+          <summary data-i18n="appearance.more">More formatting</summary>
+          <div id="appearance-spacing" class="appearance-fields"></div>
+        </details>
+        <div class="control-actions appearance-reset-actions">
+          <button id="reset-style-element" type="button" data-i18n="appearance.resetElement">Reset text element</button>
+        </div>
         <p id="style-status" class="control-status" role="status" aria-live="polite"></p>
       </div>
       <section class="appearance-preview" aria-labelledby="appearance-preview-title">
         <h3 id="appearance-preview-title" class="font-semibold" data-i18n="preview.title">Preview</h3>
-        <p id="appearance-embed-note" class="control-help" data-i18n="appearance.embedNote" hidden>Text styles don’t affect the embedded website.</p>
-        <div id="appearance-frame" class="slide-frame"><div id="appearance-slide"></div></div>
-        <p id="appearance-fit-warning" class="control-status warning" role="status"></p>
+        <div class="appearance-stage">
+          <div id="appearance-frame" class="slide-frame" inert aria-hidden="true"><div id="appearance-slide"></div></div>
+        </div>
+        <div class="appearance-preview-notes">
+          <p id="appearance-fit-warning" class="control-status warning" role="status"></p>
+        </div>
       </section>
     </div>
   </div>
