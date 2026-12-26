@@ -145,6 +145,7 @@ test('hidden draft previews stay dirty and render the latest draft after the adm
     i18n: { setText() {} },
     scheduleGoogleSlidesPreview() {},
     scheduleYouTubePreview() {},
+    scheduleAppearancePreview() {},
     document: {
       hidden: false,
       addEventListener: (name, callback) => { events[name] = callback }
@@ -167,6 +168,66 @@ test('hidden draft previews stay dirty and render the latest draft after the adm
   timers.shift()()
   assert.deepEqual(rendered, [{ node: canvas, bodyEn: 'newest draft' }])
   assert.equal(context.draftPreviewDirty, false)
+})
+
+test('opening Personalisation renders its initially hidden preview and refreshes it on return', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../src/tabs/service-controls.js'), 'utf8')
+  const frames = []
+  const events = {}
+  const rendered = []
+  const fitted = []
+  let visible = false
+  let draft = { type: 'bible', titleEn: 'Initial title' }
+  const canvas = {}
+  const elements = {
+    'appearance-frame': { getClientRects: () => visible ? [{}] : [] },
+    'appearance-slide': canvas,
+    'style-slide': { value: 'bible' },
+    'appearance-embed-note': {},
+    'appearance-fit-warning': {}
+  }
+  const context = vm.createContext({
+    appearancePreviewFrame: null,
+    draftPreviewDirty: false,
+    requestAnimationFrame: callback => { frames.push(callback); return frames.length },
+    get: id => elements[id],
+    slideDraft: () => draft,
+    presentation: {
+      render: (node, data) => rendered.push({ node, ...data }),
+      fit: node => { fitted.push(node); return true }
+    },
+    i18n: { setText() {} },
+    scheduleGoogleSlidesPreview() {},
+    scheduleYouTubePreview() {},
+    document: { addEventListener: (name, callback) => { events[name] = callback } }
+  })
+  const schedulerStart = source.indexOf('  function scheduleAppearancePreview()')
+  const previewStart = source.indexOf('  function previewAppearance()')
+  const eventsStart = source.indexOf("  document.addEventListener('admin-tab-change'")
+  vm.runInContext(source.slice(schedulerStart, source.indexOf('  function createPreviewRefitter(', schedulerStart)), context)
+  vm.runInContext(source.slice(previewStart, source.indexOf("  get('style-slide').addEventListener", previewStart)), context)
+  vm.runInContext(source.slice(eventsStart, source.indexOf('  document.fonts.ready.then', eventsStart)), context)
+
+  context.previewAppearance()
+  assert.equal(rendered.length, 0)
+  visible = true
+  events['admin-tab-change']()
+  events['admin-tab-change']()
+  assert.equal(frames.length, 1)
+  frames.shift()()
+  assert.equal(rendered[0].titleEn, 'Initial title')
+  assert.deepEqual(fitted, [canvas])
+
+  visible = false
+  draft = { type: 'bible', titleEn: 'Updated title' }
+  events['admin-tab-change']()
+  frames.shift()()
+  assert.equal(rendered.length, 1)
+  visible = true
+  events['admin-tab-change']()
+  frames.shift()()
+  assert.equal(rendered[1].titleEn, 'Updated title')
+  assert.equal(fitted.length, 2)
 })
 
 test('editor expansion refreshes only a dirty draft preview', () => {

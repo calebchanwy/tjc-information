@@ -2166,6 +2166,7 @@ window.initServiceControls = function (bindLiveControls) {
     scheduleGoogleSlidesPreview()
     scheduleYouTubePreview()
     if (draftPreviewDirty) scheduleDraftPreview()
+    scheduleAppearancePreview()
   })
   document.fonts.ready.then(() => {
     refitDraftPreview()
