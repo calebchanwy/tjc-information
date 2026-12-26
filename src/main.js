@@ -477,6 +477,16 @@ ipcMain.handle('app:open-github-project', async event => {
   await shell.openExternal('https://github.com/calebchanwy/tjc-information')
 })
 
+ipcMain.handle('app:open-user-guide', async event => {
+  if (!isAdminFrame(event)) throw new Error('Only the admin window can open the user guide.')
+  await shell.openExternal('https://calebchanwy.github.io/tjc-information/')
+})
+
+ipcMain.handle('app:report-issue', async event => {
+  if (!isAdminFrame(event)) throw new Error('Only the admin window can report an issue.')
+  await shell.openExternal('https://github.com/calebchanwy/tjc-information/issues/new/choose')
+})
+
 ipcMain.handle('verse:update', async (event, data, options) => {
   if (!adminWindow || adminWindow.isDestroyed() || event.sender !== adminWindow.webContents) {
     return { ok: false, error: 'Only the admin window can update the projector.' }

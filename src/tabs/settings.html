@@ -1,5 +1,30 @@
 <section data-tab-panel="Settings" class="tab-panel hidden">
   <div class="settings-workspace">
+    <section class="control-card app-settings-card" aria-labelledby="app-updates-title">
+      <h2 id="app-updates-title" data-i18n="settings.appUpdates">App updates</h2>
+      <div class="app-info">
+        <p class="app-version-info"><span data-i18n="settings.appVersion">Version:</span> <span id="app-version" aria-live="polite" data-i18n="settings.loading">Loading…</span> <strong id="app-edition" class="app-edition-badge"></strong></p>
+        <div class="control-actions app-update-actions">
+          <button id="check-app-update" type="button" class="primary" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M6 7a7 7 0 0 1 12-1l2 2M4 16l2 2a7 7 0 0 0 12-1"/></svg><span data-i18n="settings.checkUpdates">Check for updates</span></button>
+          <button id="download-app-update" type="button" class="primary" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg><span data-i18n="settings.downloadUpdate">Download from GitHub</span></button>
+        </div>
+      </div>
+      <p id="app-update-status" class="control-status" role="status"></p>
+      <div class="control-actions app-help-actions">
+        <a id="app-guide-link" class="app-help-link" href="https://calebchanwy.github.io/tjc-information/" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v16M3 4h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5v16h-5a4 4 0 0 0-4 1 4 4 0 0 0-4-1H3z"/></svg><span data-i18n="settings.userGuide">User guide</span></a>
+        <a id="app-issue-link" class="app-help-link" href="https://github.com/calebchanwy/tjc-information/issues/new/choose" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v5m0 3h.01M10 4 2 18a1 1 0 0 0 1 2h18a1 1 0 0 0 1-2L14 4a2 2 0 0 0-4 0z"/></svg><span data-i18n="settings.reportIssue">Report an issue</span></a>
+        <a id="app-github-link" class="app-help-link" href="https://github.com/calebchanwy/tjc-information" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 6-6 6 6 6m8-12 6 6-6 6M14 3l-4 18"/></svg><span data-i18n="settings.github">GitHub project</span></a>
+      </div>
+      <p id="app-github-status" class="control-status error" role="status" aria-live="polite"></p>
+      <div id="settings-backups" hidden>
+        <h3 data-i18n="settings.backups">Slides and settings</h3>
+        <div class="control-actions">
+          <button id="backup-settings" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg><span data-i18n="settings.backup">Back up</span></button>
+          <button id="restore-settings" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M4 16v5h16v-5"/></svg><span data-i18n="settings.restore">Restore from file</span></button>
+        </div>
+        <p id="backup-status" class="control-status" role="status"></p>
+      </div>
+    </section>
     <section id="integration-settings" hidden class="control-card" aria-labelledby="integration-title">
       <h2 id="integration-title" data-i18n="integrations.title">Integrations</h2>
       <p class="control-help" data-i18n="integrations.help">Enable an integration to add it to the sidebar. Choose Configure to connect. Disabling it disconnects the device.</p>
@@ -114,26 +139,5 @@
       </label>
     </section>
 
-    <section class="control-card" aria-labelledby="app-updates-title">
-      <h2 id="app-updates-title" data-i18n="settings.appUpdates">App updates</h2>
-      <div class="app-info">
-        <p><span data-i18n="settings.appVersion">Version:</span> <span id="app-version" aria-live="polite" data-i18n="settings.loading">Loading…</span> <strong id="app-edition"></strong></p>
-        <a id="app-github-link" class="app-project-link" href="https://github.com/calebchanwy/tjc-information" target="_blank" rel="noopener noreferrer" data-i18n="settings.github">GitHub project</a>
-      </div>
-      <p id="app-github-status" class="control-status error" role="status" aria-live="polite"></p>
-      <div class="control-actions">
-        <button id="check-app-update" type="button" class="primary" disabled data-i18n="settings.checkUpdates">Check for updates</button>
-        <button id="download-app-update" type="button" class="primary" hidden data-i18n="settings.downloadUpdate">Download from GitHub</button>
-      </div>
-      <p id="app-update-status" class="control-status" role="status"></p>
-      <div id="settings-backups" hidden>
-        <h3 data-i18n="settings.backups">Slides and settings</h3>
-        <div class="control-actions">
-          <button id="backup-settings" type="button" data-i18n="settings.backup">Back up</button>
-          <button id="restore-settings" type="button" data-i18n="settings.restore">Restore from file</button>
-        </div>
-        <p id="backup-status" class="control-status" role="status"></p>
-      </div>
-    </section>
   </div>
 </section>

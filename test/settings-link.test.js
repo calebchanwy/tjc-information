@@ -4,19 +4,49 @@ const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
 
-test('settings opens the GitHub project in the browser and reports failures', async () => {
+test('app settings groups updates, help and backups without spreading links across the card', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../src/tabs/settings.html'), 'utf8')
+  const css = fs.readFileSync(path.join(__dirname, '../src/styles/presentation.css'), 'utf8')
+  assert.match(html, /class="settings-workspace">\s*<section class="control-card app-settings-card"/)
+  assert.equal([...html.matchAll(/id="app-updates-title"/g)].length, 1)
+  assert.match(css, /\.settings-workspace > \.app-settings-card\s*\{ grid-column: 1 \/ -1; \}/)
+  assert.match(html, /class="app-info">[\s\S]*class="app-version-info"[\s\S]*class="control-actions app-update-actions"/)
+  const help = html.match(/class="control-actions app-help-actions">([\s\S]*?)<\/div>/)[1]
+  for (const id of ['app-guide-link', 'app-issue-link', 'app-github-link']) {
+    assert.match(help, new RegExp(`id="${id}" class="app-help-link"`))
+  }
+  assert.match(css, /\.app-info\s*\{[^}]*flex-wrap: wrap;[^}]*align-items: center;/)
+  assert.doesNotMatch(css, /\.app-info\s*\{[^}]*justify-content: space-between/)
+  assert.match(css, /\.app-settings-card #settings-backups\s*\{[^}]*border-top:/)
+  assert.match(css, /\.app-settings-card \.control-status:empty\s*\{ display: none; \}/)
+  assert.match(css, /\.settings-workspace \.app-help-actions\s*\{[^}]*grid-template-columns: repeat\(auto-fit/)
+  for (const id of ['check-app-update', 'download-app-update', 'app-guide-link', 'app-issue-link',
+    'app-github-link', 'backup-settings', 'restore-settings']) {
+    assert.match(html, new RegExp(`id="${id}"[^>]*><svg[^>]*aria-hidden="true"[\\s\\S]*?<span data-i18n=`))
+  }
+})
+
+test('settings opens project and guide links in the browser and reports failures', async () => {
   const elements = {}
   for (const id of ['app-version', 'check-app-update', 'download-app-update', 'app-update-status',
     'language-select', 'primary-language', 'secondary-language',
-    'app-github-link', 'app-github-status', 'projector-monitor', 'apply-projector-monitor', 'projector-monitor-status']) {
+    'app-github-link', 'app-guide-link', 'app-issue-link', 'app-github-status', 'projector-monitor', 'apply-projector-monitor', 'projector-monitor-status']) {
     elements[id] = { textContent: '', dataset: {}, classList: { toggle() {} }, addEventListener(name, callback) { this[name] = callback } }
     elements[id].options = []
     elements[id].add = option => elements[id].options.push(option)
   }
   let shouldFail = false
   let opened = 0
+  let guidesOpened = 0
+  let issuesOpened = 0
   const window = { electronAPI: { openGitHubProject: async () => {
     opened++
+    if (shouldFail) throw new Error('Browser unavailable')
+  }, openUserGuide: async () => {
+    guidesOpened++
+    if (shouldFail) throw new Error('Browser unavailable')
+  }, reportIssue: async () => {
+    issuesOpened++
     if (shouldFail) throw new Error('Browser unavailable')
   } } }
   const listeners = {}
@@ -58,7 +88,21 @@ test('settings opens the GitHub project in the browser and reports failures', as
   assert.equal(prevented, true)
   assert.equal(opened, 1)
   assert.equal(elements['app-github-status'].textContent, '')
+  prevented = false
+  await elements['app-guide-link'].click(event)
+  assert.equal(prevented, true)
+  assert.equal(guidesOpened, 1)
+  assert.equal(elements['app-github-status'].textContent, '')
+  prevented = false
+  await elements['app-issue-link'].click(event)
+  assert.equal(prevented, true)
+  assert.equal(issuesOpened, 1)
+  assert.equal(elements['app-github-status'].textContent, '')
   shouldFail = true
   await elements['app-github-link'].click(event)
+  assert.match(elements['app-github-status'].textContent, /Unable to open the browser/)
+  await elements['app-guide-link'].click(event)
+  assert.match(elements['app-github-status'].textContent, /Unable to open the browser/)
+  await elements['app-issue-link'].click(event)
   assert.match(elements['app-github-status'].textContent, /Unable to open the browser/)
 })

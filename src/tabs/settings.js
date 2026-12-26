@@ -134,16 +134,20 @@ window.initSettings = function () {
   const i18n = window.I18n
   initAppUpdates()
   initBackups()
-  const githubLink = document.getElementById('app-github-link')
   const githubStatus = document.getElementById('app-github-status')
-  if (window.electronAPI?.openGitHubProject) {
-    githubLink.addEventListener('click', async event => {
+  for (const [id, open] of [
+    ['app-github-link', window.electronAPI?.openGitHubProject],
+    ['app-guide-link', window.electronAPI?.openUserGuide],
+    ['app-issue-link', window.electronAPI?.reportIssue]
+  ]) {
+    if (!open) continue
+    document.getElementById(id).addEventListener('click', async event => {
       event.preventDefault()
       i18n.setText(githubStatus, '')
       try {
-        await window.electronAPI.openGitHubProject()
+        await open()
       } catch (error) {
-        console.error('Unable to open GitHub project', error)
+        console.error('Unable to open help link', error)
         i18n.setText(githubStatus, 'settings.githubOpenFailed')
       }
     })

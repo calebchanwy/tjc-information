@@ -363,6 +363,8 @@
     "settings.autofillBooks": "Auto-fill Bible book names in the other language",
     "settings.updateOnEnter": "Use Enter to update the live slide outside Bible fields",
     "settings.github": "GitHub project",
+    "settings.userGuide": "User guide",
+    "settings.reportIssue": "Report an issue",
     "settings.githubOpenFailed": "Unable to open the browser. Please try again.",
     "settings.appUpdates": "App updates",
     "settings.backups": "Slides and settings",

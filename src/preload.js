@@ -45,6 +45,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   checkForAppUpdate: () => ipcRenderer.invoke('app:check-for-update'),
   downloadAppUpdate: () => ipcRenderer.invoke('app:download-update'),
   openGitHubProject: () => ipcRenderer.invoke('app:open-github-project'),
+  openUserGuide: () => ipcRenderer.invoke('app:open-user-guide'),
+  reportIssue: () => ipcRenderer.invoke('app:report-issue'),
   getProjectorMonitors: () => ipcRenderer.invoke('projector:monitors'),
   selectProjectorMonitor: (id) => ipcRenderer.invoke('projector:select-monitor', id),
   onProjectorMonitors: (cb) => ipcRenderer.on('projector:monitors', (event, state) => cb(state)),

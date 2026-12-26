@@ -363,6 +363,8 @@
     "settings.autofillBooks": "自動填入另一種語言的書卷名稱",
     "settings.updateOnEnter": "在經文以外的欄位按 Enter 更新投影畫面",
     "settings.github": "GitHub 專案",
+    "settings.userGuide": "使用指南",
+    "settings.reportIssue": "回報問題",
     "settings.githubOpenFailed": "無法開啟瀏覽器。請再試一次。",
     "settings.appUpdates": "應用程式更新",
     "settings.backups": "投影片與設定",

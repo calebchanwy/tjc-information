@@ -505,7 +505,10 @@ html:has(> .admin-page) { height: 100%; overflow: hidden; }
 .app-project-link { color: #23356f; text-decoration: underline; overflow-wrap: anywhere; }
 .app-project-link:focus-visible { outline: 2px solid #2b3b76; outline-offset: 3px; }
 .control-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
-.control-actions button { min-height: 39px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px 14px; font-size: 14px; }
+.control-actions button, .control-actions .app-help-link { min-height: 39px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px 14px; font-size: 14px; }
+.app-help-link { display: inline-flex; align-items: center; justify-content: center; color: #23356f; background: white; text-decoration: none; }
+.app-help-link:hover { background: #f1f5f9; border-color: #94a3b8; }
+.app-help-link:focus-visible { outline: 2px solid #2b3b76; outline-offset: 3px; }
 .control-actions button:disabled { opacity: .55; cursor: not-allowed; }
 .control-actions .primary { background: #2b3b76; color: white; }
 .control-status { margin-top: 12px; font-size: 14px; }
@@ -564,7 +567,20 @@ html:has(> .admin-page) { height: 100%; overflow: hidden; }
 .settings-workspace .control-help + .checkbox-field { margin-top: 10px; }
 .settings-workspace .control-actions { margin-top: 12px; align-items: end; }
 .monitor-row .control-field { flex: 1 1 430px; }
-.app-info { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; font-size: 14px; }
+.app-info { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 24px; padding: 16px; margin-top: 14px; border-radius: 8px; background: #f8fafc; border: 1px solid #e2e8f0; font-size: 14px; }
+.app-info .app-version-info { flex: 1 1 180px; }
+.app-version-info { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.app-edition-badge:not(:empty) { margin-left: 4px; padding: 3px 8px; border-radius: 999px; background: #eaf1f6; color: #23356f; font-size: 12px; }
+.settings-workspace .app-update-actions { margin-top: 0; align-items: center; }
+.settings-workspace .app-help-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(155px, 100%), 1fr)); gap: 10px; margin-top: 20px; align-items: stretch; }
+.app-settings-card :is(.control-actions button, .app-help-link) { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; line-height: 1.4; }
+.app-settings-card .control-actions button[hidden] { display: none; }
+.app-settings-card :is(button, a) svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.app-settings-card .control-status:not(:empty) { margin-top: 10px; }
+.app-settings-card #settings-backups { margin-top: 18px; padding-top: 16px; border-top: 1px solid #e2e8f0; }
+.app-settings-card #settings-backups h3 { margin-top: 0; font-size: 14px; font-weight: 600; color: #23356f; }
+.app-settings-card .control-status:empty { display: none; }
+.settings-workspace > .app-settings-card { grid-column: 1 / -1; }
 .tab-panel[data-tab-panel="Settings"], .tab-panel[data-tab-panel="Personalisation"] { container-type: inline-size; }
 @container (min-width: 1040px) {
   .settings-workspace { grid-template-columns: repeat(2, minmax(0, 1fr)); }

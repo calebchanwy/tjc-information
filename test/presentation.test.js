@@ -2120,6 +2120,18 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
   await openGitHubProject(updateEvent, 'https://untrusted.example')
   assert.deepEqual(openedUpdates, ['https://github.com/calebchanwy/tjc-information'])
   openedUpdates.length = 0
+  const openUserGuide = handlers['app:open-user-guide']
+  await assert.rejects(openUserGuide({ sender: projector.webContents }), /Only the admin window/)
+  await assert.rejects(openUserGuide({ ...updateEvent, senderFrame: {} }), /Only the admin window/)
+  await openUserGuide(updateEvent, 'https://untrusted.example')
+  assert.deepEqual(openedUpdates, ['https://calebchanwy.github.io/tjc-information/'])
+  openedUpdates.length = 0
+  const reportIssue = handlers['app:report-issue']
+  await assert.rejects(reportIssue({ sender: projector.webContents }), /Only the admin window/)
+  await assert.rejects(reportIssue({ ...updateEvent, senderFrame: {} }), /Only the admin window/)
+  await reportIssue(updateEvent, 'https://untrusted.example')
+  assert.deepEqual(openedUpdates, ['https://github.com/calebchanwy/tjc-information/issues/new/choose'])
+  openedUpdates.length = 0
   const checkUpdate = handlers['app:check-for-update']
   const downloadUpdate = handlers['app:download-update']
   await assert.rejects(checkUpdate({ ...updateEvent, senderFrame: {} }), /Only the admin window/)

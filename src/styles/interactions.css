@@ -38,7 +38,7 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .admin-page :is(.control-actions button, .layout-choice, .hymn-plan-choice, .slide-picker-card):not(:disabled):not([aria-disabled=true]):not([draggable=true]):not(:has(input:disabled)):hover {
+  .admin-page :is(.control-actions button, .app-help-link, .layout-choice, .hymn-plan-choice, .slide-picker-card):not(:disabled):not([aria-disabled=true]):not([draggable=true]):not(:has(input:disabled)):hover {
     box-shadow: 0 2px 6px rgb(35 53 111 / .12);
   }
 
@@ -47,7 +47,7 @@
   }
 }
 
-.admin-page :is(.control-actions button, .layout-choice, .hymn-plan-choice, .slide-picker-card):not(:disabled):not([aria-disabled=true]):not([draggable=true]):not(:has(input:disabled)):active {
+.admin-page :is(.control-actions button, .app-help-link, .layout-choice, .hymn-plan-choice, .slide-picker-card):not(:disabled):not([aria-disabled=true]):not([draggable=true]):not(:has(input:disabled)):active {
   box-shadow: inset 0 1px 3px rgb(28 42 66 / .18);
 }
 
