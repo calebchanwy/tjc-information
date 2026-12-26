@@ -44,8 +44,11 @@ test('reduced motion disables inherited transitions and animations while retaini
       disabled.push(declaration.prop)
     }
   })
+  assert.deepEqual(disabled, ['animation', 'transition'])
+  assert.match(css, /:focus-visible\s*\{[^}]*outline: 2px/)
+})
 
-  test('all controls receive feedback and disclosures animate without changing layout', () => {
+test('all controls receive feedback and disclosures animate without changing layout', () => {
     assert.match(css, /:is\(button, summary, a, label:has\(input\[type=checkbox\]\), \[role=option\]/)
     assert.match(css, /\.admin-page :is\(input, select, textarea\):enabled:hover\s*\{[^}]*border-color:/)
     assert.match(css, /\.admin-page details\[open\] > :not\(summary\)\s*\{[^}]*animation: control-panel-enter/)
@@ -55,9 +58,9 @@ test('reduced motion disables inherited transitions and animations while retaini
     assert.match(remote, /button:enabled:hover/)
     assert.match(remote, /button:enabled:active/)
     assert.match(remote, /prefers-reduced-motion: no-preference/)
-  })
+})
 
-  test('appearance toolbar uses uniform buttons and flat disclosure feedback', () => {
+test('appearance toolbar uses uniform buttons and flat disclosure feedback', () => {
     const styles = fs.readFileSync(path.join(__dirname, '../src/styles/presentation.css'), 'utf8')
     assert.match(styles, /\.appearance-fields button\s*\{[^}]*border: 1px solid #bccdd7;[^}]*border-radius: 6px;/)
     assert.match(styles, /\.appearance-fields button\[aria-pressed=true\]\s*\{[^}]*box-shadow: inset/)
@@ -65,7 +68,4 @@ test('reduced motion disables inherited transitions and animations while retaini
     assert.match(css, /:not\(\.appearance-fields button\)/)
     assert.match(styles, /\.appearance-advanced summary\s*\{[^}]*padding: 8px 10px;/)
     assert.doesNotMatch(css, /:is\(button, summary, a[^}]*box-shadow: (?:inset|0)/)
-  })
-  assert.deepEqual(disabled, ['animation', 'transition'])
-  assert.match(css, /:focus-visible\s*\{[^}]*outline: 2px/)
 })
