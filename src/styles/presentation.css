@@ -454,11 +454,13 @@ html:has(> .admin-page) { height: 100%; overflow: hidden; }
 .language-picker select:hover { border-color: var(--identity-blue); }
 .language-picker select:focus-visible { outline: 2px solid var(--identity-blue); outline-offset: 2px; }
 @media (prefers-reduced-motion: no-preference) {
-  .slide-picker-card {
-    transition: background-color 180ms ease, border-color 180ms ease, color 150ms ease, transform 100ms ease;
+  .admin-page .slide-picker-card.slide-picker-card {
+    transition: background-color 180ms cubic-bezier(.2, .7, .2, 1), border-color 180ms cubic-bezier(.2, .7, .2, 1),
+      color 180ms cubic-bezier(.2, .7, .2, 1), box-shadow 180ms cubic-bezier(.2, .7, .2, 1), transform 140ms cubic-bezier(.2, .7, .2, 1),
+      outline-color 180ms cubic-bezier(.2, .7, .2, 1), outline-offset 180ms cubic-bezier(.2, .7, .2, 1);
   }
   .slide-picker-card:active { transform: scale(.98); }
-  .slide-picker-card > svg { transition: transform 180ms ease-out; }
+  .slide-picker-card > svg { transition: transform 180ms cubic-bezier(.2, .7, .2, 1); }
   .slide-picker-card:is(:has(input:checked), [aria-pressed=true]) > svg { transform: scale(1.12); }
 }
 .admin-page .control-card, .admin-page [data-tab-panel="Personalisation"] > div { border-color: #d7e2e8; border-radius: 10px; box-shadow: 0 2px 10px rgb(35 53 111 / .04); }
@@ -590,6 +592,7 @@ html:has(> .admin-page) { height: 100%; overflow: hidden; }
 .integration-card input[role=switch]::before { content: ''; display: block; width: 17px; height: 17px; border-radius: 50%; background: white; }
 .admin-page .integration-card input[role=switch]:checked { background: var(--identity-blue); }
 .integration-card input[role=switch]:checked::before { transform: translateX(15px); }
+@media (prefers-reduced-motion: no-preference) { .integration-card input[role=switch]::before { transition: transform .15s ease; } }
 .integration-card input:disabled { opacity: .55; }
 .integration-card :is(input, button):focus-visible { outline: 2px solid var(--identity-blue); outline-offset: 3px; }
 .settings-workspace .control-fields { margin-top: 14px; }
