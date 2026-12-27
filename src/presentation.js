@@ -249,7 +249,7 @@
     return {
       ...communionStyles, type, slideLanguage, primaryLanguage: 'en', richText: {}, embedWebsite: false, websiteUrl: '', englishTitle: '', chineseTitle: '', englishBook: '', chineseBook: '',
       chapter: '', verse: '', service: '', hymnNumbers: '', selectedHymn: '', maxHymns: type === 'hymns' ? 2 : 3,
-      showHymnTitles: true, bread: '', cup: '',
+      showHymnTitles: true, matchHymnTitleSize: false, autoFitTitles: true, bread: '', cup: '',
       welcomeEn: i18n.translate('en', 'projection.welcome'), welcomeZh: i18n.translate(slideLanguage, 'projection.welcome'),
       clock24: false, welcomeLayout: 'side', welcomeDisplay: 'time-date',
       ...(type === 'welcome' ? { serviceSchedule: [], scheduleEnabled: true } : {}),
@@ -474,7 +474,7 @@
     return normalize({
       ...serviceDraft, type: 'service', slideLanguage: data.slideLanguage,
       englishTitle: data.englishTitle, chineseTitle: data.chineseTitle,
-      service: data.service, showReminder: data.showReminder
+      service: data.service, showReminder: data.showReminder, autoFitTitles: data.autoFitTitles
     })
   }
 
@@ -615,6 +615,8 @@
     }
     host.replaceChildren()
     host.className = `slide-canvas slide-${data.type}`
+    if (data.type === 'bible' && data.matchHymnTitleSize) host.className += ' match-hymn-title'
+    if (!data.autoFitTitles && !data.embedWebsite) host.className += ' titles-no-autofit'
     host.lang = data.slideLanguage
     host.style.setProperty('--text-scale', data.textSize / 100)
     if (data.type === 'blank') return
@@ -1189,11 +1191,19 @@
     let titleLimit
     let titleOverflows
     const serviceTitle = title && !rule && title.classList.contains('service-title')
+    // Only sermon titles (Service title, Service hymns, Bible reference) can opt out of automatic sizing.
+    const sermonTitle = title && (title.classList?.contains('service-title') || title.classList?.contains('slide-title'))
+    const autoFit = !(sermonTitle && host.classList?.contains('titles-no-autofit'))
     if (title) {
       if (rule) {
         rule.hidden = false
         rule.style.top = ''
         titleLimit = rule.getBoundingClientRect().top
+        if (title.classList?.contains('slide-title')
+          && (host.classList.contains('slide-hymns') || host.classList.contains('match-hymn-title'))) {
+          title.style.fontSize = ''
+          titleLimit = host.getBoundingClientRect().top + Math.max(height * .301, 122) * scale
+        }
       }
       titleOverflows = () => rule
         ? title.getBoundingClientRect().bottom > titleLimit - 8 * scale
@@ -1213,7 +1223,7 @@
           return bounds.left < canvas.left || bounds.right > canvas.right
             || bounds.top < safeTop || bounds.bottom > safeBottom || overflows(title)
         })()
-      if (!serviceTitle) fitFontSize(title, 14, titleOverflows)
+      if (!serviceTitle && autoFit) fitFontSize(title, 14, titleOverflows)
       if (rule && content) {
         const hasTitle = Boolean(title.textContent.trim())
         const titleBottom = (titleInkBottom(title, scale) - host.getBoundingClientRect().top) / scale
@@ -1247,11 +1257,12 @@
     else if (content) fitContentFont(content)
     for (const node of host.querySelectorAll('.renderer-text-field')) {
       if (node === time || node.hidden || node.classList.contains('slide-service-label')
-        || (serviceTitle && node.parentElement === title)) continue
+        || (serviceTitle && node.parentElement === title)
+        || (!autoFit && title.contains?.(node))) continue
       fitFontSize(node, 12)
     }
     // Fit the paired titles together after the surrounding text has its final dimensions.
-    if (serviceTitle) fitFontSize(title, 1, titleOverflows)
+    if (serviceTitle && autoFit) fitFontSize(title, 1, titleOverflows)
     if (time) fitClockTime(host)
     matchBilingualHeights(host)
     if (title && rule && content && !rule.hidden) {

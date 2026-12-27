@@ -556,6 +556,74 @@ test('title normalization trims surrounding whitespace while preserving internal
   }
 })
 
+test('Bible reference titles match Service hymns only when the option is on, otherwise they stay smaller', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../src/presentation.js'), 'utf8')
+  const sizes = (lines, scale, match) => ['hymns', 'bible'].map(type => {
+    const classes = new Set(['slide-title'])
+    const title = {
+      style: {}, textContent: 'Shared sermon title',
+      classList: {
+        contains: name => classes.has(name),
+        add: name => classes.add(name),
+        toggle(name, enabled) { if (enabled) classes.add(name); else classes.delete(name) }
+      },
+      getBoundingClientRect() {
+        const size = parseFloat(this.style.fontSize) || (type === 'hymns' || match ? 36 : 28)
+        return { bottom: (16 + size * lines) * scale }
+      }
+    }
+    const rule = { style: {}, getBoundingClientRect: () => {
+      const top = (parseFloat(rule.style.top) || (type === 'hymns' ? 122 : 97)) * scale
+      return { top, bottom: top + scale }
+    } }
+    const content = { style: {}, getBoundingClientRect: () => ({ top: parseFloat(content.style.top) * scale }) }
+    const host = {
+      parentElement: { clientWidth: 720 * scale, clientHeight: 405 * scale }, style: {},
+      classList: { contains: name => name === `slide-${type}` || (match && type === 'bible' && name === 'match-hymn-title') },
+      getBoundingClientRect: () => ({ top: 0, bottom: 405 * scale }),
+      querySelector: selector => selector === '.slide-title, .slide-heading, .service-title' ? title
+        : selector === '.slide-rule' ? rule : selector === '.slide-content' ? content
+          : selector === '.slide-footer, .slide-service-label' ? { getBoundingClientRect: () => ({ top: 370 * scale }) } : null,
+      querySelectorAll: () => []
+    }
+    const context = vm.createContext({
+      getComputedStyle: () => ({ fontSize: String(type === 'hymns' || match ? 36 : 28) }),
+      matchHeadingHeights() {}, matchBilingualHeights() {}, overflows: () => false,
+      titleInkBottom: () => title.getBoundingClientRect().bottom,
+      fitContentFont() {}
+    })
+
+    vm.runInContext(source.slice(source.indexOf('  function fitFontSize('), source.indexOf('  function fitClockTime(')), context)
+    vm.runInContext(source.slice(source.indexOf('  function fit(host)'), source.indexOf('  const api =')), context)
+    context.fit(host)
+    const initial = type === 'hymns' || match ? 36 : 28
+    const size = parseFloat(title.style.fontSize) || initial
+    context.fit(host)
+    assert.equal(parseFloat(title.style.fontSize) || initial, size)
+    return size
+  })
+  for (const scale of [0.5, 1, 2]) {
+    const long = sizes(4, scale, true)
+    assert.equal(long[0], long[1])
+    assert.ok(long.every(size => size < 36))
+    assert.deepEqual(sizes(1, scale, true), [36, 36])
+    assert.deepEqual(sizes(1, scale, false), [36, 28])
+  }
+})
+
+test('the Bible reference title-size option defaults off and only marks Bible slides', () => {
+  assert.equal(presentation.normalize({ type: 'bible' }).matchHymnTitleSize, false)
+  assert.equal(presentation.normalize({ type: 'bible', matchHymnTitleSize: 'true' }).matchHymnTitleSize, false)
+  const render = (type, matchHymnTitleSize) => {
+    const h = makeHost()
+    presentation.render(h.host, { type, matchHymnTitleSize, englishTitle: 'Title' })
+    return h.host.className
+  }
+  assert.match(render('bible', true), /\bmatch-hymn-title\b/)
+  assert.doesNotMatch(render('bible', false), /match-hymn-title/)
+  assert.doesNotMatch(render('hymns', true), /match-hymn-title/)
+})
+
 test('default English headings and Bible books receive optical sizing without changing custom fonts or body text', () => {
   for (const primaryLanguage of ['en', 'zh-Hant']) {
     const h = makeHost()

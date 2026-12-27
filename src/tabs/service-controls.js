@@ -165,6 +165,8 @@ window.initServiceControls = function (bindLiveControls) {
       for (const key of bibleReferenceKeys) current[key] = get(key).value
     }
     const baseline = { ...(stored || presentation.defaults(currentType)), ...savedShared }
+    if (currentType === 'bible') baseline.matchHymnTitleSize = savedSettings.matchHymnTitleSize
+    baseline.autoFitTitles = savedSettings.autoFitTitles
     if (i18n.primaryLanguage) baseline.primaryLanguage = i18n.primaryLanguage
     if (hymnLimits[currentType]) {
       baseline.maxHymns = savedSettings[hymnLimits[currentType]]
@@ -1131,6 +1133,8 @@ window.initServiceControls = function (bindLiveControls) {
       data.maxHymns = settings[hymnLimits[type]]
       data.showHymnTitles = settings.showHymnTitles
     }
+    if (type === 'bible') data.matchHymnTitleSize = settings.matchHymnTitleSize
+    data.autoFitTitles = settings.autoFitTitles
     if (type === 'welcome') {
       data.serviceSchedule = settings.serviceSchedule
       data.scheduleEnabled = settings.scheduleEnabled
@@ -1558,7 +1562,8 @@ window.initServiceControls = function (bindLiveControls) {
     }
     if (automatic && liveType === data.type) updateLiveDraft(data)
     else if (changedShared.length && liveType && sharedChangesAffectSlide(liveType, changedShared)) {
-      updateLiveDraft(presentation.normalize({ ...(latestDrafts()[liveType] || presentation.defaults(liveType)), ...latestShared() }))
+      updateLiveDraft(presentation.normalize({ ...(latestDrafts()[liveType] || presentation.defaults(liveType)), ...latestShared(),
+        autoFitTitles: settings.autoFitTitles, ...(liveType === 'bible' && { matchHymnTitleSize: settings.matchHymnTitleSize }) }))
     }
   }
   function updateHymnPlan() {
@@ -1999,6 +2004,31 @@ window.initServiceControls = function (bindLiveControls) {
     const target = savesAutomatically(type) ? slideDraft(type)
       : queuedLiveUpdate?.type === type ? queuedLiveUpdate : pendingOutput ?? liveSlide
     if (!target.embedWebsite) updateLiveDraft({ ...target, showHymnTitles })
+  })
+  // Applies a sermon-title setting to the open editor and to the live or queued slide without sending unsent edits.
+  function changeTitleSetting(types, changes) {
+    update()
+    if (!savesAutomatically(currentType)) save()
+    if (types.includes(get('style-slide').value)) previewAppearance()
+    if (types.includes(queuedOutput?.type)) queuedOutput = { ...queuedOutput, ...changes }
+    if (types.includes(queuedLiveUpdate?.type)) queuedLiveUpdate = { ...queuedLiveUpdate, ...changes }
+    const target = queuedLiveUpdate ?? pendingOutput ?? liveSlide
+    if (types.includes(target?.type) && !target.embedWebsite &&
+        !(savesAutomatically(target.type) && currentType === target.type && liveType === target.type)) {
+      updateLiveDraft({ ...target, ...changes })
+    }
+  }
+  const matchTitleInput = get('match-hymn-title-size')
+  matchTitleInput.checked = settings.matchHymnTitleSize
+  matchTitleInput.addEventListener('change', () => {
+    settings.matchHymnTitleSize = matchTitleInput.checked
+    changeTitleSetting(['bible'], { matchHymnTitleSize: settings.matchHymnTitleSize })
+  })
+  const autoFitInput = get('auto-fit-titles')
+  autoFitInput.checked = settings.autoFitTitles
+  autoFitInput.addEventListener('change', () => {
+    settings.autoFitTitles = autoFitInput.checked
+    changeTitleSetting(['service', 'hymns', 'bible'], { autoFitTitles: settings.autoFitTitles })
   })
   const verseInput = get('verse')
   let bibleBookInput = get('englishBook')

@@ -29,6 +29,8 @@ function validateControls(controls) {
   if (!record(settings) || !['autofill', 'scheduleEnabled'].every(key => typeof settings[key] === 'boolean') ||
       !['maxHymns', 'maxHymnal', 'maxCommunion'].every(key => Number.isSafeInteger(settings[key]) && settings[key] >= 1) ||
       !['undefined', 'boolean'].includes(typeof settings.showHymnTitles) ||
+      !['undefined', 'boolean'].includes(typeof settings.matchHymnTitleSize) ||
+      !['undefined', 'boolean'].includes(typeof settings.autoFitTitles) ||
       !validServiceSchedule(settings.serviceSchedule)) throw new Error('Invalid presentation settings')
   if (language !== resolveLanguage(language) || ![undefined, 'zh-Hant', 'zh-Hans'].includes(slideLanguage) ||
       typeof panels?.editorExpanded !== 'boolean' ||
