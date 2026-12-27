@@ -200,3 +200,56 @@ test('failed document loads retry unchanged references without evicting document
     assert.equal(reads, 2)
     presenter.release(h.host)
 })
+
+test('large PDFs are loaded through a range transport and small ones are read whole', async () => {
+  const requests = []
+  const errors = []
+  let transport
+  let destroyed = 0
+  const makeLibrary = () => ({
+    PDFDataRangeTransport: class {
+      constructor(length, initialData) { this.length = length; this.initialData = initialData; this.received = [] }
+      onDataRange(begin, chunk) { this.received.push([begin, chunk.length]) }
+    },
+    getDocument: options => {
+      transport = options.range
+      return { promise: Promise.resolve({ numPages: 1 }), destroy: async () => { destroyed++ } }
+    },
+    resources: { cMapUrl: 'maps/' }
+  })
+  const build = size => {
+    const calls = { whole: 0 }
+    const presenter = createPDFPresenter({
+      loadLibrary: async () => makeLibrary(),
+      openPDF: async () => ({ ok: true, size, initialData: new Uint8Array(16) }),
+      readPDF: async () => { calls.whole++; return { ok: true, data: new Uint8Array(4) } },
+      readPDFRange: async (path, begin, end) => {
+        requests.push([path, begin, end])
+        return end > 20 * 1024 * 1024 ? { ok: false, error: 'changed' } : { ok: true, data: new Uint8Array(end - begin) }
+      },
+      translate: key => key,
+      logger: { error: (...error) => errors.push(error) }
+    })
+    return { presenter, calls }
+  }
+  const small = build(2 * 1024 * 1024)
+  await small.presenter.prepare('/small.pdf', { id: 'small' }, 1)
+  assert.equal(small.calls.whole, 1)
+  assert.equal(requests.length, 0)
+
+  const large = build(100 * 1024 * 1024)
+  await large.presenter.prepare('/large.pdf', { id: 'large' }, 1)
+  assert.equal(large.calls.whole, 0)
+  assert.equal(transport.length, 100 * 1024 * 1024)
+  assert.equal(transport.initialData.length, 16)
+  // A large request is split into slices of at most 8 MiB, each reported at its own offset.
+  transport.requestDataRange(1024 * 1024, 18 * 1024 * 1024)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(requests.map(([, begin, end]) => end - begin), [8, 8, 1].map(size => size * 1024 * 1024))
+  assert.deepEqual(transport.received.map(([begin]) => begin), [1, 9, 17].map(size => size * 1024 * 1024))
+  // A failed read releases the document instead of leaving pdf.js waiting.
+  transport.requestDataRange(19 * 1024 * 1024, 22 * 1024 * 1024)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(destroyed, 1)
+  assert.equal(errors.length, 1)
+})

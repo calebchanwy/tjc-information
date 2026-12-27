@@ -504,3 +504,45 @@ test('reports dialog, read and handle-close resource failures explicitly', async
   assert.deepEqual(await failing.files.readPDF(failing.admin, filePath), failed('readFailed'))
   assert.equal(closed, 3)
 })
+
+test('large PDFs open with a header check and are then read in verified ranges', async t => {
+  const f = fixture(t)
+  const body = Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(3 * 1024 * 1024, 7)])
+  const filePath = f.write('big.pdf', body)
+  f.select(filePath)
+  await f.files.choosePDF(f.admin)
+  const opened = await f.files.openPDF(f.projector, filePath)
+  assert.equal(opened.ok, true)
+  assert.equal(opened.size, body.length)
+  assert.equal(opened.initialData.length, 1024 * 1024)
+  assert.deepEqual(Buffer.from(opened.initialData.subarray(0, 5)), Buffer.from('%PDF-'))
+  const range = await f.files.readPDFRange(f.admin, filePath, 2 * 1024 * 1024, 3 * 1024 * 1024)
+  assert.equal(range.ok, true)
+  assert.ok(Buffer.from(range.data).equals(body.subarray(2 * 1024 * 1024, 3 * 1024 * 1024)))
+  // The final range may stop at the end of the file; anything past it is refused.
+  assert.equal((await f.files.readPDFRange(f.admin, filePath, body.length - 10, body.length)).ok, true)
+  for (const [begin, end] of [[-1, 5], [5, 5], [0, body.length + 1], [0, 8 * 1024 * 1024 + 1], [1.5, 9], ['0', 9]]) {
+    assert.deepEqual(await f.files.readPDFRange(f.admin, filePath, begin, end), failed('invalidFile'), `${begin}-${end}`)
+  }
+})
+
+test('range reads require an authorised path, a trusted reader and an unchanged file', async t => {
+  const f = fixture(t)
+  const filePath = f.write('moving.pdf', Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(4096, 1)]))
+  assert.deepEqual(await f.files.openPDF(f.admin, filePath), failed('notAuthorized'))
+  assert.deepEqual(await f.files.readPDFRange(f.admin, filePath, 0, 10), failed('notAuthorized'))
+  f.select(filePath)
+  await f.files.choosePDF(f.admin)
+  assert.deepEqual(await f.files.openPDF({ role: 'other' }, filePath), failed('notAuthorized'))
+  assert.deepEqual(await f.files.readPDFRange({ role: 'other' }, filePath, 0, 10), failed('notAuthorized'))
+  // Reading before opening, or after the file changed, never returns bytes.
+  assert.deepEqual(await f.files.readPDFRange(f.admin, filePath, 0, 10), failed('invalidFile'))
+  assert.equal((await f.files.openPDF(f.admin, filePath)).ok, true)
+  assert.equal((await f.files.readPDFRange(f.admin, filePath, 0, 10)).ok, true)
+  fs.appendFileSync(filePath, 'extra')
+  assert.deepEqual(await f.files.readPDFRange(f.admin, filePath, 0, 10), failed('invalidFile'))
+  // A file whose header is not %PDF- is refused when opening.
+  const fake = f.write('fake.pdf', 'not a pdf at all')
+  f.select(fake)
+  assert.deepEqual(await f.files.choosePDF(f.admin), failed('invalidFile'))
+})

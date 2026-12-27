@@ -312,6 +312,8 @@ function isAdminFrame(event) {
 
 ipcMain.handle('pdf:choose', event => pdfFiles.choosePDF(event))
 ipcMain.handle('pdf:read', (event, filePath) => pdfFiles.readPDF(event, filePath))
+ipcMain.handle('pdf:open', (event, filePath) => pdfFiles.openPDF(event, filePath))
+ipcMain.handle('pdf:range', (event, filePath, begin, end) => pdfFiles.readPDFRange(event, filePath, begin, end))
 
 // Saves must be acknowledged before the editor advances its saved baseline.
 ipcMain.on('settings:load', event => {

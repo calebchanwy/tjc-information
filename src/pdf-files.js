@@ -2,6 +2,9 @@ const fs = require('node:fs')
 const path = require('node:path')
 
 const MAX_PDF_BYTES = 100 * 1024 * 1024
+// Large PDFs are read in pieces so each window holds only the pages it needs, not the whole file.
+const RANGE_CHUNK_BYTES = 1024 * 1024
+const MAX_RANGE_BYTES = 8 * 1024 * 1024
 const READ_QUEUE_TIMEOUT_MS = 30_000
 const MAX_PENDING_READS = 16
 
@@ -54,6 +57,9 @@ function createPDFFiles({
   translate = key => key, fileSystem = fs, logger = console
 }) {
   const authorized = new Set()
+  // What the file looked like when it was opened; range reads fail if it changes underneath a window.
+  const stamps = new Map()
+  const stampOf = stat => [stat.size, stat.mtimeMs, stat.ctimeMs, stat.ino, stat.dev].join(':')
   const failure = key => ({ ok: false, error: translate(key) })
 
   async function inspect(filePath, readData = false, requireCanonical = readData) {
@@ -120,6 +126,60 @@ function createPDFFiles({
     return result
   }
 
+  async function readVerified(filePath, work) {
+    let handle
+    let result
+    try {
+      if (typeof filePath !== 'string' || !path.isAbsolute(filePath) ||
+          path.extname(filePath).toLowerCase() !== '.pdf') return failure('pdf.invalidFile')
+      const canonical = await fileSystem.promises.realpath(filePath)
+      if (path.extname(canonical).toLowerCase() !== '.pdf') return failure('pdf.invalidFile')
+      if (canonical !== filePath) return failure('pdf.notAuthorized')
+      handle = await fileSystem.promises.open(canonical,
+        fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK)
+      const stat = await handle.stat()
+      const current = await fileSystem.promises.stat(canonical)
+      if (stat.dev !== current.dev || stat.ino !== current.ino ||
+          await fileSystem.promises.realpath(canonical) !== canonical) {
+        result = failure('pdf.notAuthorized')
+      } else if (!stat.isFile()) {
+        result = failure('pdf.invalidFile')
+      } else if (stat.size > MAX_PDF_BYTES) {
+        result = failure('pdf.tooLarge')
+      } else {
+        result = await work(handle, stat)
+      }
+    } catch (error) {
+      if (['ENOENT', 'ENOTDIR'].includes(error.code)) result = failure('pdf.missingFile')
+      else if (['ELOOP', 'EISDIR'].includes(error.code)) result = failure('pdf.invalidFile')
+      else {
+        logger.error('Unable to access linked PDF', error)
+        result = failure('pdf.readFailed')
+      }
+    } finally {
+      if (handle) {
+        try {
+          await handle.close()
+        } catch (error) {
+          logger.error('Unable to close linked PDF', error)
+          result = failure('pdf.readFailed')
+        }
+      }
+    }
+    return result
+  }
+
+  async function readBytes(handle, begin, end) {
+    const data = new Uint8Array(end - begin)
+    let offset = 0
+    while (offset < data.length) {
+      const { bytesRead } = await handle.read(data, offset, data.length - offset, begin + offset)
+      if (!bytesRead) break
+      offset += bytesRead
+    }
+    return offset === data.length ? data : null
+  }
+
   // Only startup/confirmed backup restoration may supply persisted references.
   async function authorizePersistedReference(filePath) {
     if (!filePath) return failure('pdf.missingFile')
@@ -166,6 +226,34 @@ function createPDFFiles({
     return serializeRead(() => inspect(filePath, true), () => failure('pdf.readFailed'))
   }
 
+  // Opens a large PDF for piecewise reading: returns its size and the first chunk after checking the header.
+  async function openPDF(event, filePath) {
+    if (!isReaderFrame(event) || typeof filePath !== 'string' || !authorized.has(filePath)) {
+      return failure('pdf.notAuthorized')
+    }
+    return readVerified(filePath, async (handle, stat) => {
+      const initial = await readBytes(handle, 0, Math.min(stat.size, RANGE_CHUNK_BYTES))
+      if (!initial || !Buffer.from(initial.subarray(0, 5)).equals(Buffer.from('%PDF-'))) return failure('pdf.invalidFile')
+      stamps.set(filePath, stampOf(stat))
+      return { ok: true, size: stat.size, initialData: initial }
+    })
+  }
+
+  async function readPDFRange(event, filePath, begin, end) {
+    if (!isReaderFrame(event) || typeof filePath !== 'string' || !authorized.has(filePath)) {
+      return failure('pdf.notAuthorized')
+    }
+    if (!Number.isSafeInteger(begin) || !Number.isSafeInteger(end) || begin < 0 || end <= begin ||
+        end - begin > MAX_RANGE_BYTES) return failure('pdf.invalidFile')
+    return readVerified(filePath, async (handle, stat) => {
+      if (stamps.get(filePath) !== stampOf(stat) || end > stat.size) return failure('pdf.invalidFile')
+      const data = await readBytes(handle, begin, end)
+      const after = await handle.stat()
+      if (!data || stampOf(after) !== stamps.get(filePath)) return failure('pdf.invalidFile')
+      return { ok: true, data }
+    })
+  }
+
   async function validatePDF(event, filePath) {
     if (!isAdminFrame(event) || typeof filePath !== 'string' || !authorized.has(filePath)) {
       return failure('pdf.notAuthorized')
@@ -173,7 +261,7 @@ function createPDFFiles({
     return inspect(filePath, false, true)
   }
 
-  return { choosePDF, readPDF, validatePDF, authorizePersistedReference }
+  return { choosePDF, readPDF, openPDF, readPDFRange, validatePDF, authorizePersistedReference }
 }
 
-module.exports = { createPDFFiles, MAX_PDF_BYTES }
+module.exports = { createPDFFiles, MAX_PDF_BYTES, RANGE_CHUNK_BYTES, MAX_RANGE_BYTES }

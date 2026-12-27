@@ -1,5 +1,9 @@
 ;(function (root) {
-  function createPDFPresenter({ loadLibrary, readPDF, translate, logger = console }) {
+  // Files above this size are read in pieces; smaller ones are cheaper to load whole.
+  const LARGE_PDF_BYTES = 8 * 1024 * 1024
+  const RANGE_CHUNK_BYTES = 1024 * 1024
+  const RANGE_SLICE_BYTES = 8 * 1024 * 1024
+  function createPDFPresenter({ loadLibrary, readPDF, openPDF, readPDFRange, translate, logger = console }) {
     const hosts = new WeakMap()
     function message(host, key, params) {
       const node = host.ownerDocument.createElement('div')
@@ -8,7 +12,34 @@
       node.textContent = translate(key, params)
       host.replaceChildren(node)
     }
+    // Large documents stay on disk: pdf.js asks for byte ranges and only the pages in use are held in memory.
+    async function loadLarge(path, opened, library) {
+      const transport = new library.PDFDataRangeTransport(opened.size, new Uint8Array(opened.initialData))
+      let task
+      transport.requestDataRange = (begin, end) => {
+        (async () => {
+          for (let start = begin; start < end; start += RANGE_SLICE_BYTES) {
+            const response = await readPDFRange(path, start, Math.min(end, start + RANGE_SLICE_BYTES))
+            if (!response?.ok) throw new Error(response?.error || translate('pdf.readFailed'))
+            transport.onDataRange(start, response.data instanceof Uint8Array ? response.data : new Uint8Array(response.data))
+          }
+        })().catch(error => {
+          logger.error('Unable to read PDF range', error)
+          task?.destroy().catch(() => {})
+        })
+      }
+      task = library.getDocument({
+        range: transport, rangeChunkSize: RANGE_CHUNK_BYTES, disableAutoFetch: true,
+        isEvalSupported: false, enableXfa: false, ...library.resources
+      })
+      return task
+    }
     async function load(path) {
+      if (openPDF && readPDFRange) {
+        const opened = await openPDF(path)
+        if (!opened?.ok) throw new Error(opened?.error || translate('pdf.readFailed'))
+        if (opened.size > LARGE_PDF_BYTES) return loadLarge(path, opened, await loadLibrary())
+      }
       const response = await readPDF(path)
       if (!response?.ok) throw new Error(response?.error || translate('pdf.readFailed'))
       const library = await loadLibrary()
@@ -160,6 +191,7 @@
         pdf.GlobalWorkerOptions.workerSrc = new URL('build/pdf.worker.mjs', base).href
         return {
           getDocument: pdf.getDocument,
+          PDFDataRangeTransport: pdf.PDFDataRangeTransport,
           resources: {
             cMapUrl: new URL('cmaps/', base).href, cMapPacked: true,
             standardFontDataUrl: new URL('standard_fonts/', base).href,
@@ -172,6 +204,8 @@
     readPDF: path => root.electronAPI?.readPDF
       ? root.electronAPI.readPDF(path)
       : Promise.reject(new Error(root.I18n.t('pdf.desktopOnly'))),
+    openPDF: root.electronAPI?.openPDF ? path => root.electronAPI.openPDF(path) : undefined,
+    readPDFRange: root.electronAPI?.readPDFRange ? (path, begin, end) => root.electronAPI.readPDFRange(path, begin, end) : undefined,
     translate: (key, params) => root.I18n.t(key, params)
   })
 })(typeof window !== 'undefined' ? window : globalThis)

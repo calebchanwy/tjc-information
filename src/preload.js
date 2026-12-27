@@ -32,6 +32,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   choosePDF: () => ipcRenderer.invoke('pdf:choose'),
   readPDF: path => ipcRenderer.invoke('pdf:read', path),
   ...(edition === 'extended' && {
+  openPDF: path => ipcRenderer.invoke('pdf:open', path),
+  readPDFRange: (path, begin, end) => ipcRenderer.invoke('pdf:range', path, begin, end),
     getAutomations: () => ipcRenderer.invoke('automations:list'),
     saveAutomation: rule => ipcRenderer.invoke('automations:save', rule),
     removeAutomation: id => ipcRenderer.invoke('automations:remove', id),
