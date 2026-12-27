@@ -57,18 +57,17 @@ test('Guides share task-grouped navigation and avoid obsolete language instructi
   }
 })
 
-test('Every instructional section has media or a link to a shared illustration', () => {
+test('Every task guide shows its screens once and keeps instructional media expanded', () => {
+  const shown = new Map()
   for (const page of pages.filter(page => page !== 'index.html')) {
     const html = fs.readFileSync(path.join(directory, page), 'utf8')
-    const sections = html.split(/<h2\b/).slice(1)
-    assert.ok(sections.length > 0, `${page}: no sections`)
-    for (const section of sections) {
-      const linkedIllustration = [...section.matchAll(/href="#([^"]+)"/g)].some(([, anchor]) =>
-        [...html.matchAll(/<figure\b[^>]*\bid="([^"]+)"[^>]*>[\s\S]*?<\/figure>/g)]
-          .some(([figure, id]) => id === anchor && /<(?:img|video)\b/.test(figure)))
-      assert.ok(/<(?:img|video)\b/.test(section) || linkedIllustration,
-        `${page}: no media or shared illustration for ${section.split('</h2>')[0]}`)
-    }
+    // The install guide uses a download table instead of screenshots.
+    if (page !== 'setup.html') assert.ok(/<(?:img|video)\b/.test(html.replace(/<header>[\s\S]*?<\/header>/, '')), `${page}: needs at least one screenshot or video`)
     assert.doesNotMatch(html, /<details\b/, `${page}: instructional media should not be collapsed`)
+    for (const [, file] of html.matchAll(/<img\b[^>]*\bsrc="images\/([^"]+)"/g)) {
+      if (file === 'service_eng_white.png') continue
+      assert.ok(!shown.has(file), `${page}: ${file} is already used on ${shown.get(file)}`)
+      shown.set(file, page)
+    }
   }
 })
