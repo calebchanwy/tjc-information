@@ -444,7 +444,7 @@
     "main.checkBeforeDownload": "请先检查更新，然后再下载。",
     "main.browserOpenFailed": "无法打开浏览器。请重试，或前往 GitHub Releases。",
     "main.updateTitle": "有可用更新",
-    "main.updateDetail": "您当前使用的是版本 {installed}。请在浏览器中下载安装程序，然后在方便时关闭应用并安装更新。也可以稍后在“设置”→“应用更新”中进行更新。",
+    "main.updateDetail": "您当前使用的是版本 {installed}。请在浏览器中下载安装程序，然后在方便时关闭应用并安装更新。也可以稍后在“设置”→“关于”中进行更新。",
     "main.later": "稍后",
     "main.slideNoLongerLive": "该幻灯片已不在投影中。投影画面没有改变。",
     "main.noGoogleSlides": "当前没有正在投影的 Google 幻灯片。",

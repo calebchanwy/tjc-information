@@ -444,7 +444,7 @@
     "main.checkBeforeDownload": "Check for updates before downloading.",
     "main.browserOpenFailed": "Unable to open the browser. Try again or visit GitHub Releases.",
     "main.updateTitle": "Update available",
-    "main.updateDetail": "You have version {installed}. Download the installer in your browser, then close the app and install it when convenient. You can also update later from Settings → App updates.",
+    "main.updateDetail": "You have version {installed}. Download the installer in your browser, then close the app and install it when convenient. You can also update later from Settings → About.",
     "main.later": "Later",
     "main.slideNoLongerLive": "That slide is no longer live. The projector was not changed.",
     "main.noGoogleSlides": "No Google Slides deck is live.",

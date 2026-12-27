@@ -444,7 +444,7 @@
     "main.checkBeforeDownload": "請先檢查更新，再進行下載。",
     "main.browserOpenFailed": "無法開啟瀏覽器。請再試一次，或前往 GitHub Releases。",
     "main.updateTitle": "有可用的更新",
-    "main.updateDetail": "您目前的版本為 {installed}。請在瀏覽器中下載安裝程式，然後在方便時關閉應用程式並進行安裝。您也可以稍後從「設定」→「應用程式更新」進行更新。",
+    "main.updateDetail": "您目前的版本為 {installed}。請在瀏覽器中下載安裝程式，然後在方便時關閉應用程式並進行安裝。您也可以稍後從「設定」→「關於」進行更新。",
     "main.later": "稍後",
     "main.slideNoLongerLive": "該投影片已不在投影中。投影畫面沒有改變。",
     "main.noGoogleSlides": "目前沒有投影中的 Google 簡報。",
