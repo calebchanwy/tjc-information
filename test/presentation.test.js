@@ -2137,6 +2137,8 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
   let savedSettings
   let sessionsCleared = 0
   let restoredBackup
+  let storageCleared = 0
+  let storeReset = 0
   let relaunched = false
   let exitCode
   const openedUpdates = []
@@ -2193,8 +2195,6 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
       getAllDisplays: () => displays, getPrimaryDisplay: () => displays[0],
       getDisplayMatching: bounds => displays.find(display => display.bounds.x === bounds.x) || displays[0],
       on: () => {}
-  let storageCleared = 0
-  let storeReset = 0
     },
     ipcMain: {
       handle: (channel, callback) => { handlers[channel] = callback },
@@ -2219,6 +2219,7 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
           saveAsync: async controls => { savedSettings = controls },
           clearSession: () => { sessionsCleared++ },
           restore: backup => { restoredBackup = backup },
+          reset: () => { storeReset++ },
           saveDeviceAsync(data) {
             storedDisplayId = data.projectorDisplayId
             storedAspectRatio = data.projectorAspectRatio
@@ -2275,7 +2276,6 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
   handlers['app:set-language'](updateEvent, 'en', 'en', 'zh-Hans')
   const subframe = { ...updateEvent, senderFrame: {} }
   handlers['settings:load'](subframe)
-          reset: () => { storeReset++ },
   assert.equal(subframe.returnValue.ok, false)
   assert.equal((await handlers['settings:save'](subframe, { revision: 1, controls: {} })).ok, false)
   assert.equal((await handlers['settings:save'](updateEvent, { revision: 1, controls: { language: 'en' } })).ok, true)
@@ -2289,6 +2289,7 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
   assert.deepEqual(savedSettings, { language: 'zh-Hant' })
   await assert.rejects(handlers['settings:backup']({ sender: projector.webContents }), /Only the admin window/)
   await assert.rejects(handlers['settings:restore'](subframe), /Only the admin window/)
+  await assert.rejects(handlers['settings:reset'](subframe), /Only the admin window/)
   const openGitHubProject = handlers['app:open-github-project']
   await assert.rejects(openGitHubProject({ sender: projector.webContents }), /Only the admin window/)
   await assert.rejects(openGitHubProject({ ...updateEvent, senderFrame: {} }), /Only the admin window/)
@@ -2345,7 +2346,6 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
   assert.equal(projector.sent.length, countBeforeUpdate)
   assert.equal(handlers['verse:current']().type, 'hymnal')
   assert.equal((await send(sendEvent, { type: 'hymnal', hymnNumbers: '93' }, { onlyIfLive: true })).ok, true)
-  await assert.rejects(handlers['settings:reset'](subframe), /Only the admin window/)
   assert.equal(projector.sent.at(-1)[1].hymnNumbers, '93')
   const rejectedWebsite = await handlers['verse:update']({ sender: admin.webContents },
     { type: 'announcements', embedWebsite: true, websiteUrl: 'file:///bad' })
@@ -2630,10 +2630,6 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
   assert.equal(restoredBackup.file, '/backup.json')
   assert.equal(relaunched, true)
   assert.equal(exitCode, 0)
-  restoringAdmin.close()
-  assert.equal(restoringProjector.isDestroyed(), true)
-  assert.equal(sessionsCleared, 3)
-})
   relaunched = false
   exitCode = undefined
   const resettingAdmin = { sender: restoringAdmin.webContents, senderFrame: restoringAdmin.webContents.mainFrame }
@@ -2646,3 +2642,88 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
   // Saves from the closing window cannot recreate the deleted profile.
   const lateSave = await handlers['settings:save'](resettingAdmin, { revision: 1e9, controls: { language: 'en' } })
   assert.equal(lateSave.ok, false)
+  restoringAdmin.close()
+  assert.equal(restoringProjector.isDestroyed(), true)
+  assert.equal(sessionsCleared, 3)
+})
+
+test('turning off title auto-sizing keeps sermon titles at their chosen size but still fits everything else', () => {
+  assert.equal(presentation.normalize({}).autoFitTitles, true)
+  assert.equal(presentation.normalize({ autoFitTitles: 'false' }).autoFitTitles, true)
+  assert.equal(presentation.normalize({ autoFitTitles: false }).autoFitTitles, false)
+  const source = fs.readFileSync(path.join(__dirname, '../src/presentation.js'), 'utf8')
+  const run = (titleClass, hostClasses, autoFit) => {
+    const classes = new Set(hostClasses)
+    const title = {
+      style: {}, textContent: 'A very long sermon title',
+      classList: { contains: name => name === titleClass },
+      contains: node => node.parentElement === title,
+      getBoundingClientRect: () => ({ top: 16, bottom: 150, left: 22, right: 698 })
+    }
+    const field = { parentElement: title, style: {}, classList: { contains: () => false } }
+    const other = { parentElement: {}, style: {}, classList: { contains: () => false } }
+    const rule = titleClass === 'service-title' ? null : { style: {}, getBoundingClientRect: () => ({ top: 122, bottom: 123 }) }
+    const content = { style: {}, getBoundingClientRect: () => ({ top: 176 }) }
+    if (!autoFit) classes.add('titles-no-autofit')
+    const host = {
+      classList: { contains: name => classes.has(name) },
+      parentElement: { clientWidth: 720, clientHeight: 405 }, style: {},
+      getBoundingClientRect: () => ({ top: 0, bottom: 405, left: 0, right: 720 }),
+      querySelector: selector => ({
+        '.slide-title, .slide-heading, .service-title': title, '.slide-rule': rule, '.slide-content': content,
+        '.slide-footer, .slide-service-label': { getBoundingClientRect: () => ({ top: 370 }) }
+      })[selector],
+      querySelectorAll: selector => selector === '.renderer-text-field' ? [field, other] : []
+    }
+    const fitted = []
+    const context = vm.createContext({
+      matchHeadingHeights() {}, matchBilingualHeights() {}, overflows: () => false, titleInkBottom: () => 150,
+      fitFontSize: node => fitted.push(node), fitContentFont: node => fitted.push(node)
+    })
+    vm.runInContext(source.slice(source.indexOf('  function fit(host)'), source.indexOf('  const api =')), context)
+    context.fit(host)
+    return { fitted, title, field, other, content }
+  }
+  for (const [titleClass, hostClasses] of [['service-title', ['slide-service']], ['slide-title', ['slide-hymns']], ['slide-title', ['slide-bible', 'match-hymn-title']]]) {
+    const on = run(titleClass, hostClasses, true)
+    assert.ok(on.fitted.includes(on.title) || on.fitted.includes(on.field), `${titleClass} fits while enabled`)
+    const off = run(titleClass, hostClasses, false)
+    assert.ok(!off.fitted.includes(off.title) && !off.fitted.includes(off.field))
+    assert.ok(off.fitted.includes(off.other) && off.fitted.includes(off.content), 'body text still fits')
+    assert.equal(off.title.style.fontSize, titleClass === 'slide-title' ? '' : undefined)
+  }
+  // Slide headings on other slides keep fitting whatever the setting says.
+  const heading = run('slide-heading', ['slide-requests'], false)
+  assert.ok(heading.fitted.includes(heading.title))
+})
+
+test('the Chinese prayer steps grow and spread to end where the English steps end, unless a custom size is chosen', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../src/presentation.js'), 'utf8')
+  const run = fieldScale => {
+    const english = { children: [{ textContent: 'One', getBoundingClientRect: () => ({ bottom: 100 }) },
+      { textContent: ' ', getBoundingClientRect: () => ({ bottom: 400 }) }] }
+    const steps = ['一', '二', '三'].map(text => ({ textContent: text, style: {}, marginBottom: '9px' }))
+    const column = { style: { fontSize: '' }, children: [...steps, { textContent: '', style: {} }] }
+    const size = () => parseFloat(column.style.fontSize) || 20
+    // The last step ends at 10 + 3 * size + margins, so it reaches 100 near 26px; spacing then absorbs the rest.
+    steps.forEach((step, index) => {
+      step.getBoundingClientRect = () => ({ bottom: 10 + (index + 1) * size() + index * parseFloat(step.style.marginBottom || 9) })
+    })
+    const host = { classList: { contains: () => false }, querySelector: selector =>
+      selector === '.text-column.text-zh' ? column : selector === '.text-column.text-en' ? english : null }
+    const context = vm.createContext({
+      overflows: () => false, fitFontSize() {}, parseFloat, Array, Math,
+      getComputedStyle: node => ({ fontSize: node === column ? column.style.fontSize || '20px' : '', marginBottom: node.marginBottom ?? '9px',
+        getPropertyValue: () => String(fieldScale) })
+    })
+    vm.runInContext(source.slice(source.indexOf('  function fillChineseColumn('), source.indexOf('  function fitClockTime(')), context)
+    context.fillChineseColumn(host, 1)
+    return { size: column.style.fontSize, margins: steps.map(step => step.style.marginBottom) }
+  }
+  const grown = run(1)
+  assert.ok(parseFloat(grown.size) > 20, `grown to ${grown.size}`)
+  assert.equal(grown.margins[2], '')
+  const custom = run(1.2)
+  assert.equal(custom.size, '')
+  assert.deepEqual(custom.margins, ['', '', ''])
+})

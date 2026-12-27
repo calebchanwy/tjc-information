@@ -979,6 +979,42 @@
     fitFontSize(node, 12)
   }
 
+  // The Chinese prayer steps are shorter than the English, so let them grow, then spread them, until the column ends where the English one does.
+  function fillChineseColumn(host, scale) {
+    const column = host.querySelector('.text-column.text-zh')
+    const english = host.querySelector('.text-column.text-en')
+    if (!column || !english) return
+    const steps = Array.from(column.children).filter(child => child.textContent.trim())
+    for (const step of steps) step.style.marginBottom = ''
+    fitFontSize(column, 12)
+    // A size chosen in Personalisation is respected.
+    if (parseFloat(getComputedStyle(column).getPropertyValue('--field-scale')) !== 1) return
+    // Trailing blank paragraphs do not count as content.
+    const bottom = node => Array.from(node.children).reduce((lowest, child) =>
+      child.textContent.trim() ? Math.max(lowest, child.getBoundingClientRect().bottom) : lowest, 0)
+    const limit = bottom(english)
+    const fits = () => !overflows(column) && bottom(column) <= limit
+    let fitting = parseFloat(getComputedStyle(column).fontSize)
+    if (!limit || !fits()) return
+    let tooBig = fitting * 1.3
+    column.style.fontSize = `${tooBig}px`
+    if (fits()) fitting = tooBig
+    else {
+      for (let iteration = 0; iteration < 8; iteration++) {
+        const size = (fitting + tooBig) / 2
+        column.style.fontSize = `${size}px`
+        if (fits()) fitting = size
+        else tooBig = size
+      }
+    }
+    column.style.fontSize = `${fitting}px`
+    const slack = (limit - bottom(column)) / scale
+    if (steps.length > 1 && slack > 1) {
+      const gap = parseFloat(getComputedStyle(steps[0]).marginBottom) + Math.min(slack / (steps.length - 1), 16)
+      for (const step of steps.slice(0, -1)) step.style.marginBottom = `${gap}px`
+    }
+  }
+
   function fitClockTime(host) {
     const time = host.querySelector('.clock-time')
     if (!time || time.hidden) return
@@ -1260,6 +1296,7 @@
       else fitContentFont(content)
       matchBilingualHeights(host)
     }
+    if (host.classList?.contains('slide-prayer')) fillChineseColumn(host, scale)
     const titleFits = !title || (rule
       ? rule.hidden || titleInkBottom(title, scale) <= rule.getBoundingClientRect().top
       : !serviceTitle || !titleOverflows())
