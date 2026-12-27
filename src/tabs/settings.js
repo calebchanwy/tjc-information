@@ -196,6 +196,7 @@ window.initSettings = function () {
   const i18n = window.I18n
   initAppUpdates()
   initBackups()
+  initReset()
   const githubStatus = document.getElementById('app-github-status')
   for (const [id, open] of [
     ['app-github-link', window.electronAPI?.openGitHubProject],

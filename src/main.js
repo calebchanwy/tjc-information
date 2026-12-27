@@ -391,6 +391,28 @@ ipcMain.handle('settings:restore', async event => {
   app.exit(0)
 })
 
+ipcMain.handle('settings:reset', async event => {
+  if (!isAdminFrame(event)) throw new Error('Only the admin window can reset the app.')
+  const { response } = await dialog.showMessageBox(adminWindow, {
+    type: 'warning', buttons: [t('settings.cancel'), t('settings.resetRestart')],
+    defaultId: 0, cancelId: 0, message: t('settings.confirmReset'), detail: t('settings.resetWarning')
+  })
+  if (response !== 1) return false
+  const previousRevision = settingsRevision
+  // Late saves from the window must not recreate the files being deleted.
+  settingsRevision = Number.MAX_SAFE_INTEGER
+  try {
+    await integrations?.disconnectAll()
+    await adminWindow.webContents.session.clearStorageData()
+    store.reset()
+  } catch (error) {
+    settingsRevision = previousRevision
+    throw error
+  }
+  app.relaunch()
+  app.exit(0)
+})
+
 ipcMain.handle('app:set-language', (event, id, primary, secondary) => {
   if (!isAdminFrame(event)) throw new Error('Only the admin window can change the language.')
   const next = i18n.resolveLanguage(id)

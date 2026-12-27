@@ -177,6 +177,25 @@ function createSettingsStore(directory) {
       if (!current?.controls) throw new Error('No saved settings available')
       writeJSON(destination, current)
     },
+    // Removes every saved file so the next launch starts from the app defaults.
+    reset() {
+      // Invalidates writes that are still waiting in the queue.
+      writeVersion++
+      let names = []
+      try {
+        names = fs.readdirSync(directory)
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error
+      }
+      for (const name of names) {
+        if (['profile.json', 'device-settings.json', 'before-restore.json'].includes(name) ||
+            (name.startsWith('profile.json.') && name.endsWith('.tmp'))) {
+          fs.rmSync(path.join(directory, name), { force: true })
+        }
+      }
+      current = { format, controls: null, device: { projectorDisplayId: null, projectorAspectRatio: 'auto' } }
+      desired = current
+    },
     restore(backup) {
       const next = validateBackup(backup)
       fs.mkdirSync(directory, { recursive: true })

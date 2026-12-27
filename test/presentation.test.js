@@ -2102,7 +2102,7 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
       this.webContents = {
         send: (...args) => this.sent.push(args), on: (name, callback) => { this.frameEvents[name] = callback }, mainFrame: { frames: [] },
         id: windows.length + 1,
-        session: { webRequest: { onBeforeSendHeaders: (filter, callback) => { beforeHeaders = callback } } },
+        session: { webRequest: { onBeforeSendHeaders: (filter, callback) => { beforeHeaders = callback } }, clearStorageData: async () => { storageCleared++ } },
         once: (name, callback) => { if (name === 'did-finish-load') this.loadHandlers.push(callback) }
       }
       windows.push(this)
@@ -2137,6 +2137,8 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
       getAllDisplays: () => displays, getPrimaryDisplay: () => displays[0],
       getDisplayMatching: bounds => displays.find(display => display.bounds.x === bounds.x) || displays[0],
       on: () => {}
+  let storageCleared = 0
+  let storeReset = 0
     },
     ipcMain: {
       handle: (channel, callback) => { handlers[channel] = callback },
@@ -2217,6 +2219,7 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
   handlers['app:set-language'](updateEvent, 'en', 'en', 'zh-Hans')
   const subframe = { ...updateEvent, senderFrame: {} }
   handlers['settings:load'](subframe)
+          reset: () => { storeReset++ },
   assert.equal(subframe.returnValue.ok, false)
   assert.equal((await handlers['settings:save'](subframe, { revision: 1, controls: {} })).ok, false)
   assert.equal((await handlers['settings:save'](updateEvent, { revision: 1, controls: { language: 'en' } })).ok, true)
@@ -2286,6 +2289,7 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
   assert.equal(projector.sent.length, countBeforeUpdate)
   assert.equal(handlers['verse:current']().type, 'hymnal')
   assert.equal((await send(sendEvent, { type: 'hymnal', hymnNumbers: '93' }, { onlyIfLive: true })).ok, true)
+  await assert.rejects(handlers['settings:reset'](subframe), /Only the admin window/)
   assert.equal(projector.sent.at(-1)[1].hymnNumbers, '93')
   const rejectedWebsite = await handlers['verse:update']({ sender: admin.webContents },
     { type: 'announcements', embedWebsite: true, websiteUrl: 'file:///bad' })
@@ -2574,3 +2578,15 @@ test('main process restores monitor, saves changes, acknowledges sends and repor
   assert.equal(restoringProjector.isDestroyed(), true)
   assert.equal(sessionsCleared, 3)
 })
+  relaunched = false
+  exitCode = undefined
+  const resettingAdmin = { sender: restoringAdmin.webContents, senderFrame: restoringAdmin.webContents.mainFrame }
+  electron.dialog.showMessageBox = async () => ({ response: 0 })
+  assert.equal(await handlers['settings:reset'](resettingAdmin), false)
+  assert.deepEqual([storageCleared, storeReset, relaunched], [0, 0, false])
+  electron.dialog.showMessageBox = async () => ({ response: 1 })
+  await handlers['settings:reset'](resettingAdmin)
+  assert.deepEqual([storageCleared, storeReset, relaunched, exitCode], [1, 1, true, 0])
+  // Saves from the closing window cannot recreate the deleted profile.
+  const lateSave = await handlers['settings:save'](resettingAdmin, { revision: 1e9, controls: { language: 'en' } })
+  assert.equal(lateSave.ok, false)

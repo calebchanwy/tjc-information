@@ -454,3 +454,50 @@ test('startup matches the saved monitor by ID, not its position in the display l
   assert.equal(settings.selectDisplay([primary], 99), primary)
   assert.equal(settings.selectDisplay([primary, projector], null), projector)
 })
+
+test('reset removes every saved file and the next launch starts from defaults, even from a damaged profile', async () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tjc-reset-test-'))
+  try {
+    const store = createSettingsStore(directory)
+    store.load()
+    store.save({ ...savedSlides(), language: 'zh-Hans' })
+    store.saveDevice({ projectorDisplayId: 7, projectorAspectRatio: '4/3' })
+    store.restore(readBackup(path.join(directory, 'profile.json')))
+    fs.writeFileSync(path.join(directory, 'device-settings.json'), '{}')
+    fs.writeFileSync(path.join(directory, 'profile.json.stale.tmp'), '{}')
+    fs.writeFileSync(path.join(directory, 'unrelated.txt'), 'keep')
+    const pending = store.saveAsync({ ...savedSlides(), language: 'en' })
+    store.reset()
+    await pending
+    assert.deepEqual(fs.readdirSync(directory), ['unrelated.txt'])
+    assert.equal(store.controls, null)
+    assert.deepEqual(store.device, { projectorDisplayId: null, projectorAspectRatio: 'auto' })
+    const restarted = createSettingsStore(directory).load()
+    assert.equal(restarted.controls, null)
+    assert.equal(restarted.device.projectorDisplayId, null)
+
+    fs.writeFileSync(path.join(directory, 'profile.json'), '{damaged')
+    const damaged = createSettingsStore(directory)
+    assert.throws(() => damaged.load())
+    damaged.reset()
+    assert.equal(createSettingsStore(directory).load().controls, null)
+    createSettingsStore(path.join(directory, 'missing')).reset()
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true })
+  }
+})
+
+test('the sermon-title auto-size preference is saved as a boolean and rejects other values', () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tjc-autofit-test-'))
+  try {
+    const store = createSettingsStore(directory)
+    store.load()
+    const controls = savedSlides()
+    store.save({ ...controls, settings: { ...controls.settings, autoFitTitles: false } })
+    assert.equal(createSettingsStore(directory).load().controls.settings.autoFitTitles, false)
+    assert.throws(() => store.save({ ...controls, settings: { ...controls.settings, autoFitTitles: 'false' } }), /Invalid presentation settings/)
+    store.save(controls)
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true })
+  }
+})

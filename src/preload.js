@@ -29,11 +29,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
   flushSettings: controls => ipcRenderer.sendSync('settings:flush', { revision: ++settingsRevision, controls }),
   backupSettings: () => ipcRenderer.invoke('settings:backup'),
   restoreSettings: () => ipcRenderer.invoke('settings:restore'),
+  resetSettings: () => ipcRenderer.invoke('settings:reset'),
   choosePDF: () => ipcRenderer.invoke('pdf:choose'),
   readPDF: path => ipcRenderer.invoke('pdf:read', path),
-  ...(edition === 'extended' && {
   openPDF: path => ipcRenderer.invoke('pdf:open', path),
   readPDFRange: (path, begin, end) => ipcRenderer.invoke('pdf:range', path, begin, end),
+  ...(edition === 'extended' && {
     getAutomations: () => ipcRenderer.invoke('automations:list'),
     saveAutomation: rule => ipcRenderer.invoke('automations:save', rule),
     removeAutomation: id => ipcRenderer.invoke('automations:remove', id),
