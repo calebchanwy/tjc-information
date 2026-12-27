@@ -1006,6 +1006,7 @@ window.initServiceControls = function (bindLiveControls) {
     const input = document.createElement('input')
     input.id = key
     input.type = kind
+    if ([...titleKeys, 'customTitle'].includes(key)) window.steadySelection(input)
     if (hasPlaceholder) i18n.setAttribute(input, 'placeholder', `placeholders.${key}`)
     if (kind === 'text') input.maxLength = 200
     label.appendChild(input)
@@ -1046,6 +1047,7 @@ window.initServiceControls = function (bindLiveControls) {
   i18n.setText(serviceCaption, 'fields.serviceType')
   serviceLabel.appendChild(serviceCaption)
   const serviceInput = document.createElement('input')
+  window.steadySelection(serviceInput)
   serviceInput.id = 'serviceType'
   serviceInput.maxLength = 100
   i18n.setAttribute(serviceInput, 'placeholder', 'placeholders.serviceType')
