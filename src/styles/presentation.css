@@ -37,7 +37,8 @@
 .slide-reminder .silence-icons { flex: none; gap: 3px; }
 .slide-reminder .silence-icons svg { width: 18px; height: 18px; padding: 2px; border-radius: 4px; background: #eaf3f7; color: var(--identity-navy); }
 .slide-reminder .silence-icon-gap { stroke: #eaf3f7; }
-.slide-reminder .reminder-text { display: flex; align-items: baseline; gap: 4px; }
+/* One line of mixed text: both languages share a baseline, so they always sit together. */
+.slide-reminder .reminder-text { display: block; }
 .slide-reminder .reminder-en, .slide-reminder .reminder-zh { font-weight: 400; }
 .chinese-line { color: var(--accent); }
 .communion-element-label { display: flex; justify-content: center; align-items: baseline; gap: .4em; }
@@ -51,7 +52,7 @@
 .slide-heading { position: absolute; left: 22px; top: 16px; width: 676px; font-size: 21px; font-weight: 600; text-align: center; }
 .custom-slide-heading { overflow-wrap: anywhere; }
 .slide-rule { position: absolute; left: 22px; right: 22px; top: max(11.35%, 46px); height: 1px; background: var(--accent); }
-.slide-hymnal .slide-rule, .slide-prayer .slide-rule { top: max(13.3%, 54px); }
+:is(.slide-hymnal, .slide-prayer, .slide-requests, .slide-announcements, .slide-communion, .slide-times) .slide-rule { top: max(13.3%, 54px); }
 .slide-hymns .slide-rule { top: max(30.1%, 122px); }
 .slide-bible .slide-rule { top: max(24%, 97px); }
 .slide-content { position: absolute; top: max(14.8%, 60px); left: 22px; right: 22px; bottom: 65px; font-size: calc(23px * var(--text-scale)); overflow-wrap: anywhere; }

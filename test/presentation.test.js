@@ -676,7 +676,7 @@ test('optical heading matching uses actual glyph heights and updates when the wo
 
 test('all bilingual pair types match Chinese glyph height to English, including custom fonts and reversed order', () => {
   const source = fs.readFileSync(path.join(__dirname, '../src/presentation.js'), 'utf8')
-  for (const selector of ['.english-line', '.fixed-label-en', '.reminder-en', '.text-en', '.hymn-caption-en']) {
+  for (const selector of ['.english-line', '.fixed-label-en', '.text-en', '.hymn-caption-en']) {
     const chinese = { textContent: '中文', style: { fontSize: '' } }
     const english = { textContent: 'English', parentElement: { querySelector: () => chinese } }
     const context = vm.createContext({
@@ -732,38 +732,26 @@ test('inline hymn and Bible labels align visible glyph bottoms without stretchin
   }
 })
 
-test('footer alignment uses rendered baselines and excludes punctuation from visible letter height', () => {
+test('the footer reminder is one line of mixed text that is never resized or offset per language', () => {
   const source = fs.readFileSync(path.join(__dirname, '../src/presentation.js'), 'utf8')
-  const measured = []
   const english = { textContent: 'Turn Off/Silence', appendChild() {} }
-  const chinese = { textContent: '請靜音', style: { fontSize: '' }, appendChild() {} }
+  const chinese = { textContent: '請靜音', style: {}, appendChild() {} }
   english.parentElement = { querySelector: () => chinese }
-  let markers = 0
   const context = vm.createContext({
     opticalContexts: new WeakMap(), pairedFontSizes: new WeakMap(),
     getComputedStyle: () => ({ fontStyle: 'normal', fontWeight: '400', fontSize: '10px', fontFamily: 'Arial' })
   })
   vm.runInContext(source.slice(source.indexOf('  function matchBilingualHeights('), source.indexOf('  function fit(host)')), context)
   const host = {
-    ownerDocument: { createElement: tag => tag === 'canvas' ? { getContext: () => ({
-      measureText: text => {
-        measured.push(text)
-        return { actualBoundingBoxAscent: 8, actualBoundingBoxDescent: 0 }
-      }
-    }) } : {
-      style: {},
-      getBoundingClientRect: () => ({ bottom: ++markers % 2 ? 100 : 104, height: 2 }),
-      remove() {}
-    } },
+    ownerDocument: { createElement: () => ({ getContext: () => ({
+      measureText: () => ({ actualBoundingBoxAscent: 8, actualBoundingBoxDescent: 2 })
+    }) }) },
     querySelectorAll: selector => selector === '.reminder-en' ? [english] : []
   }
   context.matchBilingualHeights(host)
-  assert.equal(measured[0], 'Turn OffSilence')
-  assert.equal(chinese.style.fontSize, '10px')
-  assert.equal(chinese.style.top, '-2px')
-  context.matchBilingualHeights(host)
-  assert.equal(chinese.style.fontSize, '10px')
-  assert.equal(chinese.style.top, '-2px')
+  assert.deepEqual(Object.keys(chinese.style), [])
+  const css = fs.readFileSync(path.join(__dirname, '../src/styles/presentation.css'), 'utf8')
+  assert.match(css, /\.slide-reminder \.reminder-text \{ display: block; \}/)
 })
 
 test('Chinese titles receive a six percent optical increase without changing body text', () => {

@@ -1037,6 +1037,8 @@
 
   const opticalContexts = new WeakMap()
   function matchHeadingHeights(host) {
+    // Fixed labels (slide headings, BIBLE VERSE, HYMNS) are all sized like the Hymnal heading, whatever their own letters are.
+    const headingReference = language => typeof i18n !== 'undefined' && language ? i18n.translate(language, 'projection.hymnal') : undefined
     const fields = host.querySelectorAll('.optical-english-heading')
     if (!fields.length) return
     let context = opticalContexts.get(host.ownerDocument)
@@ -1049,14 +1051,15 @@
       const chinese = english.parentElement.querySelector('.chinese-line, .fixed-label-zh')
       english.style.removeProperty('--optical-scale')
       if (!chinese || !english.textContent.trim() || !chinese.textContent.trim()) continue
-      const height = node => {
+      const height = (node, text) => {
         const style = getComputedStyle(node)
         context.font = `${style.fontStyle} ${style.fontWeight} 100px ${style.fontFamily}`
-        const metrics = context.measureText(node.textContent.trim())
+        const metrics = context.measureText(text ?? node.textContent.trim())
         return metrics.actualBoundingBoxAscent + metrics.actualBoundingBoxDescent
       }
-      const englishHeight = height(english)
-      const chineseHeight = height(chinese)
+      const fixed = chinese.classList?.contains('fixed-label-zh')
+      const englishHeight = height(english, fixed ? headingReference('en') : undefined)
+      const chineseHeight = height(chinese, fixed ? headingReference(host.lang) : undefined)
       if (englishHeight > 0 && chineseHeight > 0) english.style.setProperty('--optical-scale', chineseHeight / englishHeight)
     }
   }
@@ -1080,10 +1083,11 @@
   }
 
   function matchBilingualHeights(host) {
+    // Fixed labels (slide headings, BIBLE VERSE, HYMNS) are all sized like the Hymnal heading, whatever their own letters are.
+    const headingReference = language => typeof i18n !== 'undefined' && language ? i18n.translate(language, 'projection.hymnal') : undefined
     const pairs = [
       ['.english-line', '.chinese-line'],
       ['.fixed-label-en', '.fixed-label-zh'],
-      ['.reminder-en', '.reminder-zh'],
       ['.text-en', '.text-zh'],
       ['.hymn-caption-en', '.hymn-caption-zh']
     ]
@@ -1103,16 +1107,16 @@
           if (!context) return
           opticalContexts.set(host.ownerDocument, context)
         }
-        const metrics = node => {
+        const fixed = englishSelector === '.fixed-label-en'
+        const metrics = (node, text) => {
           const style = getComputedStyle(node)
           context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
-          const text = node.textContent.trim()
-          // The footer slash extends below the letters; do not size Chinese against punctuation.
-          return context.measureText(englishSelector === '.reminder-en'
-            ? text.replace(/[^\p{L}\p{N}\s]/gu, '') : text)
+          return context.measureText(text ?? node.textContent.trim())
         }
-        const englishMetrics = metrics(english)
-        const chineseMetrics = metrics(chinese)
+        const englishReference = fixed ? headingReference('en') : undefined
+        const chineseReference = fixed ? headingReference(host.lang) : undefined
+        const englishMetrics = metrics(english, englishReference)
+        const chineseMetrics = metrics(chinese, chineseReference)
         const englishHeight = englishMetrics.actualBoundingBoxAscent + englishMetrics.actualBoundingBoxDescent
         const chineseHeight = chineseMetrics.actualBoundingBoxAscent + chineseMetrics.actualBoundingBoxDescent
         if (englishHeight > 0 && chineseHeight > 0) {
@@ -1128,27 +1132,10 @@
             * chineseScale / englishScale * (title ? 1.06 : 1)
           chinese.style.fontSize = `${size}px`
           pairedFontSizes.set(chinese, { original, applied: chinese.style.fontSize })
-          if (englishSelector === '.fixed-label-en' || englishSelector === '.reminder-en') {
-            const adjusted = metrics(chinese)
+          if (fixed) {
+            const adjusted = metrics(chinese, chineseReference)
             chinese.style.position = 'relative'
             chinese.style.top = `${englishMetrics.actualBoundingBoxDescent - adjusted.actualBoundingBoxDescent}px`
-            if (englishSelector === '.reminder-en' && host.ownerDocument.createElement && english.appendChild) {
-              chinese.style.top = '0px'
-              const baseline = node => {
-                const marker = host.ownerDocument.createElement('span')
-                marker.style.cssText = 'display:inline-block;width:0;height:1px;vertical-align:baseline;padding:0;margin:0;border:0'
-                node.appendChild(marker)
-                const bounds = marker.getBoundingClientRect()
-                marker.remove()
-                return { bottom: bounds.bottom, scale: bounds.height }
-              }
-              const en = baseline(english)
-              const zh = baseline(chinese)
-              if (zh.scale > 0) {
-                chinese.style.top = `${(en.bottom + englishMetrics.actualBoundingBoxDescent * en.scale
-                  - zh.bottom - adjusted.actualBoundingBoxDescent * zh.scale) / zh.scale}px`
-              }
-            }
           }
         }
       }
