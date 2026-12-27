@@ -55,7 +55,7 @@ function savedSlides() {
   return {
     currentType: 'custom-1', hiddenSlides: ['times'],
     shared: { englishTitle: '', chineseTitle: '', service: 'Sabbath', showReminder: true },
-    settings: { autofill: false, enter: true, maxHymns: 6, maxHymnal: 3, maxCommunion: 2,
+    settings: { autofill: false, maxHymns: 6, maxHymnal: 3, maxCommunion: 2,
       serviceSchedule: [{ day: 6, start: '10:30', name: 'Morning' }], scheduleEnabled: true },
     drafts: { 'custom-1': { type: 'custom-1', bodyEn: 'Hello', styleBodyEnColor: '#23356f',
       richText: { bodyEn: [{ insert: 'Hello', attributes: { bold: true } }, { insert: '\n' }] } } },

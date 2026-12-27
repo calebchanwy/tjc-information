@@ -1,30 +1,14 @@
 <section data-tab-panel="Settings" class="tab-panel hidden">
+  <div class="settings-nav" role="tablist" aria-labelledby="settings-nav-label">
+    <span id="settings-nav-label" class="sr-only" data-i18n="settings.sections">Settings sections</span>
+    <button id="settings-tab-general" type="button" role="tab" class="settings-tab" data-settings-tab="general" aria-controls="settings-panel-general" aria-selected="true" tabindex="0"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h2M10 12h10M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span data-i18n="settings.tabGeneral">General</span></button>
+    <button id="settings-tab-display" type="button" role="tab" class="settings-tab" data-settings-tab="display" aria-controls="settings-panel-display" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v12H3zM8 21h8m-4-4v4"/></svg><span data-i18n="settings.tabDisplay">Display</span></button>
+    <button id="settings-tab-slides" type="button" role="tab" class="settings-tab" data-settings-tab="slides" aria-controls="settings-panel-slides" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v12H3zM8 20h8M12 16v4"/><path d="M7 12l3-3 3 2 4-4"/></svg><span data-i18n="settings.tabSlides">Slides</span></button>
+    <button id="settings-tab-integrations" type="button" role="tab" class="settings-tab" data-settings-tab="integrations" aria-controls="settings-panel-integrations" aria-selected="false" tabindex="-1" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3v5m6-5v5M6 8h12v4a6 6 0 0 1-12 0zM12 18v3"/></svg><span data-i18n="settings.tabIntegrations">Integrations</span></button>
+    <button id="settings-tab-about" type="button" role="tab" class="settings-tab" data-settings-tab="about" aria-controls="settings-panel-about" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg><span data-i18n="settings.tabAbout">About</span></button>
+  </div>
   <div class="settings-workspace">
-    <section class="control-card app-settings-card" aria-labelledby="app-updates-title">
-      <h2 id="app-updates-title" data-i18n="settings.appUpdates">App updates</h2>
-      <div class="app-info">
-        <p class="app-version-info"><span data-i18n="settings.appVersion">Version:</span> <span id="app-version" aria-live="polite" data-i18n="settings.loading">Loading…</span> <strong id="app-edition" class="app-edition-badge"></strong></p>
-        <div class="control-actions app-update-actions">
-          <button id="check-app-update" type="button" class="primary" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M6 7a7 7 0 0 1 12-1l2 2M4 16l2 2a7 7 0 0 0 12-1"/></svg><span data-i18n="settings.checkUpdates">Check for updates</span></button>
-          <button id="download-app-update" type="button" class="primary" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg><span data-i18n="settings.downloadUpdate">Download from GitHub</span></button>
-        </div>
-      </div>
-      <p id="app-update-status" class="control-status" role="status"></p>
-      <div class="control-actions app-help-actions">
-        <a id="app-guide-link" class="app-help-link" href="https://calebchanwy.github.io/tjc-information/" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v16M3 4h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5v16h-5a4 4 0 0 0-4 1 4 4 0 0 0-4-1H3z"/></svg><span data-i18n="settings.userGuide">User guide</span></a>
-        <a id="app-issue-link" class="app-help-link" href="https://github.com/calebchanwy/tjc-information/issues/new/choose" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v5m0 3h.01M10 4 2 18a1 1 0 0 0 1 2h18a1 1 0 0 0 1-2L14 4a2 2 0 0 0-4 0z"/></svg><span data-i18n="settings.reportIssue">Report an issue</span></a>
-        <a id="app-github-link" class="app-help-link" href="https://github.com/calebchanwy/tjc-information" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 6-6 6 6 6m8-12 6 6-6 6M14 3l-4 18"/></svg><span data-i18n="settings.github">GitHub project</span></a>
-      </div>
-      <p id="app-github-status" class="control-status error" role="status" aria-live="polite"></p>
-      <div id="settings-backups" hidden>
-        <h3 data-i18n="settings.backups">Slides and settings</h3>
-        <div class="control-actions">
-          <button id="backup-settings" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg><span data-i18n="settings.backup">Back up</span></button>
-          <button id="restore-settings" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M4 16v5h16v-5"/></svg><span data-i18n="settings.restore">Restore from file</span></button>
-        </div>
-        <p id="backup-status" class="control-status" role="status"></p>
-      </div>
-    </section>
+    <div id="settings-panel-general" class="settings-panel" role="tabpanel" aria-labelledby="settings-tab-general" data-settings-panel="general">
     <section class="control-card language-settings-card" aria-labelledby="language-settings-title">
       <h2 id="language-settings-title" data-i18n="settings.languages">Languages</h2>
       <div class="control-fields">
@@ -36,6 +20,16 @@
       </div>
       <p id="language-settings-help" class="control-help" data-i18n="settings.languageHelp">Choose English and one Chinese script, in either order. Changes save automatically and update the live slide. Custom text is not translated.</p>
     </section>
+    <section class="control-card editing-settings-card" aria-labelledby="editing-settings-title">
+      <h2 id="editing-settings-title" data-i18n="settings.editing">Editing preferences</h2>
+      <label class="control-field checkbox-field">
+        <input id="autofill-books" type="checkbox" checked />
+        <span data-i18n="settings.autofillBooks">Auto-fill Bible book names in the other language</span>
+      </label>
+    </section>
+
+    </div>
+    <div id="settings-panel-display" class="settings-panel" role="tabpanel" aria-labelledby="settings-tab-display" data-settings-panel="display" hidden>
     <section class="control-card display-settings-card" aria-labelledby="display-settings-title">
       <h2 id="display-settings-title" data-i18n="settings.projectorAndPreview">Projector and preview</h2>
       <div class="settings-monitor-group">
@@ -80,13 +74,29 @@
       </div>
     </section>
 
-    <section class="control-card slide-settings-card" aria-labelledby="slide-settings-title">
+    </div>
+    <div id="settings-panel-slides" class="settings-panel" role="tabpanel" aria-labelledby="settings-tab-slides" data-settings-panel="slides" hidden>
+    <section class="control-card slide-settings-card slide-visibility-card" aria-labelledby="slide-settings-title">
       <h2 id="slide-settings-title" data-i18n="settings.slideContent">Slide content</h2>
       <div class="slide-settings-group">
         <h3 id="slide-visibility-title" data-i18n="settings.slideVisibility">Show on the Service tab</h3>
         <div id="slide-visibility" class="control-fields" role="group" aria-labelledby="slide-visibility-title"></div>
         <p class="control-help" data-i18n="settings.slideVisibilityHelp">Hiding a slide keeps its draft and leaves the projector unchanged.</p>
       </div>
+      <div class="slide-settings-group slide-settings-options">
+        <h3 id="slide-footer-title" data-i18n="settings.slideFooter">Slide footer</h3>
+        <div class="slide-setting-option" role="group" aria-labelledby="slide-footer-title">
+          <label class="control-field checkbox-field">
+            <input id="showReminder" type="checkbox" checked aria-describedby="reminder-help" />
+            <span data-i18n="settings.showReminder">Show a reminder to silence devices in the slide footer</span>
+          </label>
+          <p id="reminder-help" class="control-help" data-i18n="settings.showReminderHelp">Shows a small “silence your devices” line at the bottom of each slide. It does not affect the full-screen Silence devices slide.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="control-card slide-settings-card hymn-settings-card" aria-labelledby="hymn-settings-title">
+      <h2 id="hymn-settings-title" data-i18n="settings.hymnDisplay">Hymns</h2>
       <div class="slide-settings-group">
         <h3 id="hymn-limits-title" data-i18n="settings.maxHymns">Maximum hymns per slide</h3>
         <div class="control-fields hymn-limit-fields" role="group" aria-labelledby="hymn-limits-title">
@@ -110,27 +120,30 @@
           </label>
           <p id="hymn-titles-help" class="control-help" data-i18n="settings.showHymnTitlesHelp">Shows the English and Chinese titles on Service hymns, Hymnal and Holy Communion. No title shows when no single hymn is selected or the number is not in the hymn list.</p>
         </div>
-        <div class="slide-setting-option">
-          <label class="control-field checkbox-field">
-            <input id="showReminder" type="checkbox" checked />
-            <span data-i18n="settings.showReminder">Show a reminder to silence devices in the slide footer</span>
-          </label>
-        </div>
       </div>
     </section>
 
-    <section class="control-card editing-settings-card" aria-labelledby="editing-settings-title">
-      <h2 id="editing-settings-title" data-i18n="settings.editing">Editing preferences</h2>
-      <label class="control-field checkbox-field">
-        <input id="autofill-books" type="checkbox" checked />
-        <span data-i18n="settings.autofillBooks">Auto-fill Bible book names in the other language</span>
-      </label>
-      <label class="control-field checkbox-field">
-        <input id="update-on-enter" type="checkbox" />
-        <span data-i18n="settings.updateOnEnter">Use Enter to update the live slide outside Bible fields</span>
-      </label>
+    <section class="control-card slide-settings-card bible-settings-card" aria-labelledby="bible-settings-title">
+      <h2 id="bible-settings-title" data-i18n="settings.sermonTitle">Sermon title</h2>
+      <div class="slide-settings-group slide-settings-options">
+        <div class="slide-setting-option">
+          <label class="control-field checkbox-field">
+            <input id="auto-fit-titles" type="checkbox" checked aria-describedby="auto-fit-titles-help" />
+            <span data-i18n="settings.autoFitTitles">Auto-size sermon titles</span>
+          </label>
+          <p id="auto-fit-titles-help" class="control-help" data-i18n="settings.autoFitTitlesHelp">Shrinks a long sermon title so it fits on the Service title, Service hymns and Bible reference slides. Turn off to keep the size from Personalisation; a very long title may run off the slide.</p>
+        </div>
+        <div class="slide-setting-option">
+          <label class="control-field checkbox-field">
+            <input id="match-hymn-title-size" type="checkbox" aria-describedby="match-hymn-title-size-help" />
+            <span data-i18n="settings.matchHymnTitleSize">Keep sermon titles consistent</span>
+          </label>
+          <p id="match-hymn-title-size-help" class="control-help" data-i18n="settings.matchHymnTitleSizeHelp">The sermon title is kept the same size on the Service hymns and Bible reference slides. When off, the Bible reference title is a little smaller to leave more room for the verse.</p>
+        </div>
+      </div>
     </section>
-
+    </div>
+    <div id="settings-panel-integrations" class="settings-panel" role="tabpanel" aria-labelledby="settings-tab-integrations" data-settings-panel="integrations" hidden>
     <section id="integration-settings" hidden class="control-card" aria-labelledby="integration-title">
       <h2 id="integration-title" data-i18n="integrations.title">Integrations</h2>
       <p class="control-help" data-i18n="integrations.help">Enable an integration to add it to the sidebar. Choose Configure to connect. Disabling it disconnects the device.</p>
@@ -153,5 +166,42 @@
         </article>
       </template>
     </section>
+
+    </div>
+    <div id="settings-panel-about" class="settings-panel" role="tabpanel" aria-labelledby="settings-tab-about" data-settings-panel="about" hidden>
+    <section class="control-card app-settings-card" aria-labelledby="app-updates-title">
+      <h2 id="app-updates-title" data-i18n="settings.appUpdates">App updates</h2>
+      <div class="app-info">
+        <p class="app-version-info"><span data-i18n="settings.appVersion">Version:</span> <span id="app-version" aria-live="polite" data-i18n="settings.loading">Loading…</span> <strong id="app-edition" class="app-edition-badge"></strong></p>
+        <div class="control-actions app-update-actions">
+          <button id="check-app-update" type="button" class="primary" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M6 7a7 7 0 0 1 12-1l2 2M4 16l2 2a7 7 0 0 0 12-1"/></svg><span data-i18n="settings.checkUpdates">Check for updates</span></button>
+          <button id="download-app-update" type="button" class="primary" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg><span data-i18n="settings.downloadUpdate">Download from GitHub</span></button>
+        </div>
+      </div>
+      <p id="app-update-status" class="control-status" role="status"></p>
+      <div class="control-actions app-help-actions">
+        <a id="app-guide-link" class="app-help-link" href="https://calebchanwy.github.io/tjc-information/" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v16M3 4h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5v16h-5a4 4 0 0 0-4 1 4 4 0 0 0-4-1H3z"/></svg><span data-i18n="settings.userGuide">User guide</span></a>
+        <a id="app-issue-link" class="app-help-link" href="https://github.com/calebchanwy/tjc-information/issues/new/choose" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v5m0 3h.01M10 4 2 18a1 1 0 0 0 1 2h18a1 1 0 0 0 1-2L14 4a2 2 0 0 0-4 0z"/></svg><span data-i18n="settings.reportIssue">Report an issue</span></a>
+        <a id="app-github-link" class="app-help-link" href="https://github.com/calebchanwy/tjc-information" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 6-6 6 6 6m8-12 6 6-6 6M14 3l-4 18"/></svg><span data-i18n="settings.github">GitHub project</span></a>
+      </div>
+      <p id="app-github-status" class="control-status error" role="status" aria-live="polite"></p>
+      <div id="settings-backups" hidden>
+        <h3 data-i18n="settings.backups">Slides and settings</h3>
+        <div class="control-actions">
+          <button id="backup-settings" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg><span data-i18n="settings.backup">Back up</span></button>
+          <button id="restore-settings" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M4 16v5h16v-5"/></svg><span data-i18n="settings.restore">Restore from file</span></button>
+        </div>
+        <p id="backup-status" class="control-status" role="status"></p>
+      </div>
+      <div id="settings-reset" hidden>
+        <h3 data-i18n="settings.reset">Reset the app</h3>
+        <p id="reset-help" class="control-help" data-i18n="settings.resetHelp">Permanently deletes all slides, drafts, settings, integrations and saved devices, then restarts the app with its default settings. Your PDF files are not deleted. Back up first if you may need your data.</p>
+        <div class="control-actions">
+          <button id="reset-app" type="button" class="danger" aria-describedby="reset-help"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg><span data-i18n="settings.resetButton">Remove all data and reset</span></button>
+        </div>
+        <p id="reset-status" class="control-status error" role="alert"></p>
+      </div>
+    </section>
+    </div>
   </div>
 </section>

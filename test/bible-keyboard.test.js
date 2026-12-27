@@ -16,7 +16,7 @@ function controls() {
     get: id => fields[id], drafts: { bible: {} }, currentType: 'bible',
     bibleBookKeys: ['englishBook', 'chineseBook'],
     bibleReferenceKeys: ['englishBook', 'chineseBook', 'chapter', 'verse'],
-    settings: { enter: true }, updateCurrentSlide() { context.updates++ },
+    settings: {}, updateCurrentSlide() { context.updates++ },
     refreshDraftSaveStatus() {}, updates: 0
   })
   vm.runInContext(source.slice(source.indexOf("  const verseInput = get('verse')"), source.indexOf('  function setPreviewShape()')), context)

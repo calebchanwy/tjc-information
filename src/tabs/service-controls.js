@@ -86,7 +86,7 @@ window.initServiceControls = function (bindLiveControls) {
   let currentType = 'hymns'
   let storageError = ''
   const settings = {
-    autofill: true, enter: false, maxHymns: 2, maxHymnal: 3, maxCommunion: 3, showHymnTitles: true, serviceSchedule: [], scheduleEnabled: true
+    autofill: true, maxHymns: 2, maxHymnal: 3, maxCommunion: 3, showHymnTitles: true, matchHymnTitleSize: false, autoFitTitles: true, serviceSchedule: [], scheduleEnabled: true
   }
   let savedSettings = { ...settings }
   const hymnLimits = { hymns: 'maxHymns', hymnal: 'maxHymnal', communion: 'maxCommunion' }
@@ -607,7 +607,7 @@ window.initServiceControls = function (bindLiveControls) {
         if (typeof saved.shared?.[key] === typeof shared[key]) shared[key] = saved.shared[key]
         else if (typeof previousDraft?.[key] === typeof shared[key]) shared[key] = previousDraft[key]
       }
-      for (const key of ['autofill', 'enter', 'showHymnTitles', 'scheduleEnabled']) {
+      for (const key of ['autofill', 'showHymnTitles', 'matchHymnTitleSize', 'autoFitTitles', 'scheduleEnabled']) {
         if (typeof saved.settings?.[key] === 'boolean') settings[key] = saved.settings[key]
       }
       for (const key of Object.values(hymnLimits)) {
@@ -1101,7 +1101,6 @@ window.initServiceControls = function (bindLiveControls) {
   serviceLabel.appendChild(options)
   get('service-type-row').prepend(serviceLabel)
   get('autofill-books').checked = settings.autofill
-  get('update-on-enter').checked = settings.enter
   get('showReminder').checked = shared.showReminder
 
   function gather() {
@@ -1980,12 +1979,10 @@ window.initServiceControls = function (bindLiveControls) {
       if (!savesAutomatically(currentType)) save()
     })
   }
-  for (const [id, key] of [['autofill-books', 'autofill'], ['update-on-enter', 'enter']]) {
-    get(id).addEventListener('change', () => {
-      settings[key] = get(id).checked
-      save()
-    })
-  }
+  get('autofill-books').addEventListener('change', () => {
+    settings.autofill = get('autofill-books').checked
+    save()
+  })
   const hymnTitlesInput = get('show-hymn-titles')
   hymnTitlesInput.checked = settings.showHymnTitles
   hymnTitlesInput.addEventListener('change', () => {
@@ -2054,11 +2051,6 @@ window.initServiceControls = function (bindLiveControls) {
         get('slideType').querySelector('input:checked').focus()
         return
       }
-    }
-    if (event.key !== 'Enter' || event.target.tagName !== 'INPUT' || event.target.type === 'color') return
-    if (settings.enter && !bibleReferenceKeys.includes(key)) {
-      event.preventDefault()
-      updateCurrentSlide()
     }
   })
   function setPreviewShape() {

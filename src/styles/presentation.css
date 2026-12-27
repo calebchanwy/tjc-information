@@ -553,8 +553,18 @@ html:has(> .admin-page) { height: 100%; overflow: hidden; }
     grid-column: auto;
   }
 }
-.settings-workspace { display: grid; gap: 20px; align-items: start; }
-.settings-workspace > .control-card > h2 { padding-bottom: 12px; margin-bottom: 0; border-bottom: 1px solid #e2e8f0; font-size: 17px; line-height: 1.4; }
+.settings-workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
+.settings-nav { flex: none; width: 100%; margin-bottom: 16px; display: flex; flex-wrap: wrap; gap: 6px; padding: 5px; border: 1px solid #d7e2e8; border-radius: 10px; background: #eaf1f6; }
+.settings-nav .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.settings-tab { display: inline-flex; align-items: center; justify-content: center; gap: 8px; flex: 1 1 110px; min-height: 40px; padding: 8px 16px; border: 0; border-radius: 7px; background: transparent; color: #466172; font-size: 14px; font-weight: 600; cursor: pointer; }
+.settings-tab[hidden] { display: none; }
+.settings-tab svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.settings-tab:hover { background: rgb(255 255 255 / .6); color: var(--identity-navy); }
+.settings-tab[aria-selected=true] { background: white; color: var(--identity-navy); box-shadow: 0 1px 3px rgb(35 53 111 / .15); }
+.settings-tab:focus-visible { outline: 2px solid var(--identity-blue); outline-offset: 2px; }
+.settings-panel { display: grid; gap: 20px; align-items: start; width: 100%; }
+.settings-panel[hidden] { display: none; }
+.settings-panel > .control-card > h2 { padding-bottom: 12px; margin-bottom: 0; border-bottom: 1px solid #e2e8f0; font-size: 17px; line-height: 1.4; }
 .settings-workspace .control-help { line-height: 1.55; overflow-wrap: anywhere; }
 .settings-workspace .control-status:empty { display: none; }
 .settings-workspace .control-status:not(:empty) { padding: 10px 12px; border-radius: 6px; background: #f1f5f9; line-height: 1.5; overflow-wrap: anywhere; }
@@ -579,7 +589,6 @@ html:has(> .admin-page) { height: 100%; overflow: hidden; }
 .settings-workspace #integration-list .control-actions { flex: 1 1 100%; justify-content: space-between; padding-top: 12px; border-top: 1px solid #d7e2e8; }
 .settings-workspace #integration-list label { min-height: 42px; }
 .settings-workspace h3 { margin-top: 14px; font-size: 15px; font-weight: 600; }
-#integration-settings { grid-column: 1 / -1; }
 .integration-card { margin-top: 14px; padding: 14px; border: 1px solid #d7e2e8; border-radius: 8px; background: #f8fafc; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; }
 .integration-info { flex: 1 1 280px; min-width: 0; overflow-wrap: anywhere; }
 .integration-heading, .integration-card label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -604,7 +613,7 @@ html:has(> .admin-page) { height: 100%; overflow: hidden; }
 @container (min-width: 600px) {
   .slide-settings-card #slide-visibility { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
-.slide-settings-card #slide-visibility .checkbox-field { padding: 10px 12px; min-height: 44px; border: 1px solid #d7e2e8; border-radius: 8px; background: #f8fafc; transition: border-color .15s, background .15s; }
+.slide-settings-card #slide-visibility .checkbox-field { padding: 10px 12px; min-height: 44px; border: 1px solid #d7e2e8; border-radius: 8px; background: #f8fafc; }
 .slide-settings-card #slide-visibility .checkbox-field:has(:checked) { border-color: #b8d5e0; background: #eef7fa; }
 .slide-settings-card #slide-visibility .checkbox-field:hover { border-color: #0084a4; }
 .slide-settings-card .checkbox-field:focus-within { outline: 2px solid #0084a4; outline-offset: 2px; }
@@ -636,9 +645,6 @@ html:has(> .admin-page) { height: 100%; overflow: hidden; }
 .app-settings-card .control-status:empty { display: none; }
 .settings-workspace > .app-settings-card { grid-column: 1 / -1; }
 .tab-panel[data-tab-panel="Settings"], .tab-panel[data-tab-panel="Personalisation"] { container-type: inline-size; }
-@container (min-width: 1040px) {
-  .settings-workspace { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
 .personalisation-card { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .personalisation-card > h2, .personalisation-card > .control-help { flex: none; }
 .personalisation-card > h2 { padding-bottom: 12px; border-bottom: 1px solid #e2e8f0; color: #23356f; }

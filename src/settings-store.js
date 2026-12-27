@@ -26,7 +26,7 @@ function validateControls(controls) {
         order.some(id => !slideId(id) || !isSavedSlide(id, drafts)) ||
         new Set(order).size !== order.length)) throw new Error(`Invalid ${name} order`)
   }
-  if (!record(settings) || !['autofill', 'enter', 'scheduleEnabled'].every(key => typeof settings[key] === 'boolean') ||
+  if (!record(settings) || !['autofill', 'scheduleEnabled'].every(key => typeof settings[key] === 'boolean') ||
       !['maxHymns', 'maxHymnal', 'maxCommunion'].every(key => Number.isSafeInteger(settings[key]) && settings[key] >= 1) ||
       !['undefined', 'boolean'].includes(typeof settings.showHymnTitles) ||
       !validServiceSchedule(settings.serviceSchedule)) throw new Error('Invalid presentation settings')

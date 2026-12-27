@@ -129,7 +129,69 @@ function initBackups() {
   }
 }
 
+function initReset() {
+  const api = window.electronAPI
+  if (!api?.resetSettings) return
+  const section = document.getElementById('settings-reset')
+  const button = document.getElementById('reset-app')
+  const status = document.getElementById('reset-status')
+  section.hidden = false
+  button.addEventListener('click', async () => {
+    button.disabled = true
+    window.I18n.setText(status, '')
+    try {
+      await api.resetSettings()
+    } catch (error) {
+      console.error('Unable to reset the app', error)
+      window.I18n.setText(status, 'settings.resetFailed')
+    } finally {
+      button.disabled = false
+    }
+  })
+}
+
+function initSettingsNav() {
+  const tabs = [...document.querySelectorAll('[data-settings-tab]')]
+  if (!tabs.length) return
+  const panelFor = tab => document.getElementById(tab.getAttribute('aria-controls'))
+  function select(tab, focus = false) {
+    for (const item of tabs) {
+      const selected = item === tab
+      item.setAttribute('aria-selected', String(selected))
+      item.tabIndex = selected ? 0 : -1
+      panelFor(item).hidden = !selected
+    }
+    if (focus) tab.focus()
+  }
+  for (const tab of tabs) {
+    tab.addEventListener('click', () => select(tab))
+    tab.addEventListener('keydown', event => {
+      const available = tabs.filter(item => !item.hidden)
+      const index = available.indexOf(tab)
+      const target = { ArrowRight: available[(index + 1) % available.length],
+        ArrowLeft: available[(index - 1 + available.length) % available.length],
+        Home: available[0], End: available.at(-1) }[event.key]
+      if (!target) return
+      event.preventDefault()
+      select(target, true)
+    })
+  }
+  // Extended features add their own cards to the Integrations panel after startup.
+  const integrations = document.getElementById('settings-panel-integrations')
+  const integrationsTab = document.getElementById('settings-tab-integrations')
+  function syncIntegrations() {
+    const available = [...integrations.children].some(child => !child.hidden)
+    integrationsTab.hidden = !available
+    if (!available && integrationsTab.getAttribute('aria-selected') === 'true') select(tabs[0])
+  }
+  syncIntegrations()
+  if (typeof MutationObserver === 'function') {
+    new MutationObserver(syncIntegrations).observe(integrations, { childList: true, attributes: true, attributeFilter: ['hidden'], subtree: true })
+  }
+}
+
 window.initSettings = function () {
+  initSettingsNav()
   initLanguages()
   const i18n = window.I18n
   initAppUpdates()
