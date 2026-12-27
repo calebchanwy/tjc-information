@@ -423,7 +423,7 @@ test('formatted welcome and communion text retains line breaks and prayer quotes
   assert.equal(quotes.flatMap(node => node.children).map(node => node.textContent).join(''), '“Amen.”')
 })
 
-test('weekly schedules select the closest start, switching at midpoints and across weeks', () => {
+test('weekly schedules keep a session until ten minutes after it starts, then roll to the next and across weeks', () => {
   const schedule = [
     { name: 'Sabbath Service 安息日聚會', day: 6, start: '10:00' },
     { name: 'Bible Study', day: 6, start: '14:00' },
@@ -432,13 +432,17 @@ test('weekly schedules select the closest start, switching at midpoints and acro
   const saturday = new Date(2026, 11, 19, 9, 59, 59)
   assert.equal(presentation.nextService(schedule, saturday).name, 'Sabbath Service 安息日聚會')
   assert.equal(presentation.nextService(schedule, new Date(2026, 11, 19, 10)).name, 'Sabbath Service 安息日聚會')
-  assert.equal(presentation.nextService(schedule, new Date(2026, 11, 19, 10, 1)).name, 'Sabbath Service 安息日聚會')
-  assert.equal(presentation.nextService(schedule, new Date(2026, 11, 19, 11, 59, 59, 999)).name, 'Sabbath Service 安息日聚會')
+  assert.equal(presentation.nextService(schedule, new Date(2026, 11, 19, 10, 9, 59, 999)).name, 'Sabbath Service 安息日聚會')
+  assert.equal(presentation.nextService(schedule, new Date(2026, 11, 19, 10, 10)).name, 'Bible Study')
   assert.equal(presentation.nextService(schedule, new Date(2026, 11, 19, 12)).name, 'Bible Study')
-  assert.equal(presentation.nextService(schedule, new Date(2026, 11, 19, 15)).name, 'Bible Study')
+  assert.equal(presentation.nextService(schedule, new Date(2026, 11, 19, 14, 9, 59, 999)).name, 'Bible Study')
+  const sunday = presentation.nextService(schedule, new Date(2026, 11, 19, 14, 10))
+  assert.equal(sunday.name, 'Sunday service')
+  assert.equal(sunday.start.getDate(), 20)
+  assert.equal(presentation.nextService(schedule, new Date(2026, 11, 20, 9, 5)).name, 'Sunday service')
   const next = presentation.nextService(schedule, new Date(2026, 11, 20, 10))
-  assert.equal(next.name, 'Sunday service')
-  assert.equal(next.start.getDate(), 20)
+  assert.equal(next.name, 'Sabbath Service 安息日聚會')
+  assert.equal(next.start.getDate(), 26)
   assert.equal(presentation.nextService(schedule, new Date(2026, 11, 24, 9)).start.getDate(), 26)
   assert.equal(presentation.nextService([], saturday), null)
   assert.equal(presentation.validServiceSchedule([{ name: 'Bad', day: 7, start: '25:00' }]), false)
@@ -456,10 +460,14 @@ test('dated special events replace weekly services for their entire local calend
   assert.equal(presentation.nextService(schedule, new Date(2026, 11, 19, 8)).name, 'Conference')
   assert.equal(presentation.nextService(schedule, new Date(2026, 11, 19, 14)).name, 'Conference')
   assert.equal(presentation.nextService(schedule, new Date(2026, 11, 19, 15)).name, 'Second session')
-  assert.equal(presentation.nextService(schedule, new Date(2026, 11, 19, 17)).name, 'Second session')
-  const next = presentation.nextService(schedule, new Date(2026, 11, 26, 13))
+  assert.equal(presentation.nextService(schedule, new Date(2026, 11, 19, 16, 9)).name, 'Second session')
+  const next = presentation.nextService(schedule, new Date(2026, 11, 19, 17))
   assert.equal(next.name, 'Christmas gathering')
   assert.deepEqual([next.start.getFullYear(), next.start.getMonth(), next.start.getDate()], [2026, 11, 26])
+  assert.equal(presentation.nextService(schedule, new Date(2026, 11, 26, 12, 9)).name, 'Christmas gathering')
+  const weeklyAfter = presentation.nextService(schedule, new Date(2026, 11, 26, 13))
+  assert.equal(weeklyAfter.name, 'Weekly')
+  assert.deepEqual([weeklyAfter.start.getFullYear(), weeklyAfter.start.getMonth(), weeklyAfter.start.getDate()], [2027, 0, 2])
   assert.equal(presentation.nextService([{ name: 'Past', date: '2026-12-19', start: '14:00' }], new Date(2026, 11, 20)), null)
   assert.equal(presentation.validServiceSchedule([{ name: 'Leap', date: '2028-02-29', start: '12:00' }]), true)
   for (const date of ['2027-02-29', '2026-13-01', '2026-04-31', '2026-1-01']) {
@@ -471,24 +479,35 @@ test('dated special events replace weekly services for their entire local calend
     { name: 'Weekly', day: 0, start: '09:00' },
     { name: 'Special', date: '2026-03-08', start: '11:00' }
   ]
+  const duringSpecial = presentation.nextService(dstWeek, new Date(2026, 2, 8, 11, 5))
+  assert.equal(duringSpecial.name, 'Special')
+  assert.equal(duringSpecial.start.getDate(), 8)
+  assert.equal(duringSpecial.start.getHours(), 11)
   const afterSpecial = presentation.nextService(dstWeek, new Date(2026, 2, 8, 12))
-  assert.equal(afterSpecial.start.getDate(), 8)
-  assert.equal(afterSpecial.start.getHours(), 11)
+  assert.equal(afterSpecial.name, 'Weekly')
+  assert.equal(afterSpecial.start.getDate(), 15)
+  assert.equal(afterSpecial.start.getHours(), 9)
 })
 
-test('closest sessions handle second-level midpoints and final special sessions expire after ten minutes', () => {
+test('each session stays current for exactly ten minutes after its start, including the final special session', () => {
   const schedule = [
     { name: 'First', date: '2026-12-19', start: '14:00' },
     { name: 'Second', date: '2026-12-19', start: '14:03' }
   ]
   assert.equal(presentation.nextService(schedule, new Date(2026, 11, 19, 13)).name, 'First')
-  assert.equal(presentation.nextService(schedule, new Date(2026, 11, 19, 14, 1, 29, 999)).name, 'First')
-  assert.equal(presentation.nextService(schedule, new Date(2026, 11, 19, 14, 1, 30)).name, 'Second')
+  assert.equal(presentation.nextService(schedule, new Date(2026, 11, 19, 14, 4)).name, 'First')
+  assert.equal(presentation.nextService(schedule, new Date(2026, 11, 19, 14, 9, 59, 999)).name, 'First')
+  assert.equal(presentation.nextService(schedule, new Date(2026, 11, 19, 14, 10)).name, 'Second')
   assert.equal(presentation.nextService(schedule, new Date(2026, 11, 19, 14, 12, 59, 999)).name, 'Second')
   assert.equal(presentation.nextService(schedule, new Date(2026, 11, 19, 14, 13)), null)
   const weekly = [{ name: 'Weekly', day: 6, start: '14:00' }]
-  assert.equal(presentation.nextService(weekly, new Date(2026, 11, 22, 1, 59)).start.getDate(), 19)
+  assert.equal(presentation.nextService(weekly, new Date(2026, 11, 19, 14, 5)).start.getDate(), 19)
+  assert.equal(presentation.nextService(weekly, new Date(2026, 11, 19, 14, 10)).start.getDate(), 26)
+  assert.equal(presentation.nextService(weekly, new Date(2026, 11, 22, 1, 59)).start.getDate(), 26)
   assert.equal(presentation.nextService(weekly, new Date(2026, 11, 23, 2)).start.getDate(), 26)
+  const lateNight = [{ name: 'Vigil', day: 5, start: '23:55' }]
+  assert.equal(presentation.nextService(lateNight, new Date(2026, 11, 19, 0, 3)).start.getDate(), 18)
+  assert.equal(presentation.nextService(lateNight, new Date(2026, 11, 19, 0, 5)).start.getDate(), 25)
   const duplicate = [
     { name: 'First listed', day: 6, start: '14:00' },
     { name: 'Same start', day: 6, start: '14:00' }
@@ -1491,7 +1510,7 @@ test('welcome layouts and date/time choices retain defaults and render each comb
   }
 })
 
-test('welcome clock changes at a midpoint within the same minute and hides an expired final session', () => {
+test('welcome clock switches sessions exactly ten minutes after a start and hides an expired final session', () => {
   const data = presentation.normalize({
     type: 'welcome',
     serviceSchedule: [
@@ -1500,10 +1519,12 @@ test('welcome clock changes at a midpoint within the same minute and hides an ex
     ]
   })
   const { host } = makeHost()
-  presentation.render(host, data, new Date(2026, 11, 19, 14, 1, 29))
-  assert.equal(presentation.updateWelcomeClock(host, data, new Date(2026, 11, 19, 14, 1, 29)), false)
-  assert.equal(presentation.updateWelcomeClock(host, data, new Date(2026, 11, 19, 14, 1, 30)), true)
-  presentation.render(host, data, new Date(2026, 11, 19, 14, 1, 30))
+  presentation.render(host, data, new Date(2026, 11, 19, 14, 9, 29))
+  assert.equal(host.querySelector('.welcome-next-name').textContent, 'First')
+  assert.equal(presentation.updateWelcomeClock(host, data, new Date(2026, 11, 19, 14, 9, 29)), false)
+  assert.equal(presentation.updateWelcomeClock(host, data, new Date(2026, 11, 19, 14, 9, 59)), false)
+  assert.equal(presentation.updateWelcomeClock(host, data, new Date(2026, 11, 19, 14, 10)), true)
+  presentation.render(host, data, new Date(2026, 11, 19, 14, 10))
   assert.equal(host.querySelector('.welcome-next-name').textContent, 'Second')
   assert.equal(presentation.updateWelcomeClock(host, data, new Date(2026, 11, 19, 14, 12, 59)), false)
   assert.equal(presentation.updateWelcomeClock(host, data, new Date(2026, 11, 19, 14, 13)), true)

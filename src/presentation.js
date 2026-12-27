@@ -527,43 +527,36 @@
     })
   }
 
+  // A session keeps showing as the next one until 10 minutes after its start time, then the following one shows.
+  const SESSION_BUFFER_MS = 10 * 60 * 1000
+
   function nextService(schedule, now = new Date()) {
     if (Array.isArray(schedule) && schedule.length === 0) return null
     if (!validServiceSchedule(schedule)) throw new Error('Invalid service schedule')
     const signature = JSON.stringify(schedule)
     let index = scheduleIndexes.get(schedule)
     if (index?.signature !== signature) {
+      // skips[date] = how many consecutive weeks (starting at date) have special events, so weekly lookups jump over them.
       const dates = [...new Set(schedule.filter(entry => entry.date).map(entry => entry.date))].sort().reverse()
       const skips = new Map()
-      const previousSkips = new Map()
       for (const date of dates) {
         const [year, month, day] = date.split('-').map(Number)
         const following = new Date(year, month - 1, day + 7, 12)
         const key = `${following.getFullYear()}-${String(following.getMonth() + 1).padStart(2, '0')}-${String(following.getDate()).padStart(2, '0')}`
         skips.set(date, 1 + (skips.get(key) || 0))
       }
-      for (const date of dates.slice().reverse()) {
-        const [year, month, day] = date.split('-').map(Number)
-        const preceding = new Date(year, month - 1, day - 7, 12)
-        const key = `${preceding.getFullYear()}-${String(preceding.getMonth() + 1).padStart(2, '0')}-${String(preceding.getDate()).padStart(2, '0')}`
-        previousSkips.set(date, 1 + (previousSkips.get(key) || 0))
-      }
-      index = { signature, skips, previousSkips, entries: schedule.map(entry => ({
+      index = { signature, skips, entries: schedule.map(entry => ({
         ...entry, time: entry.start.split(':').map(Number)
       })) }
       scheduleIndexes.set(schedule, index)
     }
     const localDate = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+    // A session is still current while it started less than 10 minutes ago, so look for the earliest start after this.
+    const cutoff = new Date(now.getTime() - SESSION_BUFFER_MS)
     let next = null
-    let previous = null
-    function consider(entry, start) {
-      const candidate = { name: entry.name.trim(), start }
-      if (start >= now && (!next || start < next.start)) next = candidate
-      if (start <= now && (!previous || start > previous.start)) previous = candidate
-    }
     for (const entry of index.entries) {
       const [hour, minute] = entry.time
-      const start = new Date(now)
+      const start = new Date(cutoff)
       start.setHours(0, 0, 0, 0)
       if (entry.date) {
         const [year, month, day] = entry.date.split('-').map(Number)
@@ -572,32 +565,18 @@
         start.setDate(start.getDate() + (entry.day - start.getDay() + 7) % 7)
       }
       start.setHours(hour, minute, 0, 0)
-      if (entry.date) {
-        consider(entry, start)
-        continue
+      if (!entry.date) {
+        if (start <= cutoff) {
+          start.setDate(start.getDate() + 7)
+          start.setHours(hour, minute, 0, 0)
+        }
+        if (index.skips.has(localDate(start))) {
+          start.setDate(start.getDate() + 7 * index.skips.get(localDate(start)))
+          start.setHours(hour, minute, 0, 0)
+        }
       }
-      const preceding = new Date(start)
-      if (preceding > now) {
-        preceding.setDate(preceding.getDate() - 7)
-        preceding.setHours(hour, minute, 0, 0)
-      }
-      if (index.previousSkips.has(localDate(preceding))) {
-        preceding.setDate(preceding.getDate() - 7 * index.previousSkips.get(localDate(preceding)))
-        preceding.setHours(hour, minute, 0, 0)
-      }
-      consider(entry, preceding)
-      if (start < now) {
-        start.setDate(start.getDate() + 7)
-        start.setHours(hour, minute, 0, 0)
-      }
-      if (!entry.date && index.skips.has(localDate(start))) {
-        start.setDate(start.getDate() + 7 * index.skips.get(localDate(start)))
-        start.setHours(hour, minute, 0, 0)
-      }
-      consider(entry, start)
+      if (start > cutoff && (!next || start < next.start)) next = { name: entry.name.trim(), start }
     }
-    if (!next) return previous && now - previous.start < 10 * 60 * 1000 ? previous : null
-    if (previous && now - previous.start < next.start - now) return previous
     return next
   }
 

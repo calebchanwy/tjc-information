@@ -478,13 +478,21 @@ test('indexed schedule skips consecutive weekly overrides and detects in-place e
     const date = new Date(2026, 0, 3 + week * 7)
     schedule.push({ name: 'Replacement', date: `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`, start: '08:00' })
   }
+  const during = presentation.nextService(schedule, new Date(2026, 0, 3, 8, 5))
+  assert.equal(during.name, 'Replacement')
+  assert.equal(during.start.getDate(), 3)
   const next = presentation.nextService(schedule, start)
   assert.equal(next.name, 'Replacement')
-  assert.equal(next.start.getDate(), 3)
+  assert.equal(next.start.getTime(), new Date(2026, 0, 10, 8).getTime())
+  const afterAll = presentation.nextService(schedule, new Date(2026, 0, 3 + 99 * 7, 9))
+  assert.equal(afterAll.name, 'Weekly')
+  assert.equal(afterAll.start.getTime(), new Date(2026, 0, 3 + 100 * 7, 10).getTime())
   schedule.splice(1, 1)
   assert.equal(presentation.nextService(schedule, start).name, 'Weekly')
-  schedule[0].start = '07:00'
-  assert.equal(presentation.nextService(schedule, start).name, 'Weekly')
+  schedule[0].start = '09:30'
+  const edited = presentation.nextService(schedule, start)
+  assert.equal(edited.name, 'Weekly')
+  assert.deepEqual([edited.start.getDate(), edited.start.getHours(), edited.start.getMinutes()], [3, 9, 30])
   const before = structuredClone(schedule)
   presentation.nextService(schedule, start)
   assert.deepEqual(schedule, before)
@@ -500,10 +508,12 @@ test('schedule override jumps retain local weekly time across daylight-saving bo
       schedule.push({ name: 'Past replacement', start: '08:00',
         date: `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}` })
     }
-    const now = new Date(2026, month, day + 21, 9)
-    const result = presentation.nextService(schedule, now)
-    assert.equal(result.name, 'Past replacement')
-    assert.equal(result.start.getTime(), new Date(2026, month, day + 21, 8).getTime())
+    const during = presentation.nextService(schedule, new Date(2026, month, day + 21, 8, 5))
+    assert.equal(during.name, 'Past replacement')
+    assert.equal(during.start.getTime(), new Date(2026, month, day + 21, 8).getTime())
+    const result = presentation.nextService(schedule, new Date(2026, month, day + 21, 9))
+    assert.equal(result.name, 'Weekly')
+    assert.equal(result.start.getTime(), new Date(2026, month, day + 28, 10, 30).getTime())
     const following = presentation.nextService(schedule, new Date(2026, month, day + 26, 9))
     assert.equal(following.name, 'Weekly')
     assert.equal(following.start.getTime(), new Date(2026, month, day + 28, 10, 30).getTime())
@@ -512,17 +522,19 @@ test('schedule override jumps retain local weekly time across daylight-saving bo
   }
 })
 
-test('closest-session lookup skips consecutive overrides when finding the previous weekly occurrence', () => {
+test('next-session lookup skips consecutive overrides when finding the next weekly occurrence', () => {
   const schedule = [{ name: 'Weekly', day: 6, start: '10:30' }]
   for (let week = 0; week < 100; week++) {
     const date = new Date(2026, 0, 3 + week * 7)
     schedule.push({ name: 'Replacement', start: '08:00',
       date: `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}` })
   }
-  const lastOverride = new Date(2026, 0, 3 + 99 * 7, 11)
-  const result = presentation.nextService(schedule, lastOverride)
-  assert.equal(result.name, 'Replacement')
-  assert.equal(result.start.getTime(), new Date(2026, 0, 3 + 99 * 7, 8).getTime())
+  const during = presentation.nextService(schedule, new Date(2026, 0, 3 + 99 * 7, 8, 5))
+  assert.equal(during.name, 'Replacement')
+  assert.equal(during.start.getTime(), new Date(2026, 0, 3 + 99 * 7, 8).getTime())
+  const result = presentation.nextService(schedule, new Date(2026, 0, 3 + 99 * 7, 11))
+  assert.equal(result.name, 'Weekly')
+  assert.equal(result.start.getTime(), new Date(2026, 0, 3 + 100 * 7, 10, 30).getTime())
   assert.equal(presentation.nextService(schedule, new Date(2026, 0, 3 + 103 * 7, 11)).name, 'Weekly')
 })
 
