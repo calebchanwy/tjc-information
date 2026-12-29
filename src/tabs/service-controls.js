@@ -1011,6 +1011,16 @@ window.initServiceControls = function (bindLiveControls) {
     if ([...titleKeys, 'customTitle'].includes(key)) window.steadySelection(input)
     if (hasPlaceholder) i18n.setAttribute(input, 'placeholder', `placeholders.${key}`)
     if (kind === 'text') input.maxLength = 200
+    if (titleKeys.includes(key)) {
+      i18n.setAttribute(input, 'title', 'placeholders.titleBreak')
+      input.addEventListener('keydown', event => {
+        if (event.key !== 'Enter' || !event.shiftKey) return
+        event.preventDefault()
+        if (input.value.length >= input.maxLength) return
+        input.setRangeText(presentation.titleBreak, input.selectionStart, input.selectionEnd, 'end')
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+    }
     label.appendChild(input)
     if (kind === 'checkbox') {
       label.classList.add('checkbox-field')

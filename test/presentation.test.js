@@ -609,7 +609,7 @@ test('Bible reference titles match Service hymns only when the option is on, oth
       getComputedStyle: () => ({ fontSize: String(type === 'hymns' || match ? 36 : 28) }),
       matchHeadingHeights() {}, matchBilingualHeights() {}, overflows: () => false,
       titleInkBottom: () => title.getBoundingClientRect().bottom,
-      fitContentFont() {}
+      fitContentFont() {}, balanceHymnContent() {}
     })
 
     vm.runInContext(source.slice(source.indexOf('  function fitFontSize('), source.indexOf('  function fitClockTime(')), context)
@@ -2699,7 +2699,7 @@ test('turning off title auto-sizing keeps sermon titles at their chosen size but
     const fitted = []
     const context = vm.createContext({
       matchHeadingHeights() {}, matchBilingualHeights() {}, overflows: () => false, titleInkBottom: () => 150,
-      fitFontSize: node => fitted.push(node), fitContentFont: node => fitted.push(node)
+      fitFontSize: node => fitted.push(node), fitContentFont: node => fitted.push(node), balanceHymnContent() {}
     })
     vm.runInContext(source.slice(source.indexOf('  function fit(host)'), source.indexOf('  const api =')), context)
     context.fit(host)
@@ -2747,4 +2747,79 @@ test('the Chinese prayer steps grow and spread to end where the English steps en
   const custom = run(1.2)
   assert.equal(custom.size, '')
   assert.deepEqual(custom.margins, ['', '', ''])
+})
+
+test('sermon title auto-sizing re-matches the Chinese line at every trial size and keeps the largest size that fits', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../src/presentation.js'), 'utf8')
+  const classes = new Set(['slide-title'])
+  // Wrapping makes the fit non-monotonic: 28px fits even though 27px and 29px do not.
+  const need = size => size === 28 || size <= 26 ? 100 : 130
+  const title = {
+    style: {}, textContent: 'Long title', classList: { contains: name => classes.has(name) },
+    contains: () => false,
+    getBoundingClientRect() { return { bottom: need(parseFloat(this.style.fontSize) || 36) } }
+  }
+  const rule = { hidden: false, style: {}, getBoundingClientRect: () => ({ top: 122 }) }
+  const content = { style: {}, hidden: false, getBoundingClientRect: () => ({ top: 140 }) }
+  const host = {
+    parentElement: { clientWidth: 720, clientHeight: 405 }, style: {}, className: 'slide-canvas slide-hymns',
+    classList: { contains: name => name === 'slide-hymns' },
+    getBoundingClientRect: () => ({ top: 0 }),
+    querySelector: selector => selector === '.slide-title, .slide-heading, .service-title' ? title
+      : selector === '.slide-rule' ? rule : selector === '.slide-content' ? content
+        : selector === '.slide-footer, .slide-service-label' ? { getBoundingClientRect: () => ({ top: 370 }) } : null,
+    querySelectorAll: () => []
+  }
+  let matched = 0
+  const context = vm.createContext({
+    matchHeadingHeights() {}, matchBilingualHeights() { matched++ }, fitContentFont() {}, balanceHymnContent() {}, titleInkBottom: () => 100,
+    overflows: () => false, getComputedStyle: () => ({ fontSize: '36px' }),
+    // The quick search lands on 26px, as a binary search over a non-monotonic fit can.
+    fitFontSize(node) {
+      node.style.fontSize = '26px'
+    }
+  })
+  vm.runInContext(source.slice(source.indexOf('  function fit(host)'), source.indexOf('  const api =')), context)
+  context.fit(host)
+  assert.equal(title.style.fontSize, '28px')
+  assert.ok(matched > 5, 'the Chinese size is recalculated for every trial size')
+})
+
+test('service hymns text, including the HYMNS label, sits equally far from the divider and the highest footer item', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../src/presentation.js'), 'utf8')
+  const metrics = { fontBoundingBoxAscent: 10, fontBoundingBoxDescent: 4, actualBoundingBoxAscent: 7, actualBoundingBoxDescent: 0 }
+  const document = {
+    createRange: () => ({ selectNodeContents(node) { this.node = node }, getBoundingClientRect() { return this.node.bounds } }),
+    createTreeWalker: () => {
+      const texts = [...texts_]
+      return { nextNode: () => texts.shift() ?? null }
+    }
+  }
+  const texts_ = [
+    { textContent: 'HYMNS', bounds: { top: 300, bottom: 328, height: 28 }, parentElement: { closest: () => null } },
+    { textContent: '456', bounds: { top: 500, bottom: 560, height: 60 }, parentElement: { closest: () => null } }
+  ]
+  const context = vm.createContext({
+    opticalContexts: new WeakMap([[document, { measureText: () => metrics }]]),
+    logoAspect: 462 / 2100,
+    getComputedStyle: () => ({ fontStyle: 'normal', fontWeight: '400', fontSize: '20px', fontFamily: 'Georgia' })
+  })
+  vm.runInContext(source.slice(source.indexOf('  // Optical top and bottom'), source.indexOf('  const pairedFontSizes')), context)
+  const footer = { getBoundingClientRect: () => ({ top: 700 }) }
+  const host = { querySelectorAll: () => [footer], getBoundingClientRect: () => ({ bottom: 720 }) }
+  const rule = { getBoundingClientRect: () => ({ bottom: 200 }) }
+  const content = { ownerDocument: document, style: {} }
+  context.balanceHymnContent(host, rule, content, 2)
+  // Ink runs from 306 to 552, leaving 106 above and 148 below, so the text moves down 21 slide px.
+  assert.equal(content.style.paddingTop, '21px')
+  assert.equal(content.style.paddingBottom, '')
+})
+
+test('a line break symbol in a sermon title renders as a real line break', () => {
+  for (const type of ['service', 'hymns', 'bible']) {
+    const { host, nodes } = makeHost()
+    presentation.render(host, { type, englishTitle: `Walking by ${presentation.titleBreak} Faith`, chineseTitle: `憑信心${presentation.titleBreak}行事` })
+    const lines = nodes.filter(node => /\b(english|chinese)-line\b/.test(node.className)).map(node => node.textContent)
+    assert.deepEqual(lines, ['Walking by\nFaith', '憑信心\n行事'], type)
+  }
 })

@@ -163,6 +163,7 @@
     "fields.chineseBookSuggestions": "中文书卷名建议",
     "placeholders.englishTitle": "例如：Walking by Faith",
     "placeholders.chineseTitle": "例如：凭信心行事",
+    "placeholders.titleBreak": "按 Shift+Enter 换行",
     "placeholders.englishBook": "例如：John",
     "placeholders.chineseBook": "例如：约翰福音",
     "placeholders.chapter": "例如：3",

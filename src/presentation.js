@@ -2,6 +2,8 @@
   const commonJS = typeof module !== 'undefined' && module.exports
   const i18n = commonJS ? require('./i18n/i18n') : root.I18n
   const logoCache = new WeakMap()
+  const titleBreak = '\u23CE'
+  const logoAspect = 462 / 2100
   const scheduleIndexes = new WeakMap()
   const dateFormatters = {
     weekday: new Intl.DateTimeFormat('en-GB', { weekday: 'long' }),
@@ -676,9 +678,13 @@
     function bilingual(parent, en, zh, className = '', keys = ['TitleEn', 'TitleZh']) {
       const block = element('div', `bilingual ${className}`, undefined, parent)
       for (const [text, name, key] of languageOrder([[en, 'english-line', keys[0]], [zh, 'chinese-line', keys[1]]])) {
-        if (className !== 'slide-title' || text.trim()) textStyle(element('div', name, text, block), key)
+        if (className !== 'slide-title' || text.trim()) textStyle(element('div', name, titleLines(text), block), key)
       }
       return block
+    }
+    // The single-line title boxes mark a manual line break with a visible symbol.
+    function titleLines(text) {
+      return text.replace(new RegExp(`\\s*${titleBreak}\\s*`, 'g'), '\n')
     }
     function languageOrder(items) {
       return data.primaryLanguage === 'en' ? items : [...items].reverse()
@@ -1079,6 +1085,53 @@
     }
   }
 
+  // Optical top and bottom of all text in a node, so spacing follows the visible glyphs rather than the line boxes.
+  function textInkBounds(node, scale) {
+    const doc = node.ownerDocument
+    const context = opticalContexts.get(doc)
+    if (!context || !doc.createTreeWalker) return null
+    const range = doc.createRange()
+    const walker = doc.createTreeWalker(node, 4)
+    let top = Infinity
+    let bottom = -Infinity
+    for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+      const value = text.textContent.trim()
+      const parent = text.parentElement
+      if (!value || parent.closest('[hidden]')) continue
+      const style = getComputedStyle(parent)
+      context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
+      const metrics = context.measureText(value)
+      range.selectNodeContents(text)
+      const bounds = range.getBoundingClientRect()
+      if (!bounds.height) continue
+      top = Math.min(top, bounds.top + (metrics.fontBoundingBoxAscent - metrics.actualBoundingBoxAscent) * scale)
+      bottom = Math.max(bottom, bounds.bottom - (metrics.fontBoundingBoxDescent - metrics.actualBoundingBoxDescent) * scale)
+    }
+    return Number.isFinite(top) && Number.isFinite(bottom) ? { top, bottom } : null
+  }
+
+  // The logo image is letterboxed and has a transparent top edge, so measure where its artwork actually starts.
+  function logoInkTop(node) {
+    const bounds = node.getBoundingClientRect()
+    if (!node.classList?.contains('slide-logo')) return bounds.top
+    const drawn = Math.min(bounds.height, bounds.width * logoAspect)
+    return bounds.top + (bounds.height - drawn) / 2 + drawn * .013
+  }
+
+  // Centre the visible hymn text between the divider and the highest footer item, including the HYMNS label.
+  function balanceHymnContent(host, rule, content, scale) {
+    content.style.paddingTop = ''
+    content.style.paddingBottom = ''
+    const ink = textInkBounds(content, scale)
+    if (!ink) return
+    const footerTop = Math.min(...Array.from(host.querySelectorAll('.slide-footer, .slide-service-label, .slide-reminder, .slide-logo'))
+      .filter(node => !node.hidden).map(logoInkTop), host.getBoundingClientRect().bottom)
+    const shift = ((footerTop - ink.bottom) - (ink.top - rule.getBoundingClientRect().bottom)) / 2 / scale
+    if (Math.abs(shift) < .5) return
+    if (shift > 0) content.style.paddingTop = `${shift * 2}px`
+    else content.style.paddingBottom = `${-shift * 2}px`
+  }
+
   const pairedFontSizes = new WeakMap()
   function titleInkBottom(title, scale) {
     const fields = Array.from(title.querySelectorAll('.renderer-text-field')).filter(node => node.textContent.trim())
@@ -1192,6 +1245,20 @@
     const content = host.querySelector('.slide-content')
     let titleLimit
     let titleOverflows
+    let titleOverflowsAtSize
+    // Line wrapping makes the fit non-monotonic, so after the quick search try every larger size and keep the biggest that fits.
+    const fitTitleSize = minimum => {
+      fitFontSize(title, minimum, titleOverflowsAtSize)
+      const chosen = parseFloat(title.style?.fontSize)
+      if (!chosen) return
+      title.style.fontSize = ''
+      const natural = parseFloat(getComputedStyle(title).fontSize)
+      for (let size = Math.floor(natural); size > chosen; size--) {
+        title.style.fontSize = `${size}px`
+        if (!titleOverflowsAtSize()) return
+      }
+      title.style.fontSize = `${chosen}px`
+    }
     const serviceTitle = title && !rule && title.classList.contains('service-title')
     // Only sermon titles (Service title, Service hymns, Bible reference) can opt out of automatic sizing.
     const sermonTitle = title && (title.classList?.contains('service-title') || title.classList?.contains('slide-title'))
@@ -1225,7 +1292,12 @@
           return bounds.left < canvas.left || bounds.right > canvas.right
             || bounds.top < safeTop || bounds.bottom > safeBottom || overflows(title)
         })()
-      if (!serviceTitle && autoFit) fitFontSize(title, 14, titleOverflows)
+      // The Chinese line is sized from the English in pixels, so it must follow every trial size or the title shrinks far too much.
+      titleOverflowsAtSize = () => {
+        matchBilingualHeights(host)
+        return titleOverflows()
+      }
+      if (!serviceTitle && autoFit) fitTitleSize(14)
       if (rule && content) {
         const hasTitle = Boolean(title.textContent.trim())
         const titleBottom = (titleInkBottom(title, scale) - host.getBoundingClientRect().top) / scale
@@ -1264,7 +1336,7 @@
       fitFontSize(node, 12)
     }
     // Fit the paired titles together after the surrounding text has its final dimensions.
-    if (serviceTitle && autoFit) fitFontSize(title, 1, titleOverflows)
+    if (serviceTitle && autoFit) fitTitleSize(1)
     if (time) fitClockTime(host)
     matchBilingualHeights(host)
     if (title && rule && content && !rule.hidden) {
@@ -1276,6 +1348,7 @@
       matchBilingualHeights(host)
     }
     if (host.classList?.contains('slide-prayer')) fillChineseColumn(host, scale)
+    if (rule && !rule.hidden && content && host.classList?.contains('slide-hymns')) balanceHymnContent(host, rule, content, scale)
     const titleFits = !title || (rule
       ? rule.hidden || titleInkBottom(title, scale) <= rule.getBoundingClientRect().top
       : !serviceTitle || !titleOverflows())
@@ -1283,7 +1356,7 @@
       !Array.from(host.querySelectorAll('.slide-content, .bilingual, .bible-numbers, .device-banner, .slide-reminder, .clock-date, .slide-service-label, .clock-time, .welcome-sidebar, .welcome-reminder, .welcome-clock, .welcome-next-service')).some(node => !node.hidden && overflows(node))
   }
 
-  const api = { slides, optionalSlides, projectorRatios, projectorFrameSize, layouts, isCustomSlide, isSavedSlide, supportsWebsite, normalizeOutputOrder, moveOutputSlide, reorderOutputSlide, textStyleFields, styleFieldsFor, defaults, defaultBodyZhColor, migrateLabelColors, normalize, slideForOutput, chineseText, setSlidePresets, hymnNumbers, setHymnTitles, hymnTitle, visibleHymns, communionParts, communionStyles, fontFamilies, websiteSlides, websiteURL, googleSlidesEmbedURL, youtubeURL, clock, validServiceSchedule, nextService, render, updateWelcomeClock, fit, textSizes, textLimit, textAttributes, prayerRuns }
+  const api = { titleBreak, slides, optionalSlides, projectorRatios, projectorFrameSize, layouts, isCustomSlide, isSavedSlide, supportsWebsite, normalizeOutputOrder, moveOutputSlide, reorderOutputSlide, textStyleFields, styleFieldsFor, defaults, defaultBodyZhColor, migrateLabelColors, normalize, slideForOutput, chineseText, setSlidePresets, hymnNumbers, setHymnTitles, hymnTitle, visibleHymns, communionParts, communionStyles, fontFamilies, websiteSlides, websiteURL, googleSlidesEmbedURL, youtubeURL, clock, validServiceSchedule, nextService, render, updateWelcomeClock, fit, textSizes, textLimit, textAttributes, prayerRuns }
   if (commonJS) module.exports = api
   else root.Presentation = api
 })(typeof window !== 'undefined' ? window : globalThis)

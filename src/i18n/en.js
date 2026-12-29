@@ -163,6 +163,7 @@
     "fields.chineseBookSuggestions": "Chinese Bible book suggestions",
     "placeholders.englishTitle": "e.g. Walking by Faith",
     "placeholders.chineseTitle": "e.g. 憑信心行事",
+    "placeholders.titleBreak": "Press Shift+Enter to add a line break",
     "placeholders.englishBook": "e.g. John",
     "placeholders.chineseBook": "e.g. 約翰福音",
     "placeholders.chapter": "e.g. 3",
