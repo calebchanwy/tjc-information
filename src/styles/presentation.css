@@ -584,7 +584,6 @@ html:has(> .admin-page) { height: 100%; overflow: hidden; }
 .editing-settings-card .checkbox-field { padding: 12px; margin-top: 12px; border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc; align-items: flex-start; line-height: 1.5; }
 .editing-settings-card .checkbox-field input { flex: none; margin-top: 4px; }
 .editing-settings-card .checkbox-field:has(:checked) { border-color: #b8d5e0; background: #eef7fa; }
-.settings-workspace .checkbox-field:focus-within { outline: 2px solid #0084a4; outline-offset: 2px; }
 .settings-workspace #integration-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr)); gap: 12px; margin-top: 14px; }
 .settings-workspace #integration-list .integration-card { margin-top: 0; align-items: flex-start; }
 .settings-workspace #integration-list .control-actions { flex: 1 1 100%; justify-content: space-between; padding-top: 12px; border-top: 1px solid #d7e2e8; }
@@ -617,7 +616,6 @@ html:has(> .admin-page) { height: 100%; overflow: hidden; }
 .slide-settings-card #slide-visibility .checkbox-field { padding: 10px 12px; min-height: 44px; border: 1px solid #d7e2e8; border-radius: 8px; background: #f8fafc; }
 .slide-settings-card #slide-visibility .checkbox-field:has(:checked) { border-color: #b8d5e0; background: #eef7fa; }
 .slide-settings-card #slide-visibility .checkbox-field:hover { border-color: #0084a4; }
-.slide-settings-card .checkbox-field:focus-within { outline: 2px solid #0084a4; outline-offset: 2px; }
 .slide-settings-card .checkbox-field input { flex: none; }
 .slide-settings-card .hymn-limit-fields { grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr)); gap: 12px; margin-top: 0; }
 .slide-settings-card .hymn-limit-fields .control-field { padding: 12px; border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc; }

@@ -22,7 +22,8 @@ test('slide content settings group visibility, limits and output options without
   assert.match(html, /id="match-hymn-title-size" type="checkbox" aria-describedby="match-hymn-title-size-help"/)
   assert.match(card, /id="showReminder" type="checkbox" checked aria-describedby="reminder-help"/)
   assert.match(css, /\.slide-settings-card #slide-visibility\s*\{[^}]*repeat\(auto-fit/)
-  assert.match(css, /\.slide-settings-card \.checkbox-field:focus-within\s*\{[^}]*outline:/)
+  // Only the checkbox itself shows focus, never its whole row.
+  assert.doesNotMatch(css, /\.checkbox-field:focus-within/)
 })
 
 test('Settings follows task order and separates interface language from live projector controls', () => {

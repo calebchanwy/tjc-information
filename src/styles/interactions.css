@@ -9,7 +9,7 @@
   outline-offset: 3px;
 }
 
-.admin-page :is(.layout-choice, .slide-picker-card, label:has(input:is([type=checkbox], [type=radio]))):has(input:focus-visible) {
+.admin-page :is(.layout-choice, .slide-picker-card):has(input:focus-visible) {
   outline: 2px solid var(--identity-blue);
   outline-offset: 3px;
 }
@@ -28,8 +28,8 @@
 
 /* A transparent outline at rest lets the focus ring fade in and out; forced-colors keeps its own ring. */
 @media (forced-colors: none) {
-  .admin-page :is(button, summary, a, input:not([type=checkbox], [type=radio]), select, textarea, [role=option], .layout-choice,
-    .slide-picker-card, .hymn-plan-choice, label:has(input:is([type=checkbox], [type=radio]))) {
+  .admin-page :is(button, summary, a, input, select, textarea, [role=option], .layout-choice,
+    .slide-picker-card, .hymn-plan-choice) {
     outline: 2px solid transparent;
     outline-offset: 3px;
   }

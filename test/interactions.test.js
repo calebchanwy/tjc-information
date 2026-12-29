@@ -97,7 +97,7 @@ test('text entry focus highlights the input, not its containing label', () => {
     if (rule.selector.includes(':has(input:focus-visible)')) labelFocusRules.push(rule.selector)
   })
   assert.deepEqual(labelFocusRules, [
-    '.admin-page :is(.layout-choice, .slide-picker-card, label:has(input:is([type=checkbox], [type=radio]))):has(input:focus-visible)'
+    '.admin-page :is(.layout-choice, .slide-picker-card):has(input:focus-visible)'
   ])
   assert.match(css, /:is\(button, summary, a, input, select, textarea,[^}]*:focus-visible\s*\{[^}]*outline: 2px/)
 })
