@@ -44,6 +44,9 @@ public:
       throw std::runtime_error("USB camera changed. Find cameras again.");
   }
 
+  // uvcvideo returns the cached setpoint, which would be stale after a speed move.
+  bool livePosition() const override { return false; }
+
   Controls controls() override {
     Controls result;
     for (const auto& [name, id] : ids) {

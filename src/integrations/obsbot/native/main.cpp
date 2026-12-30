@@ -1,5 +1,6 @@
 #include "camera.h"
 #include <charconv>
+#include <cstring>
 #include <iomanip>
 #include <iostream>
 #include <sstream>
@@ -34,17 +35,18 @@ static void checksum(uint8_t* bytes, size_t size, size_t offset) {
 
 // Tiny 2 extension unit selectors, and the commands sent through commandSelector.
 constexpr uint8_t commandSelector = 2, statusSelector = 6, presetSelector = 12;
-constexpr uint16_t recallPresetCommand = 0x39c4, sleepCommand = 0xa0c2;
+constexpr uint16_t recallPresetCommand = 0x39c4, sleepCommand = 0xa0c2, gimbalSpeedCommand = 0x6484;
+constexpr int maxSpeed = 200;  // Tenths of a degree per second.
 
 class Session {
   Camera& camera;
   Controls ranges;
   uint16_t sequence = 0;
-  bool hasStatus = false;
+  bool hasStatus = false, canSlew = false, slewing = false;
   std::array<bool, 3> occupied{};
   static constexpr uint8_t modes[][2] = {{0, 0}, {2, 0}, {2, 1}, {2, 2}, {1, 0}};
 
-  bool send(uint16_t command, int value) {
+  bool send(uint16_t command, const std::vector<uint8_t>& payload) {
     Packet frame{0xaa, 0x25};
     ++sequence;
     frame[2] = sequence & 255;
@@ -55,18 +57,20 @@ class Session {
     frame[10] = command & 255;
     frame[11] = command >> 8;
     checksum(frame.data(), 12, 6);
-    frame[12] = 4;
-    frame[16] = static_cast<uint8_t>(value);
-    if (command == recallPresetCommand) {
-      // Recall takes the zero-based slot and four little-endian 1.0 floats.
-      frame[12] = 20;
-      for (int i = 20; i < 36; i += 4) {
-        frame[i + 2] = 0x80;
-        frame[i + 3] = 0x3f;
-      }
-    }
+    frame[12] = static_cast<uint8_t>(payload.size());
+    std::copy(payload.begin(), payload.end(), frame.begin() + 16);
     checksum(frame.data() + 12, 4 + frame[12], 2);
     return camera.extension(commandSelector, true, frame);
+  }
+
+  // Continuous gimbal movement until the next speed command; zero stops it.
+  bool slew(int yaw, int pitch) {
+    const float speeds[] = {0.0f, pitch / 10.0f, yaw / 10.0f};  // Roll, pitch (positive is down), yaw.
+    std::vector<uint8_t> payload(sizeof(speeds));
+    std::memcpy(payload.data(), speeds, sizeof(speeds));
+    if (!send(gimbalSpeedCommand, payload)) return false;
+    slewing = yaw || pitch;
+    return true;
   }
 
   int setting(const std::string& input, const std::string& name) const {
@@ -80,6 +84,14 @@ class Session {
 
 public:
   explicit Session(Camera& device) : camera(device) { camera.open(); }
+
+  // Never leave the motor running when the app disconnects or exits.
+  ~Session() {
+    try {
+      if (slewing) slew(0, 0);
+    } catch (const std::exception&) {
+    }
+  }
 
   std::string read() {
     ranges.clear();
@@ -112,6 +124,8 @@ public:
       out << ",\"tracking\":" << tracking << ",\"hdr\":" << (status[6] ? "true" : "false");
       if (status[2] <= 1) out << ",\"asleep\":" << (status[2] ? "true" : "false");
     }
+    canSlew = hasStatus && ranges.count("pan") && camera.livePosition();
+    if (canSlew) out << ",\"speed\":true";
     if (ranges.empty() && !hasStatus) throw std::runtime_error("No USB controls available. Check the camera and permissions.");
     occupied.fill(false);
     if (camera.tiny2 && camera.extension(presetSelector, false, slots)) {
@@ -131,6 +145,11 @@ public:
   }
 
   bool write(const std::string& action, const std::string& input, const std::string& tilt) {
+    if (action == "speed") {
+      const int yaw = number(input, -maxSpeed, maxSpeed);
+      const int pitch = number(tilt, -maxSpeed, maxSpeed);
+      return canSlew && slew(yaw, pitch);
+    }
     if (action == "aim") {
       const int pan = setting(input, "pan");
       return camera.aim(pan, setting(tilt, "tilt"));
@@ -139,10 +158,18 @@ public:
       return camera.set(action, setting(input, action));
     if (action == "preset" && camera.tiny2) {
       const int index = number(input, 1, 3) - 1;
-      return occupied[index] && send(recallPresetCommand, index);
+      if (!occupied[index]) return false;
+      // Recall takes the zero-based slot and four little-endian 1.0 floats.
+      std::vector<uint8_t> payload(20);
+      payload[0] = static_cast<uint8_t>(index);
+      for (int i = 4; i < 20; i += 4) {
+        payload[i + 2] = 0x80;
+        payload[i + 3] = 0x3f;
+      }
+      return send(recallPresetCommand, payload);
     }
     if (!hasStatus) return false;
-    if (action == "sleep") return send(sleepCommand, number(input, 0, 1));
+    if (action == "sleep") return send(sleepCommand, {static_cast<uint8_t>(number(input, 0, 1)), 0, 0, 0});
     Packet data{};
     if (action == "tracking") {
       const auto& mode = modes[number(input, 0, 4)];
@@ -164,7 +191,7 @@ int main() {
       std::string action, value, tilt, extra;
       input >> action;
       if (action != "list" && action != "read") input >> value;
-      if (action == "aim") input >> tilt;
+      if (action == "aim" || action == "speed") input >> tilt;
       if (input >> extra) throw std::runtime_error("Unexpected camera argument.");
       if (action == "list" && !session) {
         cameras = discover();

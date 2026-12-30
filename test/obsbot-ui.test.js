@@ -258,6 +258,26 @@ test('joystick repeats proportional diagonal moves without queuing and stops on 
   assert.deepEqual([...timers].map(timer => timer.delay), [1200])
 })
 
+test('a speed-driven camera is told to stop when the stick is centred or released', async () => {
+  const calls = []
+  const state = { ...tiny, speed: true }
+  const { get, tick } = setup({
+    connect: () => state,
+    moveVector(vector) { calls.push(structuredClone(vector)); return state }
+  })
+  await get('connect').fire()
+  const stick = get('joystick')
+  await stick.fire('keydown', { key: 'ArrowRight' })
+  stick.fire('keyup', { key: 'ArrowRight' })
+  assert.deepEqual(calls, [{ x: 1, y: 0 }, { x: 0, y: 0 }])
+  await stick.fire('pointerdown', { button: 0, pointerId: 1, clientX: 300, clientY: 80 })
+  stick.fire('pointermove', { pointerId: 1, clientX: 82, clientY: 82 })
+  await tick(100)
+  assert.equal(Math.hypot(calls.at(-1).x, calls.at(-1).y), 0)
+  stick.fire('pointerup', { pointerId: 1 })
+  assert.equal(calls.length, 4)
+})
+
 test('joystick has a dead zone, keyboard diagonal control and stops on cancellation or leaving the panel', async () => {
   const calls = []
   const { get, tick, tab, document, panel } = setup({

@@ -41,6 +41,8 @@ struct Camera {
       tiny2(isTiny2(vendor, product)) {}
   virtual ~Camera() = default;
   virtual void open() = 0;
+  // Whether pan/tilt readback follows movement this app did not set as an absolute position.
+  virtual bool livePosition() const { return true; }
   virtual Controls controls() = 0;
   virtual bool set(const std::string& control, int value) = 0;
   virtual bool aim(int pan, int tilt) {

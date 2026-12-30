@@ -1,6 +1,9 @@
 const { createHash } = require('node:crypto')
 const manifest = require('./manifest.json')
 
+const MAX_SPEED = 200 // Tenths of a degree per second.
+const SPEED_TIMEOUT = 500
+
 function noInput(value) {
   if (value !== undefined) throw new Error('Unexpected OBSBOT argument.')
 }
@@ -45,7 +48,7 @@ function validResponse(action, result) {
   const { presets, tracking, hdr, asleep } = result
   return (presets === undefined || (Array.isArray(presets) && presets.every(slot => [1, 2, 3].includes(slot)))) &&
     (tracking === undefined || [-1, 0, 1, 2, 3, 4].includes(tracking)) &&
-    [hdr, asleep].every(flag => flag === undefined || typeof flag === 'boolean')
+    [hdr, asleep, result.speed].every(flag => flag === undefined || typeof flag === 'boolean')
 }
 
 function createIntegration({ getSettings, saveSettings, createDriver = () => require('./usb').createDriver() }) {
@@ -54,6 +57,8 @@ function createIntegration({ getSettings, saveSettings, createDriver = () => req
   function disconnect() {
     const closing = session
     session = null
+    clearTimeout(closing?.watchdog)
+    // The helper stops a moving gimbal as it closes.
     return closing?.driver.close()
   }
 
@@ -62,7 +67,10 @@ function createIntegration({ getSettings, saveSettings, createDriver = () => req
   }
 
   async function request(target, action, ...args) {
+    while (target.stopping) await target.stopping
+    if (target.moving && action !== 'speed' && action !== 'read') await drive(target, 0, 0)
     if (session !== target) throw new Error('Camera session ended.')
+    target.pending = true
     try {
       const response = await target.driver.request(action, ...args)
       if (session !== target) throw new Error('Camera session ended.')
@@ -71,7 +79,55 @@ function createIntegration({ getSettings, saveSettings, createDriver = () => req
     } catch (error) {
       if (session === target) await disconnect()
       throw error
+    } finally {
+      target.pending = false
     }
+  }
+
+  async function drive(target, yaw, pitch) {
+    clearTimeout(target.watchdog)
+    await request(target, 'speed', yaw, pitch)
+    target.command = { pan: yaw, tilt: pitch }
+    target.moving = Boolean(yaw || pitch)
+    if (!target.moving) target.reference = {}
+    target.stale = true
+    if (target.moving) watch(target)
+  }
+
+  // Speed directions differ between mountings and cameras. Compare them with the position
+  // readback, which shares the arrow buttons' coordinates, so the joystick always agrees.
+  async function learnDirections(target) {
+    const axes = ['pan', 'tilt'].filter(axis => target.command[axis] && !target.learned[axis])
+    if (!axes.length) return
+    await read(target)
+    for (const axis of axes) {
+      const { value, step } = target.state.controls[axis]
+      const sent = Math.sign(target.command[axis])
+      const from = target.reference[axis]
+      if (from?.sent !== sent) target.reference[axis] = { sent, value }
+      else if (Math.abs(value - from.value) >= step * 2) {
+        target.signs[axis] = Math.sign(value - from.value) * sent
+        target.learned[axis] = true
+      }
+    }
+  }
+
+  function forgetDirections(target) {
+    // Initial guess for an upright camera: positive pitch speed tilts down.
+    target.signs = { pan: 1, tilt: -1 }
+    target.learned = {}
+    target.reference = {}
+  }
+
+  // Stop the gimbal if the joystick goes quiet, e.g. because its window stopped responding.
+  function watch(target) {
+    target.watchdog = setTimeout(() => {
+      if (session !== target) return
+      if (target.pending) return watch(target)
+      target.stopping = drive(target, 0, 0)
+        .catch(error => console.error('Unable to stop the OBSBOT camera', error))
+        .finally(() => { target.stopping = null })
+    }, SPEED_TIMEOUT)
   }
 
   function current({ allowSleep = false, manual = false } = {}) {
@@ -186,6 +242,7 @@ function createIntegration({ getSettings, saveSettings, createDriver = () => req
       presetNames(camera.id)
       target.state = await request(target, 'open', index)
       target.camera = camera
+      forgetDirections(target)
       target.automationDevice = automationDevice(target)
       return describe(target)
     },
@@ -195,6 +252,12 @@ function createIntegration({ getSettings, saveSettings, createDriver = () => req
     },
     async move(options) {
       const target = current({ manual: true })
+      // A speed move leaves the last read position behind, so step from where the camera is now.
+      if (target.stale) {
+        if (target.moving) await drive(target, 0, 0)
+        await read(target)
+        target.stale = false
+      }
       const { pan, tilt } = target.state.controls
       const directions = { left: [1, 0], right: [-1, 0], up: [0, 1], down: [0, -1], center: [0, 0] }
       if (!pan || !tilt || !record(options) || Object.keys(options).length !== 2 ||
@@ -207,12 +270,21 @@ function createIntegration({ getSettings, saveSettings, createDriver = () => req
       return describe(target)
     },
     async moveVector(options) {
-      const target = current({ manual: true })
+      // Stopping is always allowed.
+      const halt = options?.x === 0 && options?.y === 0
+      const target = current({ manual: !halt, allowSleep: halt })
       const { pan, tilt } = target.state.controls
       if (!pan || !tilt || !record(options) || Object.keys(options).length !== 2 ||
           ![options.x, options.y].every(value => Number.isFinite(value) && Math.abs(value) <= 1) ||
           Math.hypot(options.x, options.y) > 1.000001) throw new Error('Invalid or unsupported camera joystick move.')
       const orientation = upsideDown(target.camera.id) ? -1 : 1
+      if (target.state.speed) {
+        if (!halt && target.moving) await learnDirections(target)
+        const speed = (direction, axis) =>
+          Math.round(direction * orientation * target.signs[axis] * MAX_SPEED) || 0
+        if (!halt || target.moving) await drive(target, speed(-options.x, 'pan'), speed(options.y, 'tilt'))
+        return describe(target)
+      }
       const next = (range, value) => nearest(range, range.value + value * orientation * range.step * 2)
       const nextPan = next(pan, -options.x)
       const nextTilt = next(tilt, options.y)
@@ -224,6 +296,7 @@ function createIntegration({ getSettings, saveSettings, createDriver = () => req
       if (typeof value !== 'boolean') throw new Error('Invalid camera mounting setting.')
       upsideDown(target.camera.id)
       saveSettings({ upsideDown: { ...getSettings()?.upsideDown, [target.camera.id]: value } })
+      forgetDirections(target)
       return describe(target)
     },
     renamePreset(options) {

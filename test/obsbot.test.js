@@ -172,6 +172,79 @@ test('joystick maximum movement is five times slower and lower deflection remain
   assert.deepEqual(calls.at(-1), ['aim', 18000, 0])
 })
 
+test('a speed-capable camera slews proportionally, stops, and rereads its position before stepping', async t => {
+  const { api, calls, connect } = setup()
+  tiny.speed = true
+  t.after(() => delete tiny.speed)
+  await connect()
+  await api.moveVector({ x: .5, y: -.25 })
+  await api.setUpsideDown(true)
+  await api.moveVector({ x: .5, y: -.25 })
+  await api.moveVector({ x: 0, y: 0 })
+  await api.moveVector({ x: 0, y: 0 })
+  assert.deepEqual(calls.slice(2).filter(([action]) => action === 'speed'),
+    [['speed', -100, 50], ['speed', 100, -50], ['speed', 0, 0]])
+  await api.move({ direction: 'left', steps: 1 })
+  assert.deepEqual(calls.slice(-2), [['read'], ['aim', -3600, 0]])
+})
+
+test('the joystick learns which way the camera turns and then agrees with the arrows', async () => {
+  for (const upsideDown of [false, true]) {
+    for (const motor of [{ pan: 1, tilt: 1 }, { pan: -1, tilt: -1 }]) {
+      const position = { pan: 0, tilt: 0 }
+      let speed
+      const { api, calls, connect } = setup((action, yaw, pitch) => {
+        if (action === 'speed') speed = { pan: yaw, tilt: pitch }
+        return true
+      })
+      tiny.speed = true
+      try {
+        await connect()
+        await api.setUpsideDown(upsideDown)
+        for (let i = 0; i < 4; i++) {
+          await api.moveVector({ x: .6, y: .8 })
+          for (const axis of ['pan', 'tilt']) {
+            position[axis] += Math.sign(speed[axis]) * motor[axis] * 7200
+            tiny.controls[axis].value = position[axis]
+          }
+        }
+      } finally {
+        delete tiny.speed
+        tiny.controls.pan.value = tiny.controls.tilt.value = 0
+      }
+      const [, yaw, pitch] = calls.findLast(([action]) => action === 'speed')
+      const orientation = upsideDown ? -1 : 1
+      // Arrows: right lowers pan and up raises tilt, both reversed when mounted upside down.
+      assert.equal(Math.sign(yaw) * motor.pan, -orientation)
+      assert.equal(Math.sign(pitch) * motor.tilt, orientation)
+    }
+  }
+})
+
+test('a slewing camera is stopped before other commands and when joystick updates cease', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { api, calls, connect, integration } = setup()
+  tiny.speed = true
+  try {
+    await connect()
+  } finally {
+    delete tiny.speed
+  }
+  await api.moveVector({ x: 1, y: 0 })
+  await api.setZoom(40)
+  assert.deepEqual(calls.slice(-2), [['speed', 0, 0], ['zoom', 40]])
+  await api.moveVector({ x: 1, y: 0 })
+  t.mock.timers.tick(499)
+  assert.deepEqual(calls.at(-1), ['speed', -200, 0])
+  t.mock.timers.tick(1)
+  assert.deepEqual(calls.at(-1), ['speed', 0, 0])
+  await api.moveVector({ x: 1, y: 0 })
+  await integration.disconnect()
+  const count = calls.length
+  t.mock.timers.tick(500)
+  assert.equal(calls.length, count)
+})
+
 test('a rejected USB write cannot report a new position or leave the camera connected', async () => {
   const { api, integration, connect } = setup(() => false)
   await connect()

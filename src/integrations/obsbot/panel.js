@@ -202,7 +202,17 @@ function initOBSBOT({ api, tab, onBusy, createPanelRefresh }) {
     if (previous?.pointer !== undefined && joystick.hasPointerCapture(previous.pointer)) {
       joystick.releasePointerCapture(previous.pointer)
     }
+    if (previous?.moving && state?.speed) haltCamera()
     if (previous) schedule()
+  }
+
+  // Bypasses run(): stopping must not wait for, or be dropped by, another command.
+  async function haltCamera() {
+    try {
+      await api.moveVector({ x: 0, y: 0 })
+    } catch (error) {
+      console.error('Unable to stop the OBSBOT camera', error)
+    }
   }
 
   function canMove() {
@@ -216,7 +226,9 @@ function initOBSBOT({ api, tab, onBusy, createPanelRefresh }) {
 
   async function moveJoystick(current) {
     if (gesture !== current) return
-    if (current.x || current.y) {
+    // A speed-driven camera also needs to hear when a held stick returns to the centre.
+    if (current.x || current.y || (current.moving && state.speed)) {
+      current.moving = Boolean(current.x || current.y)
       joystickPending = run(() => api.moveVector({ x: current.x, y: current.y }), render, '', true)
       const moved = await joystickPending
       joystickPending = null
